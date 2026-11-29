@@ -60,43 +60,98 @@ function api(method,path,body){
     .then(function(r){return r.json().then(function(j){return {s:r.status,j:j};});});
 }
 
-var projectChoices=[];
+var projectChoices=[],projectQuery='',projectSorting=false,projectOrderBusy=false;
 function loadProjects(){
   return api('GET','/api/projects').then(function(o){
-    if(!Array.isArray(o.j.items)){ projectChoices=[]; return; }
-    projectChoices=o.j.items||[];
-    var saved=localStorage.getItem('c1_project_id')||'';
-    if(saved&&!projectChoices.some(function(p){return String(p.id)===saved;})) saved='';
-    projectId=saved;
-    renderProjectOptions();
+    projectChoices=Array.isArray(o.j.items)?o.j.items:[];
+    if(projectId&&!projectChoices.some(function(p){return String(p.id)===String(projectId);}))projectId='';
+    renderProjects();
     load();
   }).catch(function(){load();});
 }
-function renderProjectOptions(){
-  var box=document.getElementById('project');
-  box.innerHTML='<option value="">全部项目</option>'+projectChoices.map(function(p){
-    return '<option value="'+p.id+'">'+escHtml(p.name)+'（'+p.doc_count+'）</option>';
-  }).join('');
-  box.value=projectId;
+function renderProjects(){
+  var query=projectQuery.toLowerCase();
+  var visible=projectChoices.filter(function(p){return p.name.toLowerCase().indexOf(query)>=0;});
+  document.getElementById('projectSortToggle').disabled=projectOrderBusy||!!query;
+  document.getElementById('projectSortToggle').setAttribute('aria-pressed',projectSorting?'true':'false');
+  document.getElementById('projectSortToggle').textContent=projectSorting?'退出排序':'排序';
+  document.getElementById('projectSortBar').hidden=!projectSorting;
+  document.getElementById('projectSortDone').disabled=projectOrderBusy;
+  document.getElementById('projectSearch').value=projectQuery;
+  document.getElementById('projectAllCount').textContent=projectChoices.reduce(function(n,p){return n+Number(p.doc_count||0);},0);
+  document.getElementById('projectList').innerHTML=visible.map(function(p){
+    var i=projectChoices.indexOf(p),selected=String(p.id)===String(projectId);
+    var copy='<span class="project-glyph tone-'+(Number(p.id)%4)+'" aria-hidden="true">'+escHtml(String(p.name||'项').slice(0,1))+'</span>'+
+      '<span class="project-copy"><span class="project-name">'+escHtml(p.name)+'</span><small>'+Number(p.doc_count||0)+' 份资料</small></span>';
+    return '<div class="project-item'+(selected?' on':'')+'" data-project-id="'+p.id+'">'+
+      '<button type="button" class="project-select" data-project-select="'+p.id+'" aria-pressed="'+(selected?'true':'false')+'">'+copy+'</button>'+
+      (projectSorting?'<span class="project-order">'+
+      '<button type="button" class="project-move" data-project-up="'+p.id+'"'+(i===0||projectOrderBusy?' disabled':'')+' aria-label="上移 '+escHtml(p.name)+'">↑</button>'+
+      '<button type="button" class="project-move" data-project-down="'+p.id+'"'+(i===projectChoices.length-1||projectOrderBusy?' disabled':'')+' aria-label="下移 '+escHtml(p.name)+'">↓</button></span>':'')+'</div>';
+  }).join('')||'<div class="side-empty">'+(projectQuery?'未找到匹配项目':'暂无项目')+'</div>';
+  var current=projectChoices.filter(function(p){return String(p.id)===String(projectId);})[0];
+  document.getElementById('projectTitle').textContent=current?current.name:'全部资料';
+  document.getElementById('projectSummary').textContent=current?(current.doc_count+' 份资料'):(projectChoices.length+' 个项目');
+  document.getElementById('upbtn').disabled=!projectId;
+  document.getElementById('upbtn').title=current?('上传到「'+current.name+'」'):'请先在左侧选择项目';
+  document.getElementById('projectAll').classList.toggle('on',!projectId);
+  document.getElementById('projectAll').setAttribute('aria-pressed',!projectId?'true':'false');
 }
-document.getElementById('project').onchange=function(){
-  projectId=this.value;
+function selectProject(id){
+  projectId=id?String(id):'';
   if(projectId) localStorage.setItem('c1_project_id',projectId);
-  page=1; load();
-};
+  else localStorage.removeItem('c1_project_id');
+  page=1; renderProjects(); load();
+}
+document.getElementById('projectAll').onclick=function(){selectProject('');};
+document.getElementById('projectSearch').oninput=function(){projectQuery=this.value.trim();projectSorting=false;renderProjects();};
+document.getElementById('projectSortToggle').onclick=function(){if(projectOrderBusy||projectQuery)return;projectSorting=!projectSorting;renderProjects();};
+document.getElementById('projectSortDone').onclick=function(){projectSorting=false;renderProjects();};
+document.getElementById('projectList').addEventListener('click',function(e){
+  var select=e.target.closest?e.target.closest('[data-project-select]'):null;
+  if(select){
+    var id=select.getAttribute('data-project-select');
+    selectProject(String(id)===String(projectId)?'':id);
+    return;
+  }
+  var up=e.target.closest?e.target.closest('[data-project-up]'):null;
+  var down=e.target.closest?e.target.closest('[data-project-down]'):null;
+  if(!up&&!down||projectOrderBusy) return;
+  var id=Number((up||down).getAttribute(up?'data-project-up':'data-project-down'));
+  var index=projectChoices.findIndex(function(p){return p.id===id;});
+  var target=index+(up?-1:1);
+  if(index<0||target<0||target>=projectChoices.length) return;
+  var next=projectChoices.slice(),row=next.splice(index,1)[0];next.splice(target,0,row);
+  projectOrderBusy=true;renderProjects();
+  api('PATCH','/api/projects/order',{project_ids:next.map(function(p){return p.id;})}).then(function(o){
+    projectOrderBusy=false;
+    if(!o.j.ok){renderProjects();alert(o.j.error||'排序保存失败');return;}
+    projectChoices=next;renderProjects();
+  }).catch(function(){projectOrderBusy=false;renderProjects();alert('排序保存失败：平台库不可用');});
+});
+function closeProjectCreate(){
+  document.getElementById('projectCreate').hidden=true;
+  document.getElementById('projectCreateError').textContent='';
+}
 document.getElementById('projectAdd').onclick=function(){
-  var name=(prompt('新项目名称')||'').trim();
-  if(!name) return;
-  api('POST','/api/projects',{name:name}).then(function(o){
-    if(!o.j.ok){alert(o.j.error||'创建失败');return;}
-    return api('GET','/api/projects').then(function(r){
-      projectChoices=r.j.items||[];
-      projectId=String(o.j.id);
-      localStorage.setItem('c1_project_id',projectId);
-      renderProjectOptions(); page=1; load();
-    });
-  }).catch(function(){alert('平台库不可用');});
+  var form=document.getElementById('projectCreate');form.hidden=!form.hidden;
+  if(!form.hidden){document.getElementById('projectName').value='';document.getElementById('projectName').focus();}
 };
+document.getElementById('projectCreateCancel').onclick=closeProjectCreate;
+document.getElementById('projectCreate').addEventListener('submit',function(e){
+  e.preventDefault();
+  var input=document.getElementById('projectName'),name=input.value.trim(),error=document.getElementById('projectCreateError');
+  if(!name){error.textContent='请输入项目名称';return;}
+  error.textContent='';
+  api('POST','/api/projects',{name:name}).then(function(o){
+    if(!o.j.ok){error.textContent=o.j.error||'创建失败';return;}
+    closeProjectCreate();
+    return api('GET','/api/projects').then(function(r){
+      projectChoices=r.j.items||[];projectId=String(o.j.id);projectQuery='';
+      localStorage.setItem('c1_project_id',projectId);renderProjects();page=1;load();
+    });
+  }).catch(function(){error.textContent='平台库不可用';});
+});
 
 rows.addEventListener('click',function(e){
   var pipe=e.target.closest?e.target.closest('[data-pipe]'):null;
@@ -133,12 +188,7 @@ document.getElementById('picker').onchange=async function(){
   // 先做数组快照再清空 input：this.files 是 FileList 引用，直接 value='' 会把它清空
   var fs=Array.prototype.slice.call(this.files||[]); this.value='';
   if(!fs.length) return;
-  if(!projectId){
-    var def=projectChoices.filter(function(p){return p.is_default;})[0];
-    projectId=String(def?def.id:(projectChoices[0]||{}).id||'');
-    document.getElementById('project').value=projectId;
-  }
-  if(!projectId){alert('请先新建项目');return;}
+  if(!projectId){alert('请先在左侧选择项目');return;}
   var msg=document.getElementById('upmsg');
   msg.hidden=false; msg.textContent='正在登记…';
   var added=0,fail=[];
@@ -159,7 +209,7 @@ document.getElementById('picker').onchange=async function(){
   if(fail.length) parts.push('失败：'+fail.join('、'));
   msg.innerHTML=(fail.length?'<span class="err">':'<span class="ok">')+
     escHtml(parts.join(' · '))+'</span>';
-  page=1; load();
+  page=1; loadProjects();
 };
 
 /* ---- 资料详情：文档级解析 + 多结果抽取 + 逐结果校验/入库 ---- */

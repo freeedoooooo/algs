@@ -168,7 +168,8 @@ else initDisclosures();
 var STATE_LABEL={
   pending:['待解析','gray'], parsing:['解析中','blue'],
   to_extract:['待抽取','orange'], to_review:['待校验','purple'],
-  to_load:['待入库','yellow'], loading:['入库中','cyan'],
+  to_load:['待入库','yellow'], awaiting_load_confirmation:['待确认入库','yellow'],
+  loading:['入库中','cyan'],
   loaded:['已入库','green'], failed:['失败','red'],
   edited:['已修改','yellow'], confirmed:['已确认','green'],
   rejected:['已拒绝','red']

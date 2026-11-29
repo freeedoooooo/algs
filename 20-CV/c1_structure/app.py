@@ -366,7 +366,18 @@ def _reject_retired_load_keys(body):
             '上传不再选择抽取规则，请在「执行抽取」时选择')
 
 
+def _required_project_id(value):
+    try:
+        project_id = int(value)
+    except (TypeError, ValueError):
+        raise store_errors.BadRequest('上传资料前必须选择项目')
+    if project_id <= 0 or _load('store.catalog').get_project(project_id) is None:
+        raise store_errors.NotFound('项目不存在')
+    return project_id
+
+
 def _decode_upload_files(files, in_dir, project_id=None):
+    project_id = _required_project_id(project_id)
     if not files:
         raise store_errors.BadRequest('未收到文件')
     extra_n = max(0, len(files) - 1)
@@ -450,6 +461,9 @@ async def auto_process(request: Request):
     try:
         paths, ctx, extra_n = _decode_upload_files(
             body.get('files') or [], in_dir, project_id=body.get('project_id'))
+        thread = _chat_thread({'thread_id': body.get('thread_id')}) if body.get('thread_id') else None
+        if thread and int(thread['project_id']) != int(ctx[0]['project_id']):
+            raise store_errors.BadRequest('会话不属于所选项目')
         if extra_n:
             warns.insert(0, '一次只解析一个文件，已忽略另外 {} 个文件'.format(extra_n))
         result = _load('auto_service').launch(
@@ -513,6 +527,13 @@ async def api_project_add(request: Request):
     return {'ok': True, 'id': project_id}
 
 
+@app.patch('/api/projects/order')
+async def api_project_order(request: Request):
+    body = await _json_body(request)
+    _load('store.catalog').reorder_projects(body.get('project_ids'))
+    return {'ok': True}
+
+
 @app.get('/api/sources')
 def api_sources(q: str = None, kind: str = None, tag: str = None,
                 state: str = None, page: int = 1, size: int = 20,
@@ -540,7 +561,8 @@ async def api_sources_add(request: Request):
         return JSONResponse(
             {'ok': False, 'error': '{} 超过 {}MB'.format(name, config.MAX_FILE_MB)},
             status_code=400)
-    info = service.register_file(name, data, project_id=body.get('project_id'))
+    info = service.register_file(
+        name, data, project_id=_required_project_id(body.get('project_id')))
     return {'ok': True, 'id': info['file_id'], 'dedup': info['dedup']}
 
 
@@ -644,6 +666,108 @@ def api_rule_del(rule_id: int):
 
 # ---- Agent 规则生成（P0）----
 # ---- 智能助手命令：模型只解析动作，执行复用现有服务并再次校验 ----
+def _chat_thread(body, create=False):
+    if body.get('thread_id') is None and not create:
+        return None
+    chat = _load('store.catalog.chat')
+    thread_id = body.get('thread_id')
+    if thread_id is None:
+        if not create:
+            return None
+        thread = chat.create_thread(
+            body.get('project_id'), body.get('title') or '新对话',
+            body.get('file_id'), body.get('selected_result_id'))
+        return thread
+    try:
+        thread_id = int(thread_id)
+    except (TypeError, ValueError):
+        raise store_errors.BadRequest('会话编号无效')
+    thread = chat.get_thread(thread_id)
+    if body.get('file_id') is not None and int(body['file_id']) != int(thread['doc_id'] or 0):
+        raise store_errors.BadRequest('资料不属于该会话')
+    return thread
+
+
+def _save_chat_message(thread, role, text, kind='text', payload=None):
+    if not thread:
+        return
+    _load('store.catalog.chat').add_message(
+        thread['id'], role, text, kind, payload)
+
+
+@app.get('/api/chat/threads')
+async def api_chat_threads(request: Request):
+    project_id = request.query_params.get('project_id')
+    if project_id is not None:
+        try:
+            project_id = int(project_id)
+        except ValueError:
+            raise store_errors.BadRequest('项目编号无效')
+    return {'ok': True, 'items': await run_in_threadpool(
+        _load('store.catalog.chat').list_threads, project_id)}
+
+
+@app.post('/api/chat/threads')
+async def api_chat_thread_create(request: Request):
+    body = await _json_body(request)
+    return await run_in_threadpool(_chat_thread, body, True)
+
+
+@app.get('/api/chat/threads/{thread_id}')
+async def api_chat_thread_get(thread_id: int):
+    return await run_in_threadpool(_load('store.catalog.chat').get_thread, thread_id)
+
+
+@app.patch('/api/chat/threads/{thread_id}')
+async def api_chat_thread_update(thread_id: int, request: Request):
+    body = await _json_body(request)
+    thread = await run_in_threadpool(_load('store.catalog.chat').get_thread, thread_id)
+    body.setdefault('file_id', thread['doc_id'])
+    return await run_in_threadpool(_load('store.catalog.chat').update_thread,
+                                   thread_id, body.get('file_id'),
+                                   body.get('selected_result_id'), body.get('title'))
+
+
+@app.post('/api/chat/threads/{thread_id}/messages')
+async def api_chat_thread_message(thread_id: int, request: Request):
+    body = await _json_body(request)
+    await run_in_threadpool(_load('store.catalog.chat').get_thread, thread_id)
+    message_id = await run_in_threadpool(
+        _load('store.catalog.chat').add_message, thread_id, body.get('role'),
+        body.get('content_text'), body.get('kind') or 'text', body.get('payload'))
+    return {'ok': True, 'id': message_id}
+
+
+@app.post('/api/chat/message')
+async def api_chat_message(request: Request):
+    body = await _json_body(request)
+    message = body.get('message')
+    if not isinstance(message, str) or not message.strip():
+        raise store_errors.BadRequest('请输入消息')
+    if len(message.strip()) > 4000:
+        raise store_errors.BadRequest('消息过长，请精简到 4000 字以内')
+    if body.get('project_id') is not None and (
+            not isinstance(body['project_id'], int) or isinstance(body['project_id'], bool)
+            or body['project_id'] <= 0):
+        raise store_errors.BadRequest('项目编号无效')
+    if body.get('thread_id') is None:
+        body.setdefault('title', message.strip()[:80])
+    thread = await run_in_threadpool(_chat_thread, body, True)
+    if thread.get('doc_id') is not None:
+        raise store_errors.BadRequest('资料会话请继续发送文档操作指令')
+    if body.get('project_id') is not None and body['project_id'] != int(thread['project_id']):
+        raise store_errors.BadRequest('会话不属于所选项目')
+    result = await run_in_threadpool(
+        _load('agent.chat_assistant').reply, message.strip(), thread.get('messages'),
+        thread.get('project_name'), use_model=not config.SMART_STUB)
+    chat = _load('store.catalog.chat')
+    await run_in_threadpool(chat.add_message, thread['id'], 'user', message.strip())
+    await run_in_threadpool(
+        chat.add_message, thread['id'], 'assistant', result['reply'])
+    logger.info('event=chat_message thread_id=%s mode=%s', thread['id'], result['mode'])
+    return {'ok': True, 'thread': thread, 'reply': result['reply'], 'mode': result['mode']}
+
+
 def _chat_context(file_id, selected_result_id=None):
     catalog = _load('store.catalog')
     doc = catalog.get_file(file_id)
@@ -782,13 +906,19 @@ async def api_chat_interpret(request: Request):
     message = body.get('message')
     if not isinstance(message, str) or not message.strip():
         raise store_errors.BadRequest('请输入操作指令')
+    thread = await run_in_threadpool(_chat_thread, body)
     context = await run_in_threadpool(
         _chat_context, file_id, body.get('selected_result_id'))
     action = await run_in_threadpool(
         _load('agent.chat_commands').interpret, message.strip(), context,
         use_model=not config.SMART_STUB)
     logger.info('event=chat_interpret file_id=%s action=%s', file_id, action.get('action'))
-    return {'ok': True, 'action': action, 'context': context}
+    if action.get('action') == 'clarify':
+        _save_chat_message(thread, 'assistant', action.get('message') or '请补充操作信息。')
+    if thread:
+        await run_in_threadpool(_load('store.catalog.chat').update_thread,
+                                thread['id'], file_id, context['selected_result_id'])
+    return {'ok': True, 'action': action, 'context': context, 'thread': thread}
 
 
 @app.post('/api/chat/execute')
@@ -800,6 +930,7 @@ async def api_chat_execute(request: Request):
     action = body.get('action')
     if not isinstance(action, dict):
         raise store_errors.BadRequest('缺少操作动作')
+    thread = await run_in_threadpool(_chat_thread, body)
     preliminary = await run_in_threadpool(_chat_context, file_id)
     try:
         action = _load('agent.chat_commands').validate_action(action, preliminary)
@@ -812,10 +943,19 @@ async def api_chat_execute(request: Request):
     logger.info('event=chat_execute file_id=%s result_id=%s action=%s confirmed=%s',
                 file_id, action.get('result_id'), action.get('action'),
                 body.get('confirmed') is True)
+    if result.get('requires_confirmation'):
+        info = result.get('confirmation') or {}
+        _save_chat_message(thread, 'assistant', info.get('summary') or '请确认操作。',
+                           'confirmation', result)
+    else:
+        _save_chat_message(thread, 'assistant', result.get('message') or '操作已完成。',
+                           'result', {key: result.get(key) for key in
+                                      ('action', 'plan', 'data', 'result_id')})
+    if thread:
+        await run_in_threadpool(_load('store.catalog.chat').update_thread,
+                                thread['id'], file_id, result.get('result_id') or context['selected_result_id'])
+    result['thread'] = thread
     return result
-
-
-# 独立前缀 /api/agent/...：避开 /api/extract-rules/{rule_id} 的 int 路由歧义。
 # 只产草稿、不写库；保存由前端提交单行规则，由用户确认后用于抽取。
 
 

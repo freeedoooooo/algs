@@ -175,6 +175,13 @@ class ServiceSmartDispatchTest(unittest.TestCase):
             service.run_extract(1, rule_id=7)
         self.assertEqual(1, len(self.content_db.saved))
 
+    def test_loaded_document_cannot_be_reextracted(self):
+        service.run_extract(1, rule_id=7)
+        self.catalog.files[1]['state'] = 'loaded'
+        with self.assertRaises(errors.BadRequest):
+            service.run_extract(1, force=True, extract_result_id=31)
+        self.assertEqual(1, len(self.content_db.saved))
+
     def test_result_id_cannot_cross_document_or_rule(self):
         service.run_extract(1, rule_id=7)
         cases = [(2, {'extract_result_id': 31}, errors.NotFound),

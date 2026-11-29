@@ -476,6 +476,8 @@ document.getElementById('histParse').onclick=async function(){
 };
 
 go.onclick=async function(){
+  var projectId=document.getElementById('project').value;
+  if(!projectId){ msg.innerHTML='<span class="err">请先选择所属项目</span>'; return; }
   go.disabled=true;msg.textContent='正在读取文件…';
   rightState('run');
   stglink.hidden=true;
@@ -495,7 +497,7 @@ go.onclick=async function(){
     var res=await fetch('/api/upload',{
       method:'POST',
       headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({files:files,params:collectParams()})
+      body:JSON.stringify({files:files,params:collectParams(),project_id:Number(projectId)})
     });
     var j=await res.json();
     if(!j.ok) throw new Error(j.error||'上传失败');
@@ -511,6 +513,16 @@ go.onclick=async function(){
 /* 资料页「解析」跳转：/parse?file_id=<id> 或 from_source=<id> → 预选该资料 */
 var fromSrc=new URLSearchParams(location.search).get('file_id')||
   new URLSearchParams(location.search).get('from_source');
+fetch('/api/projects').then(function(r){return r.json();}).then(function(j){
+  var select=document.getElementById('project');
+  var saved=localStorage.getItem('c1_project_id')||'';
+  select.innerHTML='<option value="">请选择项目</option>'+(j.items||[]).map(function(p){
+    return '<option value="'+p.id+'">'+escHtml(p.name)+'</option>';
+  }).join('');
+  if(saved&&(j.items||[]).some(function(p){return String(p.id)===saved;})) select.value=saved;
+}).catch(function(){
+  document.getElementById('project').innerHTML='<option value="">项目加载失败</option>';
+});
 fetch('/api/status').then(function(r){return r.json();}).then(function(s){
   if(s.running){ rightState('run'); say(s.logs,s.steps); progress(s); poll(); }
   else if(s.ready){

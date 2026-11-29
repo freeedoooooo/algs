@@ -12,7 +12,8 @@ from .results import (list_extract_results, get_extract_result,
                       ensure_extract_result, finish_extract_result,
                       purge_extract_result)
 from .projects import (list_projects, get_project, get_default_project,
-                       create_project)
+                       create_project, reorder_projects)
+from . import chat
 from .load import (list_datasources, get_datasource, get_datasource_by_code,
                    create_datasource, update_datasource, delete_datasource,
                    ensure_default_datasource, list_load_tables, get_load_table,

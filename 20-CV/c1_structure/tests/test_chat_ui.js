@@ -115,7 +115,7 @@ function descendants(node, className) {
   ]);
 }
 
-function createChat() {
+function createChat(threadMessages = [], config = {}) {
   const elements = new Map();
   const document = {
     body: new Element('body'),
@@ -129,6 +129,9 @@ function createChat() {
       if (selector === '.command-card') {
         return descendants(elements.get('messages'), 'command-card');
       }
+      if (selector === '[data-command]') return [commandButton];
+      if (selector === '[data-example]') return [sceneButton];
+      if (selector === '[data-command],[data-example]') return [sceneButton, commandButton];
       return [];
     },
     addEventListener() {},
@@ -136,9 +139,14 @@ function createChat() {
   document.activeElement = document.body;
   document.getElementById('chatLinkDrawer').hidden = true;
   document.getElementById('receipt').hidden = true;
+  const sceneButton = document.getElementById('sceneButton');
+  sceneButton.attrs['data-example'] = '提取设备名称';
+  const commandButton = document.getElementById('commandButton');
+  commandButton.attrs['data-command'] = '查看抽取结果';
   const posts = [];
   const requests = [];
   const commands = [];
+  const messageRequests = [];
   const storage = new Map();
   const pending = new Map();
   const detail = {ok: true, file: {id: 27, results: [
@@ -149,7 +157,7 @@ function createChat() {
     document, console, Response, URLSearchParams,
     setTimeout, clearTimeout, setInterval, clearInterval,
     requestAnimationFrame(callback) { callback(); },
-    location: {search: '?file=27', pathname: '/chat'},
+    location: {search: config.search ?? '?file=27', pathname: '/chat'},
     history: {replaceState() {}},
     window: {confirm() { return true; }},
     localStorage: {getItem(key) { return storage.get(key) ?? null; }, setItem(key, value) { storage.set(key, value); }},
@@ -158,6 +166,7 @@ function createChat() {
     escHtml(value) { return String(value ?? ''); },
     fmtSize(value) { return String(value); },
     fmtTime(value) { return String(value || '—'); },
+    b64() { return Promise.resolve('data:text/plain;base64,ZmlsZQ=='); },
     fetch(url, options = {}) {
       requests.push(url);
       if (url === '/api/projects') {
@@ -165,6 +174,45 @@ function createChat() {
           {id: 1, name: '默认项目', is_default: true, doc_count: 12},
           {id: 2, name: '巡检专项', is_default: false, doc_count: 0},
         ]}));
+      }
+      if (url === '/api/chat/threads?size=200') {
+        const sourceItems = [
+          {id: 27, project_id: 1, name: '21_two_tables_1page.pdf', updated_at: '2026-11-29 10:00:00'},
+          {id: 28, project_id: 1, name: 'inspection.pdf', updated_at: '2026-11-28 09:00:00'},
+          ...Array.from({length: 10}, (_, index) => ({
+            id: 29 + index, project_id: 1,
+            name: 'history-' + (index + 1) + '.pdf',
+            updated_at: '2026-11-27 09:00:00',
+          })),
+        ];
+        return Promise.resolve(response({ok: true, items: sourceItems.map((item, index) => ({
+          id: 100 + index, project_id: item.project_id, doc_id: item.id,
+          title: item.name, file_name: item.name,
+          project_name: item.project_id === 1 ? '默认项目' : '巡检专项',
+          updated_at: item.updated_at,
+        }))}));
+      }
+      if (url === '/api/chat/threads' && options.method === 'POST') {
+        return Promise.resolve(response({ok: true, id: 101, project_id: 1, doc_id: 27}));
+      }
+      if (url === '/api/chat/message') {
+        const body = JSON.parse(options.body);
+        messageRequests.push(body);
+        if (config.deferMessages) return new Promise(() => {});
+        return Promise.resolve(response({ok: true,
+          thread: {id: 201, project_id: body.project_id, doc_id: null, title: body.message},
+          reply: '已收到，请继续描述需求。', mode: 'general_chat'}));
+      }
+      if (url === '/api/auto/process') return new Promise(() => {});
+      if (/^\/api\/chat\/threads\/\d+$/.test(url)) {
+        const id = Number(url.split('/').pop());
+        return Promise.resolve(response({ok: true, id, project_id: 1,
+          doc_id: config.docId === undefined ? 27 : config.docId,
+          title: '纯文本需求', file_name: config.docId === undefined ? '21_two_tables_1page.pdf' : null,
+          selected_result_id: null, messages: threadMessages}));
+      }
+      if (/^\/api\/chat\/threads\/\d+\/messages$/.test(url)) {
+        return Promise.resolve(response({ok: true, id: 1}));
       }
       if (url === '/api/sources?size=200&project_id=1') {
         return Promise.resolve(response({ok: true, items: [
@@ -227,9 +275,9 @@ function createChat() {
   const marker = '})();';
   const index = source.lastIndexOf(marker);
   source = source.slice(0, index) +
-    'globalThis.__chatTest={finishPlan:finishPlan,openChatDrawer:openChatDrawer,closeChatDrawer:closeChatDrawer,send:send,sendCommand:sendCommand,getPending:function(){return pendingAction;}};' + source.slice(index);
+    'globalThis.__chatTest={finishPlan:finishPlan,openChatDrawer:openChatDrawer,closeChatDrawer:closeChatDrawer,send:send,sendCommand:sendCommand,chooseFiles:chooseFiles,getPending:function(){return pendingAction;}};' + source.slice(index);
   vm.runInNewContext(source, context, {filename});
-  return {context, posts, pending, requests, commands, messages: document.getElementById('messages')};
+  return {context, posts, pending, requests, commands, messageRequests, messages: document.getElementById('messages')};
 }
 
 test('资料结果只渲染一张卡片，完成后不自动发起规划', async () => {
@@ -278,16 +326,14 @@ test('会话历史在当前页恢复资料且不混入上一任务消息', async
   await flush();
   await flush();
   await flush();
-  assert.ok(chat.requests.includes('/api/sources?size=200&project_id=1'));
-  assert.ok(chat.requests.includes('/api/sources?size=200&project_id=2'));
+  assert.ok(chat.requests.includes('/api/chat/threads?size=200'));
   const recent = chat.context.document.getElementById('recentTasks');
   assert.equal(descendants(recent, 'history-group').length, 2);
   assert.match(descendants(descendants(recent, 'history-group-title')[0], 'history-group-name')[0].textContent, /默认项目/);
   const items = descendants(recent, 'recent-item');
-  assert.match(descendants(items[0], 'recent-copy')[0].children[0].textContent, /资料 #27/);
+  assert.equal(items[0].title, '21_two_tables_1page.pdf · 会话 #100 · 21_two_tables_1page.pdf');
   assert.equal(items.length, 10, recent.innerHTML);
   assert.equal(items[0].disabled, false);
-  assert.equal(descendants(items[0], 'history-state')[0].textContent, '待入库');
   items[0].onclick();
   await flush();
   await flush();
@@ -318,12 +364,12 @@ test('会话历史默认 10 条，可显示更多并按名称或编号搜索', a
   search.oninput();
   assert.equal(descendants(recent, 'recent-item').length, 1);
   assert.equal(descendants(descendants(recent, 'recent-item')[0], 'recent-copy')[0].children[0].textContent,
-    '资料 #28 · inspection.pdf');
+    'inspection.pdf');
   search.value = '27';
   search.oninput();
   assert.equal(descendants(recent, 'recent-item').length, 1);
   assert.equal(descendants(descendants(recent, 'recent-item')[0], 'recent-copy')[0].children[0].textContent,
-    '资料 #27 · 21_two_tables_1page.pdf');
+    '21_two_tables_1page.pdf');
   search.value = '';
   search.oninput();
   assert.equal(descendants(recent, 'recent-item').length, 10);
@@ -342,6 +388,8 @@ test('会话历史按项目分组，项目标题可折叠和展开', async () =>
   assert.equal(descendants(recent, 'recent-item').length, 10);
   const title = descendants(groups[0], 'history-group-title')[0];
   assert.equal(title.getAttribute('aria-expanded'), 'true');
+  assert.match(descendants(title, 'history-chevron')[0].innerHTML, /<svg/);
+  assert.equal(descendants(title, 'history-chevron')[0].classList.contains('open'), true);
   title.onclick();
   const collapsedGroup = descendants(chat.context.document.getElementById('recentTasks'), 'history-group')[0];
   assert.equal(descendants(collapsedGroup, 'history-group-items')[0].hidden, true);
@@ -349,6 +397,26 @@ test('会话历史按项目分组，项目标题可折叠和展开', async () =>
   const collapsedTitle = descendants(collapsedGroup, 'history-group-title')[0];
   collapsedTitle.onclick();
   assert.equal(descendants(chat.context.document.getElementById('recentTasks'), 'recent-item').length, 10);
+});
+
+test('新会话默认项目可在空白会话切换，已有会话锁定项目', async () => {
+  const chat = createChat();
+  await flush();
+  await flush();
+  await flush();
+  const project = chat.context.document.getElementById('chatProject');
+  const panel = chat.context.document.getElementById('newChatProject');
+  assert.equal(panel.hidden, true);
+  assert.equal(project.disabled, true);
+  chat.context.document.getElementById('newChat').onclick();
+  assert.equal(panel.hidden, false);
+  assert.equal(project.disabled, false);
+  assert.equal(project.value, '1');
+  project.value = '2';
+  project.onchange();
+  assert.equal(chat.context.localStorage.getItem('c1_project_id'), '2');
+  chat.context.document.getElementById('newChat').onclick();
+  assert.equal(project.value, '1');
 });
 
 test('已有资料无需附件即可发送自然语言命令', async () => {
@@ -464,6 +532,23 @@ test('自然语言可刷新解析结果并打开完整预览', async () => {
     '/preview?file=27&result=55&embed=drawer');
 });
 
+test('恢复会话时展示历史消息，但历史确认不可直接执行', async () => {
+  const chat = createChat([
+    {role: 'user', kind: 'text', content_text: '重新抽取'},
+    {role: 'assistant', kind: 'confirmation', content_text: '确认重新抽取？'},
+  ]);
+  await flush();
+  await flush();
+  await flush();
+  await flush();
+  const messages = descendants(chat.messages, 'msg');
+  assert.equal(messages.length, 4);
+  assert.equal(messages.filter(node => node.className.includes('user')).length, 1);
+  assert.match(descendants(chat.messages, 'command-card')[0].innerHTML, /历史确认提示/);
+  assert.equal(descendants(chat.messages, 'command-card')[0]
+    .querySelector('[data-command-confirm]'), null);
+});
+
 test('聊天链接在右侧抽屉打开并可关闭', async () => {
   const chat = createChat();
   await flush();
@@ -476,4 +561,106 @@ test('聊天链接在右侧抽屉打开并可关闭', async () => {
     '/preview?file=27&result=55&embed=drawer');
   chat.context.__chatTest.closeChatDrawer();
   assert.equal(drawer.hidden, true);
+});
+
+test('无附件可发送文字并创建持久化会话，不重复保存消息', async () => {
+  const chat = createChat([], {search: ''});
+  await flush();
+  await flush();
+  const prompt = chat.context.document.getElementById('prompt');
+  assert.equal(chat.context.document.getElementById('send').disabled, true);
+  prompt.value = '我想提取设备巡检记录';
+  prompt.oninput();
+  assert.equal(chat.context.document.getElementById('send').disabled, false);
+  chat.context.__chatTest.send();
+  await flush();
+  await flush();
+  assert.deepEqual(chat.messageRequests, [{thread_id: null, project_id: 1,
+    message: '我想提取设备巡检记录'}]);
+  assert.equal(descendants(chat.messages, 'msg').length, 2);
+  assert.equal(descendants(chat.messages, 'bubble').length, 2);
+  assert.equal(chat.requests.includes('/api/chat/threads'), false);
+  assert.equal(chat.requests.some(url => url.endsWith('/messages')), false);
+  assert.equal(chat.context.document.getElementById('headTaskName').textContent, '需求交流');
+  assert.equal(chat.context.document.getElementById('taskName').textContent, '我想提取设备巡检记录');
+  assert.equal(chat.context.document.getElementById('idpFlow').hidden, true);
+  prompt.value = '需要设备名称和异常描述';
+  chat.context.__chatTest.send();
+  await flush();
+  assert.equal(chat.messageRequests[1].thread_id, 201);
+  assert.equal(chat.messageRequests[1].project_id, 1);
+});
+
+test('无附件文档命令走文字接口，不调用资料操作接口', async () => {
+  const chat = createChat([], {search: ''});
+  await flush();
+  await flush();
+  const prompt = chat.context.document.getElementById('prompt');
+  prompt.value = '重新解析';
+  chat.context.__chatTest.send();
+  await flush();
+  assert.equal(chat.messageRequests.length, 1);
+  assert.equal(chat.commands.length, 0);
+});
+
+test('纯文本会话恢复后显示交流上下文并支持继续发送', async () => {
+  const chat = createChat([
+    {role: 'user', kind: 'text', content_text: '先帮我梳理字段'},
+    {role: 'assistant', kind: 'text', content_text: '请补充文档类型'},
+  ], {search: '?thread=201', docId: null});
+  await flush();
+  await flush();
+  await flush();
+  const document = chat.context.document;
+  assert.equal(document.getElementById('headTaskName').textContent, '需求交流');
+  assert.equal(document.getElementById('taskName').textContent, '纯文本需求');
+  assert.equal(document.getElementById('taskContext').hidden, false);
+  assert.equal(document.getElementById('idpFlow').hidden, true);
+  const prompt = document.getElementById('prompt');
+  prompt.value = '这是一份巡检表';
+  chat.context.__chatTest.send();
+  await flush();
+  assert.equal(chat.messageRequests[0].thread_id, 201);
+});
+
+test('文字会话可添加附件并沿用同一会话', async () => {
+  const chat = createChat([], {search: ''});
+  await flush();
+  await flush();
+  const prompt = chat.context.document.getElementById('prompt');
+  prompt.value = '先聊聊需求';
+  chat.context.__chatTest.send();
+  await flush();
+  await flush();
+  chat.context.__chatTest.chooseFiles([{name: 'inspection.pdf', size: 1024, type: 'application/pdf'}]);
+  prompt.value = '提取设备名称';
+  chat.context.__chatTest.send();
+  await flush();
+  await flush();
+  const index = chat.requests.indexOf('/api/auto/process');
+  assert.ok(index >= 0);
+  assert.equal(chat.requests.filter(url => url === '/api/chat/threads').length, 0);
+  assert.equal(descendants(chat.messages, 'msg').some(node =>
+    node.className.includes('user') && node.children.some(child =>
+      String(child.innerHTML).includes('inspection.pdf'))), true);
+  assert.equal(chat.messageRequests.length, 1);
+});
+
+test('消息处理中禁用附件、场景模板、移除和展开编辑', async () => {
+  const chat = createChat([], {search: '', deferMessages: true});
+  await flush();
+  await flush();
+  const document = chat.context.document;
+  const prompt = document.getElementById('prompt');
+  document.getElementById('expandComposer').onclick();
+  assert.equal(document.getElementById('expandComposer').getAttribute('aria-expanded'), 'true');
+  assert.match(document.getElementById('expandComposer').innerHTML, /<svg/);
+  prompt.value = '你好';
+  chat.context.__chatTest.send();
+  await flush();
+  for (const id of ['pickFile', 'removeFile', 'welcomeUpload', 'expandComposer',
+    'sceneButton', 'commandButton']) {
+    assert.equal(document.getElementById(id).disabled, true, id);
+  }
+  assert.equal(document.getElementById('send').disabled, true);
 });

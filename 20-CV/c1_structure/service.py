@@ -81,9 +81,12 @@ def register_file(name, data, project_id=None):
     """登记新行（不去重）；sha 仍算供检索/ETag，dedup 恒 False。
     DB 必选：失败上抛（调用方回 503）。"""
     catalog = _load('store.catalog')
-    if project_id is None:
-        project_id = catalog.get_default_project()['id']
-    elif catalog.get_project(project_id) is None:
+    try:
+        project_id = int(project_id)
+    except (TypeError, ValueError):
+        from .store.errors import BadRequest
+        raise BadRequest('上传资料前必须选择项目')
+    if project_id <= 0 or catalog.get_project(project_id) is None:
         from .store.errors import NotFound
         raise NotFound('项目不存在')
     sha = hashlib.sha256(data).hexdigest()
@@ -363,6 +366,8 @@ def run_extract(doc_id, force=False, rule_id=None, extract_result_id=None):
         raise errors.NotFound('资料不存在')
     if f['state'] == 'parsing':
         raise errors.Conflict('资料解析中，暂不能抽取')
+    if f['state'] == 'loaded':
+        raise errors.BadRequest('资料已入库，不能重新抽取覆盖业务数据对应的结果')
     if extract_result_id is not None:
         current = catalog.get_extract_result(extract_result_id)
         if not current or current['doc_id'] != doc_id:

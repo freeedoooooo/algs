@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS `c1_project` (
   `description` varchar(512) DEFAULT NULL COMMENT '项目说明',
   `code` varchar(100) NOT NULL DEFAULT 'default' COMMENT '项目编码',
   `is_default` tinyint NOT NULL DEFAULT '0' COMMENT '是否默认项目',
+  `sort_order` int NOT NULL DEFAULT '0' COMMENT '手动排序值',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间（UTC）',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_project_name` (`name`),
@@ -239,3 +240,29 @@ SELECT '原始透传', '内置兜底规则：整页文本原样透传，不做�
        JSON_OBJECT('fields', JSON_ARRAY()), JSON_OBJECT(),
        JSON_ARRAY(), JSON_OBJECT()
 WHERE NOT EXISTS (SELECT 1 FROM c1_extract_rule WHERE name = '原始透传');
+
+-- ⑩ 智能助手会话：归属项目；资料可在上传前留空，不保存可执行确认状态。
+CREATE TABLE IF NOT EXISTS `c1_chat_thread` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '会话 ID',
+  `project_id` bigint NOT NULL COMMENT '所属项目 ID',
+  `doc_id` bigint DEFAULT NULL COMMENT '关联资料 ID',
+  `title` varchar(200) NOT NULL COMMENT '会话标题',
+  `selected_result_id` bigint DEFAULT NULL COMMENT '当前抽取结果 ID',
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_chat_thread_project` (`project_id`,`updated_at`),
+  KEY `idx_chat_thread_doc` (`doc_id`,`updated_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='智能助手会话';
+
+CREATE TABLE IF NOT EXISTS `c1_chat_message` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '消息 ID',
+  `thread_id` bigint NOT NULL COMMENT '所属会话 ID',
+  `role` varchar(16) NOT NULL COMMENT 'user/assistant',
+  `content_text` mediumtext NOT NULL COMMENT '纯文本内容',
+  `kind` varchar(32) NOT NULL DEFAULT 'text' COMMENT '消息类型',
+  `payload_json` json DEFAULT NULL COMMENT '结构化展示快照',
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_chat_message_thread` (`thread_id`,`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='智能助手消息';

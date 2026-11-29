@@ -89,7 +89,7 @@ def _deterministic(message, context):
         if context.get('state') == 'loaded' and not test_mode:
             return _action('clarify', message='该资料已入库。请说“测试重解析”，正式数据与入库回执会保留。')
         return _action('reparse', test_mode=test_mode)
-    if re.search(r'(重新抽取|重抽取|再抽取|抽取一遍|跑一遍)', text):
+    if re.search(r'(重新抽取|重抽取|再抽取|抽取一遍|跑一遍|重跑.*抽取|重新跑.*抽取|抽取.*重跑|抽一遍|再跑一遍)', text):
         result_id, error = _resolve_result(context, text)
         return (_action('reextract', result_id=result_id) if result_id else
                 _action('clarify', message=error))

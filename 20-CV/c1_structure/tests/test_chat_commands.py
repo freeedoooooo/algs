@@ -29,6 +29,8 @@ class ChatCommandTests(unittest.TestCase):
     def test_common_commands_are_deterministic(self):
         context = _context()
         cases = {
+            '重新抽取当前结果': ('reextract', {'result_id': 55}),
+            '这个结果再跑一遍': ('reextract', {'result_id': 55}),
             '重新解析当前资料': ('reparse', {}),
             '测试重解析': ('reparse', {'test_mode': True}),
             '重新抽取结果2': ('reextract', {'result_id': 56}),
@@ -171,6 +173,23 @@ class ChatCommandApiTests(unittest.TestCase):
                     'file_id': 27, 'action': {'action': 'reextract', 'result_id': 999},
                     'confirmed': True})))
         service.run_extract.assert_not_called()
+
+    def test_thread_persists_clarification_and_selected_result(self):
+        chat_store = SimpleNamespace(
+            get_thread=mock.Mock(return_value={'id': 9, 'doc_id': 27,
+                                              'project_id': 1, 'selected_result_id': 55}),
+            update_thread=mock.Mock(), add_message=mock.Mock())
+        modules = self._modules(SimpleNamespace())
+        modules['store.catalog.chat'] = chat_store
+        with mock.patch.object(app, '_load', side_effect=modules.__getitem__), \
+                mock.patch.object(chat_commands, 'interpret',
+                                  return_value={'action': 'clarify', 'message': '请说明结果编号'}):
+            result = asyncio.run(app.api_chat_interpret(_Request({
+                'thread_id': 9, 'file_id': 27, 'selected_result_id': 55,
+                'message': '重新抽取'})))
+        self.assertEqual(9, result['thread']['id'])
+        chat_store.add_message.assert_called_once_with(9, 'assistant', '请说明结果编号', 'text', None)
+        self.assertEqual((9, 27, 55), chat_store.update_thread.call_args.args)
 
     def test_plan_update_merges_existing_mapping(self):
         planner = SimpleNamespace(
