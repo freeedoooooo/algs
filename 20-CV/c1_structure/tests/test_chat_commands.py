@@ -1,0 +1,190 @@
+import asyncio
+import unittest
+from types import SimpleNamespace
+from unittest import mock
+
+from c1_structure import app
+from c1_structure.agent import chat_commands
+from c1_structure.store.errors import BadRequest
+
+
+def _context():
+    return {
+        'file_id': 27, 'file_name': 'inspection.pdf', 'state': 'to_load',
+        'selected_result_id': 55,
+        'results': [
+            {'id': 55, 'rule_id': 7, 'rule_name': '设备巡检', 'status': 'ready'},
+            {'id': 56, 'rule_id': 8, 'rule_name': '发票信息', 'status': 'ready'},
+        ],
+        'plan': {'status': 'ready', 'target': {'table': 'inspection_record',
+                 'datasource_code': 'business'},
+                 'mapping': {'fields': [{'name': '设备名称'}, {'name': '异常描述'}],
+                             'field_map': {'设备名称': 'device_name',
+                                           '异常描述': 'description'},
+                             'write_mode': 'insert'}},
+    }
+
+
+class ChatCommandTests(unittest.TestCase):
+    def test_common_commands_are_deterministic(self):
+        context = _context()
+        cases = {
+            '重新解析当前资料': ('reparse', {}),
+            '测试重解析': ('reparse', {'test_mode': True}),
+            '重新抽取结果2': ('reextract', {'result_id': 56}),
+            '选择结果1': ('select_result', {'result_id': 55}),
+            '预览当前结果入库': ('preview', {'result_id': 55}),
+            '确认入库': ('load', {'result_id': 55}),
+            '查看入库回执': ('show_receipts', {}),
+            '查看抽取结果': ('show_results', {}),
+            '查看结果2': ('select_result', {'result_id': 56}),
+            '查看解析结果': ('show_parse', {}),
+            '打开完整预览': ('open_preview', {}),
+            '推荐目标表': ('plan', {'result_id': 55}),
+            '目标表改为 inspection_record': ('set_target', {'target_table': 'inspection_record'}),
+            '写入方式改为仅新增': ('update_mapping', {'write_mode': 'insert'}),
+            '设备名称映射到 device_name': ('update_mapping', {
+                'field_map': {'设备名称': 'device_name'}}),
+        }
+        for message, (name, expected) in cases.items():
+            with self.subTest(message=message):
+                action = chat_commands.interpret(message, context, use_model=False)
+                self.assertEqual(name, action['action'])
+                for key, value in expected.items():
+                    self.assertEqual(value, action[key])
+
+    def test_loaded_document_requires_test_mode_before_reparse(self):
+        context = _context()
+        context['state'] = 'loaded'
+        action = chat_commands.interpret('重新解析', context, use_model=False)
+        self.assertEqual('clarify', action['action'])
+        self.assertIn('测试重解析', action['message'])
+        self.assertEqual('reparse', chat_commands.interpret(
+            '测试重解析', context, use_model=False)['action'])
+
+    def test_target_change_can_switch_datasource(self):
+        action = chat_commands.interpret(
+            '业务库改为 reporting，目标表改为 invoice', _context(), use_model=False)
+        self.assertEqual('set_target', action['action'])
+        self.assertEqual('reporting', action['datasource_code'])
+        self.assertEqual('invoice', action['target_table'])
+
+    def test_only_selected_fields_are_kept(self):
+        action = chat_commands.interpret(
+            '只映射设备名称', _context(), use_model=False)
+        self.assertEqual({'设备名称': 'device_name'}, action['field_map'])
+
+    def test_ambiguous_result_asks_for_clarification(self):
+        context = _context()
+        context['selected_result_id'] = None
+        action = chat_commands.interpret('重新抽取', context, use_model=False)
+        self.assertEqual('clarify', action['action'])
+        self.assertIn('结果编号', action['message'])
+
+    def test_result_must_belong_to_current_document(self):
+        with self.assertRaises(ValueError):
+            chat_commands.validate_action(
+                {'action': 'reextract', 'result_id': 999}, _context())
+
+    def test_model_output_is_limited_to_whitelisted_actions(self):
+        response = {'action': 'set_target', 'result_id': 56,
+                    'target_table': 'invoice', 'confirmed': True}
+        with mock.patch.object(chat_commands.llm, 'call_json',
+                               return_value=(response, {})) as call:
+            action = chat_commands.interpret('把它安排到发票表', _context())
+        self.assertEqual('set_target', action['action'])
+        self.assertNotIn('confirmed', action)
+        call.assert_called_once()
+
+    def test_model_cannot_execute_unknown_action(self):
+        with mock.patch.object(chat_commands.llm, 'call_json',
+                               return_value=({'action': 'drop_table'}, {})):
+            action = chat_commands.interpret('随便做点什么', _context())
+        self.assertEqual('clarify', action['action'])
+
+    def test_mapping_columns_are_validated(self):
+        with self.assertRaises(ValueError):
+            chat_commands.validate_action(
+                {'action': 'update_mapping', 'result_id': 55,
+                 'field_map': {'设备名称': 'name; DROP TABLE x'}}, _context())
+
+    def test_confirmation_explains_destructive_impact(self):
+        info = chat_commands.confirmation(
+            {'action': 'reparse', 'test_mode': False}, _context())
+        self.assertIn('清空', info['summary'])
+        info = chat_commands.confirmation(
+            {'action': 'load', 'result_id': 55}, _context())
+        self.assertIn('inspection_record', info['summary'])
+        self.assertIn('2 个字段', info['summary'])
+
+
+class _Request:
+    def __init__(self, body):
+        self.body = body
+
+    async def json(self):
+        return self.body
+
+
+class ChatCommandApiTests(unittest.TestCase):
+    def _modules(self, service):
+        catalog = SimpleNamespace(
+            get_file=mock.Mock(return_value={'name': 'inspection.pdf', 'state': 'to_load'}),
+            list_extract_results=mock.Mock(return_value=_context()['results']))
+        planner = SimpleNamespace(get_plan=mock.Mock(return_value=_context()['plan']))
+        return {'store.catalog': catalog, 'store.load_planner': planner,
+                'agent.chat_commands': chat_commands, 'service': service}
+
+    def test_destructive_action_requires_confirmation_before_service_call(self):
+        service = SimpleNamespace(reparse=mock.Mock())
+        with mock.patch.object(app, '_load', side_effect=self._modules(service).__getitem__):
+            result = asyncio.run(app.api_chat_execute(_Request({
+                'file_id': 27, 'action': {'action': 'reparse'}, 'confirmed': False})))
+        self.assertTrue(result['requires_confirmation'])
+        service.reparse.assert_not_called()
+
+    def test_confirmed_reparse_reuses_existing_service(self):
+        service = SimpleNamespace(reparse=mock.Mock(return_value={'ok': True}))
+        with mock.patch.object(app, '_load', side_effect=self._modules(service).__getitem__):
+            result = asyncio.run(app.api_chat_execute(_Request({
+                'file_id': 27, 'action': {'action': 'reparse'}, 'confirmed': True})))
+        service.reparse.assert_called_once_with(27, test_mode=False)
+        self.assertTrue(result['background'])
+
+    def test_parse_and_preview_commands_are_read_only(self):
+        service = SimpleNamespace(reparse=mock.Mock())
+        with mock.patch.object(app, '_load', side_effect=self._modules(service).__getitem__):
+            parse = asyncio.run(app.api_chat_execute(_Request({
+                'file_id': 27, 'action': {'action': 'show_parse'}})))
+            preview = asyncio.run(app.api_chat_execute(_Request({
+                'file_id': 27, 'selected_result_id': 55,
+                'action': {'action': 'open_preview'}})))
+        self.assertTrue(parse['refresh']['parse'])
+        self.assertEqual(55, preview['result_id'])
+        service.reparse.assert_not_called()
+
+    def test_execute_rejects_foreign_result(self):
+        service = SimpleNamespace(run_extract=mock.Mock())
+        with mock.patch.object(app, '_load', side_effect=self._modules(service).__getitem__):
+            with self.assertRaises(BadRequest):
+                asyncio.run(app.api_chat_execute(_Request({
+                    'file_id': 27, 'action': {'action': 'reextract', 'result_id': 999},
+                    'confirmed': True})))
+        service.run_extract.assert_not_called()
+
+    def test_plan_update_merges_existing_mapping(self):
+        planner = SimpleNamespace(
+            get_intent=mock.Mock(return_value={'description': '巡检表'}),
+            get_plan=mock.Mock(return_value=_context()['plan']),
+            save_intent=mock.Mock(),
+            plan_for_extract_result=mock.Mock(return_value={'status': 'ready'}))
+        with mock.patch.object(app, '_load', return_value=planner):
+            app._chat_plan(27, 55, {'action': 'update_mapping',
+                                    'field_map': {'设备名称': 'name'}})
+        saved = planner.save_intent.call_args.args[1]
+        self.assertEqual({'设备名称': 'name', '异常描述': 'description'},
+                         saved['field_map'])
+
+
+if __name__ == '__main__':
+    unittest.main()

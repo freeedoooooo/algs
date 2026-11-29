@@ -643,6 +643,178 @@ def api_rule_del(rule_id: int):
 
 
 # ---- Agent 规则生成（P0）----
+# ---- 智能助手命令：模型只解析动作，执行复用现有服务并再次校验 ----
+def _chat_context(file_id, selected_result_id=None):
+    catalog = _load('store.catalog')
+    doc = catalog.get_file(file_id)
+    if doc is None:
+        raise store_errors.NotFound('资料不存在')
+    results = catalog.list_extract_results(file_id)
+    ids = {item['id'] for item in results}
+    selected = selected_result_id if selected_result_id in ids else None
+    plan = None
+    if selected is not None:
+        plan = _load('store.load_planner').get_plan(selected)
+    return {
+        'file_id': file_id, 'file_name': doc.get('name'), 'state': doc.get('state'),
+        'selected_result_id': selected,
+        'results': [{'id': item['id'], 'rule_id': item['rule_id'],
+                     'rule_name': item.get('rule_name'),
+                     'status': item.get('status'),
+                     'record_count': item.get('record_count')} for item in results],
+        'plan': plan or {},
+    }
+
+
+def _chat_plan(file_id, result_id, action):
+    planner = _load('store.load_planner')
+    intent = planner.get_intent(file_id)
+    saved = planner.get_plan(result_id) or {}
+    old_mapping = saved.get('mapping') or {}
+    if action['action'] == 'set_target':
+        updates = {'target_table': action['target_table'], 'table_code': None,
+                   'field_map': None, 'field_aliases': None}
+        if action.get('datasource_code'):
+            updates.update(datasource_code=action['datasource_code'],
+                           datasource_id=None)
+        intent.update(updates)
+    elif action['action'] == 'update_mapping':
+        field_map = dict(old_mapping.get('field_map') or intent.get('field_map') or {})
+        field_map.update(action.get('field_map') or {})
+        intent['field_map'] = field_map
+        if action.get('write_mode'):
+            intent['write_mode'] = action['write_mode']
+    planner.save_intent(file_id, intent)
+    return planner.plan_for_extract_result(
+        result_id, datasource_code=intent.get('datasource_code'), table_intent=intent)
+
+
+def _execute_chat_action(action, context, confirmed):
+    name = action['action']
+    file_id = context['file_id']
+    result_id = action.get('result_id') or context.get('selected_result_id')
+    if result_id is None and len(context.get('results') or []) == 1:
+        result_id = context['results'][0]['id']
+    if name in ('reparse', 'reextract', 'load') and not confirmed:
+        return {'ok': True, 'requires_confirmation': True, 'action': action,
+                'confirmation': _load('agent.chat_commands').confirmation(action, context)}
+    if name == 'show_results':
+        return {'ok': True, 'action': action, 'message': '已刷新当前资料的抽取结果。',
+                'refresh': {'source': True}}
+    if name == 'show_parse':
+        return {'ok': True, 'action': action, 'message': '已刷新当前资料的解析结果。',
+                'refresh': {'parse': True}}
+    if name == 'open_preview':
+        return {'ok': True, 'action': action,
+                'message': '已打开当前结果的完整数据预览。',
+                'result_id': result_id}
+    if name == 'select_result':
+        return {'ok': True, 'action': action, 'result_id': result_id,
+                'message': '已选择结果 #{}。'.format(result_id),
+                'refresh': {'plan': True}}
+    if name == 'reparse':
+        data = _load('service').reparse(file_id, test_mode=action.get('test_mode') is True)
+        return {'ok': True, 'action': action, 'data': data, 'background': True,
+                'message': '重新解析已启动，请等待处理完成。'}
+    if name == 'reextract':
+        data = _load('service').run_extract(file_id, force=True, extract_result_id=result_id)
+        return {'ok': True, 'action': action, 'result_id': result_id, 'data': data,
+                'message': '结果 #{} 已重新抽取，共 {} 条记录。'.format(
+                    result_id, data.get('records_n', 0)),
+                'refresh': {'source': True, 'plan': True}}
+    if name in ('plan', 'set_target', 'update_mapping'):
+        plan = _chat_plan(file_id, result_id, action)
+        return {'ok': True, 'action': action, 'result_id': result_id, 'plan': plan,
+                'message': plan.get('message') or '入库规划已更新。',
+                'refresh': {'source': True, 'plan': True}}
+    if name == 'preview':
+        planner = _load('store.load_planner')
+        catalog = _load('store.catalog')
+        binding = catalog.get_binding(extract_result_id=result_id)
+        draft = None
+        if binding is None:
+            plan = planner.get_plan(result_id) or {}
+            target, mapping = plan.get('target') or {}, plan.get('mapping') or {}
+            if not target.get('table'):
+                raise store_errors.BadRequest('请先推荐或选择目标表，再预览入库')
+            draft = {'datasource_code': target.get('datasource_code'),
+                     'target_table': target.get('table'),
+                     'field_map': mapping.get('field_map') or {},
+                     'write_mode': mapping.get('write_mode') or 'upsert',
+                     'business_keys': mapping.get('business_key') or []}
+        data = _load('service').preview_load(result_id, draft=draft)
+        return {'ok': True, 'action': action, 'result_id': result_id, 'data': data,
+                'message': '预览完成，本次不会写入业务数据库。',
+                'refresh': {'plan': True}}
+    if name == 'load':
+        planner = _load('store.load_planner')
+        intent = dict(planner.get_intent(file_id) or {})
+        plan = planner.get_plan(result_id) or {}
+        target = plan.get('target') or {}
+        mapping = plan.get('mapping') or {}
+        intent.setdefault('datasource_code', target.get('datasource_code'))
+        intent.setdefault('datasource_id', target.get('datasource_id'))
+        intent.setdefault('table_code', target.get('table_code'))
+        intent.setdefault('target_table', target.get('table'))
+        if not intent.get('field_map'):
+            intent['field_map'] = mapping.get('field_map') or {}
+        intent.setdefault('write_mode', mapping.get('write_mode') or 'insert')
+        intent.setdefault('business_keys', mapping.get('business_key') or [])
+        intent['confirmed'] = True
+        data = _load('auto_service').apply_plan(result_id, intent)
+        action = dict(action, confirmed=True)
+        return {'ok': True, 'action': action, 'result_id': result_id, 'data': data,
+                'message': '入库完成，已刷新入库回执。',
+                'refresh': {'source': True, 'receipts': True}}
+    if name == 'show_receipts':
+        data = _load('store.catalog').list_receipts(doc_id=file_id)
+        return {'ok': True, 'action': action, 'data': {'items': data},
+                'message': '已读取资料 #{} 的入库回执。'.format(file_id)}
+    raise store_errors.BadRequest('不支持的操作')
+
+
+@app.post('/api/chat/interpret')
+async def api_chat_interpret(request: Request):
+    body = await _json_body(request)
+    file_id = body.get('file_id')
+    if not isinstance(file_id, int) or isinstance(file_id, bool) or file_id <= 0:
+        raise store_errors.BadRequest('请先选择资料')
+    message = body.get('message')
+    if not isinstance(message, str) or not message.strip():
+        raise store_errors.BadRequest('请输入操作指令')
+    context = await run_in_threadpool(
+        _chat_context, file_id, body.get('selected_result_id'))
+    action = await run_in_threadpool(
+        _load('agent.chat_commands').interpret, message.strip(), context,
+        use_model=not config.SMART_STUB)
+    logger.info('event=chat_interpret file_id=%s action=%s', file_id, action.get('action'))
+    return {'ok': True, 'action': action, 'context': context}
+
+
+@app.post('/api/chat/execute')
+async def api_chat_execute(request: Request):
+    body = await _json_body(request)
+    file_id = body.get('file_id')
+    if not isinstance(file_id, int) or isinstance(file_id, bool) or file_id <= 0:
+        raise store_errors.BadRequest('请先选择资料')
+    action = body.get('action')
+    if not isinstance(action, dict):
+        raise store_errors.BadRequest('缺少操作动作')
+    preliminary = await run_in_threadpool(_chat_context, file_id)
+    try:
+        action = _load('agent.chat_commands').validate_action(action, preliminary)
+    except ValueError as exc:
+        raise store_errors.BadRequest(str(exc))
+    context = await run_in_threadpool(
+        _chat_context, file_id, action.get('result_id') or body.get('selected_result_id'))
+    result = await run_in_threadpool(
+        _execute_chat_action, action, context, body.get('confirmed') is True)
+    logger.info('event=chat_execute file_id=%s result_id=%s action=%s confirmed=%s',
+                file_id, action.get('result_id'), action.get('action'),
+                body.get('confirmed') is True)
+    return result
+
+
 # 独立前缀 /api/agent/...：避开 /api/extract-rules/{rule_id} 的 int 路由歧义。
 # 只产草稿、不写库；保存由前端提交单行规则，由用户确认后用于抽取。
 
