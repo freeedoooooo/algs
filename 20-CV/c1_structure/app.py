@@ -14,7 +14,7 @@ c1_structure/app.py — Web 工具入口（FastAPI + uvicorn）。只负责 HTTP
     GET  /healthz       健康检查
     POST /api/upload    上传解析（base64 JSON；单文件）
     GET  /api/status    处理进度
-    GET  /parse-report   对照报告（重定向到最新资料的报告真实地址）
+    GET  /parse-report   解析报告（重定向到最新资料的报告真实地址）
     /files/<file_id>/<path>   产物（DB BLOB，白名单，raw 403）
     /srcfiles/<file_id>       原件（c1_doc_file.content BLOB）
     /static/<path>      页面 css / js
@@ -438,7 +438,7 @@ def api_logs():
 
 @app.get('/parse-report')
 def parse_report():
-    """对照报告：重定向到最新资料的 对照报告.html 真实地址。
+    """解析报告：重定向到最新资料的 解析报告.html 真实地址。
     报告内资源全是相对路径，必须落在该资料的 URL 下才能解析；
     file:// 直开用 export_artifacts.py 按需导出。"""
     from urllib.parse import quote
@@ -447,7 +447,7 @@ def parse_report():
         return RedirectResponse('/files/{}/{}'.format(
             fid, quote(config.PARSE_REPORT_NAME, safe='')))
     return HTMLResponse(
-        '<h3>还没有对照报告</h3><p><a href="/">返回工作台</a>先上传文件发起解析。</p>')
+        '<h3>还没有解析报告</h3><p><a href="/">返回工作台</a>先上传文件发起解析。</p>')
 
 
 # ---- 数据链路 API（P0：资料库 / 抽取规则 / 任务 / 预生成内容读取）----

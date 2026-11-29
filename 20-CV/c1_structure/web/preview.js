@@ -1,5 +1,5 @@
 /* web/preview.js — 资料数据预览（P1）：DB 暂存记录表 + 编辑/确认/拒绝
-   + 源图血缘追溯。右侧舞台忠实复刻对照报告（report.js 舞台逻辑移植）：默认零框，
+   + 源图血缘追溯。右侧舞台忠实复刻解析报告（report.js 舞台逻辑移植）：默认零框，
    悬停/点击揭示单格，点图走 hitCell 命中测试可定位任意记录行/格（不限选中行），
    窗口式翻页（全页预渲染、切页只切显隐，与报告同架构）、原图/矫正图切换、
    叠加框开关、光标跟随提示、全屏浮层、左右方向键翻页。
@@ -138,7 +138,7 @@ function renderChips(){
   bb.disabled=!n||readOnly();
 }
 
-/* ---- 右侧：源图舞台（复刻对照报告） ---- */
+/* ---- 右侧：源图舞台（复刻解析报告） ---- */
 function buildAnchors(){
   allAnchors=[]; var pset={};
   records.forEach(function(r,i){
@@ -831,7 +831,7 @@ function loadStaging(){
     var links=document.getElementById('filelinks');
     if(curFile){
       links.innerHTML='<a class="btn mini" target="_blank" href="'+
-        fileUrl(curFile,'对照报告.html')+'">对照报告</a>';
+        fileUrl(curFile,'解析报告.html')+'">解析报告</a>';
     }else links.innerHTML='';
     document.getElementById('tplbadge').innerHTML=
       '<span class="badge blue">'+escHtml((resultDoc.rule_name||'抽取结果')+' · #'+resultId)+'</span>';

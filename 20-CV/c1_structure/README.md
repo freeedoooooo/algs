@@ -3,7 +3,7 @@
 面向审计场景的**本地文档结构化工作台**：浏览器上传文件 → **解析**（结构化数据）→
 **抽取**（按抽取规则生成记录）→ **校验** → **入库**（业务库）。
 **DB 是唯一事实源**（MySQL）：原件字节、产物附件、暂存记录全部入库，磁盘只有跑完即清的
-临时 scratch。每条资料一份独立自包含的 `对照报告.html`（BLOB，经 `/files/<file_id>/`
+临时 scratch。每条资料一份独立自包含的 `解析报告.html`（BLOB，经 `/files/<file_id>/`
 白名单路由访问），每次上传各自独立、互不覆盖；页面与报告资产（`web/`）只有一份。
 支持**多页 PDF 逐页解析 + 报告翻页切换 + 跨页表格拼接**（页码留空 = 全部页）。
 `weekly/week-02/` 的代码与产物**完全不改动**，本目录自包含。
@@ -16,8 +16,9 @@
 元数据统一使用编码关联：`c1_load_datasource.code`（默认库名）→
 `c1_load_table.datasource_code` / `c1_load_table.code`（`库名.表名`）→
 `c1_load_table_field.table_code` → `c1_load_binding.table_code`。存量库依次执行
-`python -m c1_structure.store.migrations.009_load_metadata_codes --confirm` 和
-`python -m c1_structure.store.migrations.010_binding_table_code --confirm`
+`python -m c1_structure.store.migrations.009_load_metadata_codes --confirm`、
+`python -m c1_structure.store.migrations.010_binding_table_code --confirm` 和
+`python -m c1_structure.store.migrations.011_rename_parse_report --confirm`
 （从 `20-CV` 目录，默认只读预演，确认前自动全库备份；迁移后重启服务）。
 
 ## 启动
@@ -76,7 +77,7 @@ uvicorn c1_structure.app:app --host 0.0.0.0 --port 8765 --workers 1    # 生产�
 - `paddlex[ocr]`（不是 `[ocr-core]`）：图片/扫描件路线的 PP-StructureV3 依赖门禁要完整 ocr extra；ocr-core 只够 PDF 文本层路线的 OCR 文字识别。
 - 上传走 base64 JSON，所以不需要 `python-multipart`；Starlette 1.x 的静态文件也不需要 `aiofiles`。
 - `pdfplumber` / `PyMuPDF` 是本项目自己用的，paddle 不带，别漏。
-- `jinja2` 渲染对照报告的 HTML 模板（`parse_report/templates/`），纯 Python 无二进制依赖。
+- `jinja2` 渲染解析报告的 HTML 模板（`parse_report/templates/`），纯 Python 无二进制依赖。
 
 **离线 / 内网部署**：PaddleX 官方模型在首次推理时联网下载到 `${PADDLE_PDX_CACHE_HOME:-~/.paddlex}/official_models`（数百 MB）。先在联网机器跑一次把模型下全，再把该目录一起拷贝，并设置 `PADDLE_PDX_CACHE_HOME` 指向其**上级**目录。`check_env.py` 会检查缓存是否就绪。
 
@@ -187,9 +188,9 @@ c1_structure/
 │   ├── resplit.py             图片人工列边界：切黏连格 + 子格重 OCR 归位
 │   ├── structure.py           表头分离 / cells 网格 / CSV 导出 / 跨页续表拼接
 │   └── runner.py              parse_one() 统一入口：逐页解析 + pages 信封编排
-├── parse_report/              对照报告生成器（纯 Python＋Jinja2，不含页面资产）
+├── parse_report/              解析报告生成器（纯 Python＋Jinja2，不含页面资产）
 │   ├── cards.py               数据准备 + 选 Jinja 模板（坐标 rect / 行 / 文档块 / data URI）
-│   ├── builder.py             组装对照报告（内联 web/ 资产，每资料一份）
+│   ├── builder.py             组装解析报告（内联 web/ 资产，每资料一份）
 │   └── templates/             Jinja2 HTML 模板（autoescape，结构与逻辑分离）
 ├── web/                       全部前端资产（/static 挂载于此）
 │   ├── <page>.html/js/css     页面：home / sources(资料·唯一入口) / parse(解析) /
@@ -273,7 +274,7 @@ D:\miniforge3\envs\paddle\python.exe c1_structure/export_artifacts.py --out D:/t
 ```
 
 ```
-<out>/output/file_<id>/<源文件名>/…   产物 BLOB 原字节（对照报告.html 在树内，file:// 直开）
+<out>/output/file_<id>/<源文件名>/…   产物 BLOB 原字节（解析报告.html 在树内，file:// 直开）
 <out>/output/file_<id>/records.json   DB 三表重建的资料级信封
 <out>/sources/<源文件名>              原件字节（重名加 _<id> 区分）
 ```

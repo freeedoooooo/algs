@@ -27,7 +27,7 @@
   状态|时间|操作（任务与各规则暂按 1 对 1 展示，缺＝「—」＋悬浮解释；已删「入库目标」列，
   入库规则＝`load.load_table_id` 映射的明细行悬浮）；「门禁」文案改称**「入库前预检」**
   （待校验/已修改未确认/已拒绝/已确认计数，全部确认才可入库）。
-- 对照报告 `/parse-report`（重定向到最新 task_file 报告）；产物信封 `parse.json`；
+- 解析报告 `/parse-report`（重定向到最新 task_file 报告）；产物信封 `parse.json`；
   模块 `parse_report/`（Jinja2）；前端资产 `web/parse|extract|preview|rules.*` ＋ `web/review_home.html`。
 - 平台库表 `c1_*` 前缀（`c1_extract_rule` / `c1_extract_rule_version` ＝抽取规则，`c1_task.rule_version_id`
   等）；无外键，级联归应用层；API JSON 键 `rule` / `rule_id` / `rule_version_id`。

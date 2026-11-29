@@ -133,8 +133,8 @@ function nodeState(st,key){
 }
 function resultList(p){return p.results||p.extract_results||[];}
 function nodeDesc(key,p){
-  if(key==='parse') return (p.parse_artifacts||[]).indexOf('对照报告.html')>=0
-    ? '对照报告已生成 · 文档级解析' : '尚未解析';
+  if(key==='parse') return (p.parse_artifacts||[]).indexOf('解析报告.html')>=0
+    ? '解析报告已生成 · 文档级解析' : '尚未解析';
   var list=resultList(p);
   if(key==='extract') return list.length?(list.length+' 个独立抽取结果'):'未生成抽取结果';
   if(key==='review'){
@@ -248,7 +248,7 @@ function renderPipeDetail(){
       '<div class="pipe-view">'+
         action+
         '<div class="parse-pair">'+
-          card('解析报告','页面图与结构化结果逐项对照','对照报告.html')+
+          card('解析报告','页面图与结构化结果逐项对照','解析报告.html')+
           card('parse.json','标准契约完整产物','parse.json')+
         '</div>'+
       '</div>';

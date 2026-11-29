@@ -200,7 +200,7 @@ def rmtree_retry(path, tries=6, delay=0.3):
 
 
 def task_batch(paths, params=None, log=None, task_ctx=None, finalize=True):
-    """后台线程（仅解析）：逐个解析 → raw/ + parse.json → 对照报告
+    """后台线程（仅解析）：逐个解析 → raw/ + parse.json → 解析报告
     → 产物 ingest 入 BLOB → 资料置 to_extract；抽取由 run_extract 另行触发。
     DB 必选：写失败显式 failed；scratch 跑完清尽。"""
     task_ctx = task_ctx or {'file_id': None,

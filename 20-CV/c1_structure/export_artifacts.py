@@ -10,7 +10,7 @@ c1_structure/export_artifacts.py — 从 DB 按需导出完整磁盘树
 导出布局：<out>/output/file_<id>/<源文件名>/…（产物 BLOB 原字节）
           <out>/output/file_<id>/records.json（DB 三表重建，资料级信封）
           <out>/sources/<源文件名>（原件字节，重名加 _<id> 区分）
-报告内相对路径原样成立，file:// 直开 对照报告.html 可用。
+报告内相对路径原样成立，file:// 直开 解析报告.html 可用。
 """
 import os
 import sys
@@ -105,7 +105,7 @@ def main():
         n += 1
     total += n
     print('  OK      sources · {} 个文件'.format(n))
-    print('完成，共导出 {} 个文件。file:// 直开 output/file_<id>/<源名>/对照报告.html'
+    print('完成，共导出 {} 个文件。file:// 直开 output/file_<id>/<源名>/解析报告.html'
           .format(total))
 
 

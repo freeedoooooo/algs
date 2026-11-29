@@ -49,8 +49,8 @@ function pfNodeState(st,key){
   return rank>=need?'done':'';
 }
 function pfNodeDesc(key,p){
-  if(key==='parse') return (p.parse_artifacts||[]).indexOf('对照报告.html')>=0
-    ? '对照报告已生成' : '尚未解析';
+  if(key==='parse') return (p.parse_artifacts||[]).indexOf('解析报告.html')>=0
+    ? '解析报告已生成' : '尚未解析';
   if(key==='extract') return pfResults.length
     ? (pfResults.length+' 个抽取结果') : '尚无抽取结果';
   if(key==='review'){
@@ -594,15 +594,15 @@ function pfRenderResult(){
   var p=pfData||{}, box=document.getElementById('procResult');
   var st=String(p.state||''), openLink='', tools='', body='';
   if(pfNode==='parse'){
-    var testReport=(p.parse_artifacts||[]).indexOf('test/对照报告.html')>=0;
-    var reportName=st==='loaded'&&testReport?'test/对照报告.html':'对照报告.html';
+    var testReport=(p.parse_artifacts||[]).indexOf('test/解析报告.html')>=0;
+    var reportName=st==='loaded'&&testReport?'test/解析报告.html':'解析报告.html';
     var reportUrl='/files/'+pfId+'/'+reportName.split('/').map(encodeURIComponent).join('/');
     var has=(p.parse_artifacts||[]).indexOf(reportName)>=0;
     if(has) openLink='<a class="proc-open" target="_blank" rel="noopener" href="'+
-      reportUrl+'">'+(testReport&&st==='loaded'?'打开测试报告':'打开对照报告')+' →</a>';
+      reportUrl+'">'+(testReport&&st==='loaded'?'打开测试报告':'打开解析报告')+' →</a>';
     body=has
-      ? '<iframe id="pfReport" class="proc-report" src="'+reportUrl+'" loading="lazy" title="对照报告"></iframe>'
-      : '<div class="empty">暂无对照报告</div>';
+      ? '<iframe id="pfReport" class="proc-report" src="'+reportUrl+'" loading="lazy" title="解析报告"></iframe>'
+      : '<div class="empty">暂无解析报告</div>';
   }else if(pfNode==='extract'||pfNode==='review'){
     openLink='<a class="proc-open" target="_blank" rel="noopener" href="'+
       pfPreviewUrl()+'">'+(pfNode==='review'?'打开校验视图':'打开数据预览')+' →</a>';

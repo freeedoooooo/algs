@@ -3,7 +3,7 @@
   var file=null,uploads=[],currentIntent=null,currentPlan=null,fileId=null,phase='idle',timer=null;
   var planNode=null,progressNode=null,seenLogs=0,busy=false,expanded=false;
   var stageNodes={},stagePending={},tableOptions=null,results=[],resultNode=null;
-  var selectedResultId=null,resultIntents={},descriptionIntent=null;
+  var selectedResultId=null,resultIntents={},descriptionIntent=null,resultRequest=0;
   var allowedFile=/\.(png|jpe?g|bmp|webp|tiff?|pdf|csv|txt|md)$/i,maxFileSize=20*1024*1024;
   var $=function(id){return document.getElementById(id);};
   var statusNames={ready:'等待确认',waiting_target:'等待选择目标表',target_missing:'目标表不存在',
@@ -92,7 +92,7 @@
     var body=addMessage('assistant','','stage-card');
     stageNodes[kind]=body;
     if(kind==='parse'){
-      var report=data.report_available?' · <a href="/files/'+fileId+'/'+encodeURIComponent('对照报告.html')+'" target="_blank">打开对照报告 →</a>':'';
+      var report=data.report_available?' · <a href="/files/'+fileId+'/'+encodeURIComponent('解析报告.html')+'" target="_blank">打开解析报告 →</a>':'';
       body.innerHTML='<div class="stage-head"><span class="badge green">解析完成</span><b>'+escHtml(data.file_name||'附件')+'</b></div>'+
         '<div class="stage-stats"><span><b>'+escHtml(data.page_count||0)+'</b> 页</span><span><b>'+escHtml(data.text_fragments||0)+'</b> 个文本片段</span><span><b>'+escHtml(data.table_count||0)+'</b> 张表</span></div>'+
         '<p class="muted">文本块 '+escHtml(data.blocks||0)+' · 文本约 '+escHtml(data.text_chars||0)+' 字'+report+'</p>';
@@ -113,7 +113,8 @@
   }
   function resultName(r){return r.rule_name||('规则 #'+r.rule_id);}
   function renderResults(list){
-    results=list;resultNode=addMessage('assistant','','stage-card');
+    results=list;
+    if(!resultNode||!resultNode.isConnected)resultNode=addMessage('assistant','','stage-card');
     if(!results.length){
       resultNode.innerHTML='<div class="stage-head"><span class="badge yellow">未生成抽取结果</span></div>'+
         '<p class="muted">可打开处理页，为文档选择规则并显式执行抽取。</p>'+
@@ -152,18 +153,23 @@
     });
   }
   function selectResult(id){
-    if(busy||!results.some(function(r){return Number(r.id)===id}))return;
+    if(phase!=='idle'||!results.some(function(r){return Number(r.id)===id}))return;
+    var request=++resultRequest;
     selectedResultId=id;currentPlan=null;
     if(planNode)planNode.remove();planNode=null;
     currentIntent=resultIntents[id]||baseIntent();
     stateBadge('正在读取结果方案','blue');setBusy(true);
     api('/api/extract-results/'+id+'/load-plan',{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({intent:currentIntent})}).then(function(plan){
+      if(request!==resultRequest)return;
       currentPlan=plan;renderPlan(plan);showPlanStatus(plan);
     }).catch(function(err){
+      if(request!==resultRequest)return;
       addMessage('assistant','<div class="result-box err">'+escHtml(err.message)+'</div>');
       stateBadge('方案读取失败','red');
-    }).then(function(){setBusy(false);scrollBottom();});
+    }).then(function(){
+      if(request===resultRequest){setBusy(false);scrollBottom();}
+    });
   }
   function baseIntent(){return Object.assign({},descriptionIntent||{});}
   function loadStageResult(kind){
@@ -200,8 +206,8 @@
       var list=resultList(detail);
       loadStageResult('parse');
       if(status.error)addMessage('assistant','<div class="result-box err">'+escHtml(status.error)+'</div>');
-      if(list.length)selectResult(Number(list[0].id));
-      else{stateBadge('抽取完成，无结果','yellow');setBusy(false);}
+      stateBadge(list.length?'抽取完成，请选择结果':'抽取完成，无结果',list.length?'green':'yellow');
+      setBusy(false);scrollBottom();
     }).catch(function(err){
       stateBadge('结果读取失败','red');setBusy(false);
       addMessage('assistant','<div class="result-box err">'+escHtml(err.message)+'</div>');
@@ -230,8 +236,8 @@
     });
   }
   function replan(patch,button){
-    if(!selectedResultId||busy)return;
-    var resultId=selectedResultId;
+    if(!selectedResultId||phase!=='idle')return;
+    var resultId=selectedResultId,request=++resultRequest;
     setBusy(true);if(button)button.disabled=true;
     var next=Object.assign({},currentIntent);
     Object.keys(patch).forEach(function(key){if(patch[key]===null)delete next[key];else next[key]=patch[key];});
@@ -240,10 +246,11 @@
     resultIntents[resultId]=currentIntent;
     api('/api/extract-results/'+resultId+'/load-plan',{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({intent:currentIntent})}).then(function(plan){
-      if(selectedResultId!==resultId)return;
+      if(request!==resultRequest||selectedResultId!==resultId)return;
       currentPlan=plan;renderPlan(plan);showPlanStatus(plan);
       setBusy(false);
     }).catch(function(err){
+      if(request!==resultRequest)return;
       setBusy(false);if(button)button.disabled=false;
       addMessage('assistant','<div class="result-box err">'+escHtml(err.message)+'</div>');
     });
@@ -423,10 +430,10 @@
     var resultId=selectedResultId,button=planNode&&planNode.querySelector('[data-confirm]');
     var plan=currentPlan||{},target=plan.target||{};
     if(!window.confirm('仅将抽取结果 #'+resultId+' 写入 '+target.table+'（'+target.table_code+'）？\n此操作会修改业务数据库，其他结果不受影响。'))return;
-    setBusy(true);if(button)button.disabled=true;addProgress('正在确认映射并写入所选结果');
+    phase='loading';setBusy(true);if(button)button.disabled=true;addProgress('正在确认映射并写入所选结果');
     api('/api/extract-results/'+resultId+'/load-plan/apply',{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({intent:Object.assign({},currentIntent,{confirmed:true})})}).then(function(){
-      phase='loading';stateBadge('所选结果正在入库','cyan');poll();
+      stateBadge('所选结果正在入库','cyan');poll();
     }).catch(function(err){
       stopProgress(err.message);phase='idle';setBusy(false);if(button)button.disabled=false;stateBadge('入库未启动','red');
       addMessage('assistant','<div class="result-box err">'+escHtml(err.message)+'</div>');
@@ -447,20 +454,20 @@
       var receiptButton=body.querySelector('[data-result-receipts]');
       if(receiptButton)receiptButton.onclick=function(){openReceiptDrawer(fileId,resultId);};
       if(status.error)addMessage('assistant','<div class="result-box err">'+escHtml(status.error)+'</div>');
-      return loadSourceResults(false).then(function(){renderResults(results);});
+      return loadSourceResults(false);
     }).catch(function(err){addMessage('assistant','<div class="result-box err">'+escHtml(err.message)+'</div>');});
   }
   function openExistingSource(id){
     fileId=Number(id);descriptionIntent={file_id:fileId};currentIntent=baseIntent();
-    setBusy(true);stateBadge('正在读取已有资料','blue');
+    phase='processing';setBusy(true);stateBadge('正在读取已有资料','blue');
     addMessage('user','继续处理资料 #'+fileId);
     api('/api/sources/'+fileId+'/stage-results').then(function(result){
       renderStageResult('parse',result.parse||result);
       return loadSourceResults(true);
     }).then(function(){
-      setBusy(false);stateBadge('已读取资料，请选择结果','green');scrollBottom();
+      phase='idle';setBusy(false);stateBadge('已读取资料，请选择结果','green');scrollBottom();
     }).catch(function(err){
-      setBusy(false);stateBadge('资料读取失败','red');
+      phase='idle';setBusy(false);stateBadge('资料读取失败','red');
       addMessage('assistant','<div class="result-box err">'+escHtml(err.message)+'</div>');
     });
   }

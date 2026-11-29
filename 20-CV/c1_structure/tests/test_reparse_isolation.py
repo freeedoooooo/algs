@@ -91,7 +91,7 @@ class ReparseIsolationTest(unittest.TestCase):
     def test_loaded_test_mode_preserves_formal_data(self):
         result = self.launch(True)
         self.assertTrue(result['test_mode'])
-        self.assertEqual(result['report_url'], '/files/1/test/对照报告.html')
+        self.assertEqual(result['report_url'], '/files/1/test/解析报告.html')
         self.assertEqual(self.artifact.calls, [])
         self.assertEqual(self.catalog.calls, [])
         self.assertTrue(service.STATE['test_mode'])

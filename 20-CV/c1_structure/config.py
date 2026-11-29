@@ -132,9 +132,9 @@ BOXES_NAME = 'boxes.png'
 RAW_DIR = 'raw'
 PARSE_JSON = 'parse.json'
 RECORDS_JSON = 'records.json'
-# 对照报告：每 task_file 一份独立自包含 HTML，与 parse.json / 图片 / CSV 同入
+# 解析报告：每 task_file 一份独立自包含 HTML，与 parse.json / 图片 / CSV 同入
 # c1_parse_artifact BLOB；页面与报告共用资产在 web/，生成时内联。
-PARSE_REPORT_NAME = '对照报告.html'
+PARSE_REPORT_NAME = '解析报告.html'
 
 # ---- 平台库 DSN（配置直接入库管理；环境变量 C1_STRUCTURE_DB 优先，方便部署覆盖）----
 PLATFORM_DB = os.getenv('C1_STRUCTURE_DB', 'mysql://root:Dib12345*@10.0.6.161:3306/c1_structure_dev')

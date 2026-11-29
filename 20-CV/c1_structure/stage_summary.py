@@ -23,7 +23,7 @@ def parse_summary(doc, artifacts=None):
     chars = sum(len(str(t.get('text') or '')) for p in pages
                 for t in (p.get('texts') or []))
     report = next((name for name in (artifacts or [])
-                   if name == '对照报告.html'), None)
+                   if name == '解析报告.html'), None)
     return {
         'status': 'ready',
         'file_name': (doc.get('file') or {}).get('name'),

@@ -6,7 +6,7 @@ var log=document.getElementById('log'),msg=document.getElementById('msg');
 var paramgroups=document.getElementById('paramgroups');
 var lb=document.getElementById('lightbox'),lbimg=document.getElementById('lbimg');
 
-/* 参数持久化：上传完看对照报告再回来不丢已填值。存浏览器 localStorage，
+/* 参数持久化：上传完看解析报告再回来不丢已填值。存浏览器 localStorage，
    与后端默认值解耦（后端 schema 仍是唯一真相源，这里只记用户上次的选择）。 */
 var PKEY='c1_params';
 function loadSaved(){
@@ -332,7 +332,7 @@ function rightState(st){
 }
 /* 单文件报告：直接落该资料命名空间，无文件页签 */
 function reportUrl(fid,testMode){
-  return '/files/'+fid+'/'+(testMode?'test/':'')+encodeURIComponent('对照报告.html');
+  return '/files/'+fid+'/'+(testMode?'test/':'')+encodeURIComponent('解析报告.html');
 }
 function showResult(cases,testMode){
   rightState('done');
@@ -377,7 +377,7 @@ function showUnparsed(f,desc,title){
   rightState('unparsed');
   document.getElementById('upTitle').textContent=title||'该资料尚未解析';
   document.getElementById('upDesc').textContent=desc||
-    ('「'+f.name+'」尚未解析，暂无对照报告。点击上方「执行解析」按钮发起解析，完成后自动生成报告。');
+    ('「'+f.name+'」尚未解析，暂无解析报告。点击上方「执行解析」按钮发起解析，完成后自动生成报告。');
   document.getElementById('histParse').disabled=false;
   document.getElementById('histParse').textContent='执行解析';
 }
@@ -398,12 +398,12 @@ function showHistItem(f){
     if(!o.ok||!o.j.ok)throw new Error((o.j&&o.j.error)||('HTTP '+o.status));
     var p=o.j.pipeline||{},arts=p.parse_artifacts||[];
     curHist.state=p.state||f.state;
-    var name=arts.indexOf('对照报告.html')>=0?'对照报告.html':
-      (arts.indexOf('test/对照报告.html')>=0?'test/对照报告.html':null);
+    var name=arts.indexOf('解析报告.html')>=0?'解析报告.html':
+      (arts.indexOf('test/解析报告.html')>=0?'test/解析报告.html':null);
     document.getElementById('histParseMsg').textContent='';
     document.getElementById('histParse').disabled=false;
     if(name)showArtifact(f.id,name);
-    else showUnparsed(curHist,'「'+f.name+'」尚无对照报告产物。点击上方「执行解析」按钮生成报告。');
+    else showUnparsed(curHist,'「'+f.name+'」尚无解析报告产物。点击上方「执行解析」按钮生成报告。');
   }).catch(function(e){
     if(seq!==histSeq)return;
     showUnparsed(f,'读取「'+f.name+'」的解析产物失败：'+e.message+'。可重新选择资料或点击上方按钮重试。','无法读取解析产物');

@@ -19,7 +19,7 @@ class StageSummaryTests(unittest.TestCase):
                        'tables': [{'headers': ['日期'], 'rows': []}]}],
             'stitched_tables': [{'headers': ['日期']}],
         }
-        result = stage_summary.parse_summary(doc, ['parse.json', '对照报告.html'])
+        result = stage_summary.parse_summary(doc, ['parse.json', '解析报告.html'])
         self.assertEqual(1, result['page_count'])
         self.assertEqual(2, result['text_fragments'])
         self.assertEqual(2, result['table_count'])
