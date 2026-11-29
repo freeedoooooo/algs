@@ -22,32 +22,82 @@
 </nav>
 <main class="chat-layout">
   <aside class="chat-side">
-    <div class="chat-side-head">
-      <b>智能文档处理</b>
-      <button type="button" class="btn ghost mini" id="newChat">新对话</button>
+    <div class="assistant-profile">
+      <div class="assistant-mark" aria-hidden="true">
+        <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5.5h9l6 6V25a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V7.5a2 2 0 0 1 2-2Z"/><path d="M18 5.5v6h6M12 17h8M12 21h5"/><path d="m23 9 .8 2.2L26 12l-2.2.8L23 15l-.8-2.2L20 12l2.2-.8Z"/></svg>
+      </div>
+      <div><b>智能助手</b><span><i></i> IDP 工作台</span></div>
     </div>
-    <p>上传一份主文档，并可添加多份参考附件。系统先解析一次，再生成多个独立抽取结果；每个结果单独选择目标表和映射，写入数据库必须由你确认。</p>
-    <div class="chat-example">
-      <b>示例</b>
-      <button type="button" data-example="提取设备巡检表中的设备名称、巡检日期和异常描述，目标表为 inspection_record。">设备巡检表 → inspection_record</button>
-      <button type="button" data-example="提取发票中的购买方、税号、价税合计，先推荐合适的现有表，不要自动入库。">发票字段 → 推荐现有表</button>
+    <button type="button" class="btn new-task" id="newChat">
+      <span aria-hidden="true">＋</span> 新对话
+    </button>
+    <div class="side-section">
+      <div class="side-section-title"><b>最近任务</b><a href="/sources">全部</a></div>
+      <div class="recent-list" id="recentTasks"><div class="side-empty">正在读取最近任务…</div></div>
     </div>
-    <div class="chat-foot"><a href="/sources">查看历史资料与处理进度 →</a></div>
+    <div class="side-section scene-section">
+      <div class="side-section-title"><b>从场景开始</b></div>
+      <button type="button" class="scene-card" data-example="提取设备巡检表中的设备名称、巡检日期和异常描述，目标表为 inspection_record。">
+        <span class="scene-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5h6M10 3h4v4h-4zM6 8h12v12H6z"/><path d="m9 14 1.5 1.5L14 12"/></svg>
+        </span>
+        <span><b>设备巡检表</b><small>提取异常记录并入库</small></span>
+      </button>
+      <button type="button" class="scene-card" data-example="提取发票中的购买方、税号、价税合计，先推荐合适的现有表，不要自动入库。">
+        <span class="scene-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2Z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg>
+        </span>
+        <span><b>发票信息提取</b><small>识别关键字段并推荐业务表</small></span>
+      </button>
+    </div>
+    <div class="chat-foot">
+      <a href="/rules">管理业务表与入库映射 →</a>
+      <span>上传 → 解析 → 抽取 → 映射 → 入库</span>
+    </div>
   </aside>
   <section class="chat-main">
     <header class="chat-head">
-      <div><h1>今天需要处理什么文档？</h1><p>先解析文档，再生成多个独立抽取结果；每次只规划、确认并入库一个结果。</p></div>
+      <div class="head-task">
+        <span class="head-kicker">IDP WORKSPACE</span>
+        <h1 id="headTaskName">新建文档处理任务</h1>
+        <p id="headTaskMeta">上传文档，描述需要提取的信息与目标业务表</p>
+      </div>
       <span class="badge blue" id="chatState">准备就绪</span>
     </header>
+    <nav class="idp-flow" id="idpFlow" aria-label="文档处理进度">
+      <div class="flow-step" data-flow="upload"><span>1</span><b>上传文档</b><small>提交资料</small></div>
+      <i aria-hidden="true"></i>
+      <div class="flow-step" data-flow="parse"><span>2</span><b>解析</b><small>文字与表格</small></div>
+      <i aria-hidden="true"></i>
+      <div class="flow-step" data-flow="extract"><span>3</span><b>抽取</b><small>结构化字段</small></div>
+      <i aria-hidden="true"></i>
+      <div class="flow-step" data-flow="mapping"><span>4</span><b>字段映射</b><small>选择业务表</small></div>
+      <i aria-hidden="true"></i>
+      <div class="flow-step" data-flow="load"><span>5</span><b>确认入库</b><small>写入业务数据</small></div>
+    </nav>
     <div class="chat-scroll" id="messages" aria-live="polite">
       <div class="welcome" id="welcome">
-        <div class="welcome-icon">AI</div>
-        <h2>把文档和处理要求交给我</h2>
-        <p>我会先解析文档并生成中文字段，再按规则产出多个独立结果。<br>你选择一个结果、确认其目标表和字段映射后，我才会写入数据库。</p>
-        <div class="welcome-steps"><span>1 上传文件</span><span>2 生成多结果</span><span>3 选择并确认</span></div>
+        <div class="welcome-icon" aria-hidden="true">
+          <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M13 7h15l9 9v24a2 2 0 0 1-2 2H13a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Z"/><path d="M28 7v10h9M18 24h14M18 30h14M18 36h8"/><path d="m35 17 1.4 3.6L40 22l-3.6 1.4L35 27l-1.4-3.6L30 22l3.6-1.4Z"/></svg>
+        </div>
+        <span class="welcome-kicker">智能文档处理</span>
+        <h2>让文档变成可用数据</h2>
+        <p>上传文档并告诉我处理要求，我会完成解析和多规则抽取。<br>你选择结果、确认字段映射后，数据才会写入业务库。</p>
+        <button type="button" class="btn welcome-upload" id="welcomeUpload">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4m-4 4 4-4 4 4M5 15v4h14v-4"/></svg>
+          上传文档开始
+        </button>
+        <div class="welcome-capabilities"><span>多格式文档</span><span>多规则抽取</span><span>确认后入库</span></div>
       </div>
     </div>
     <div class="composer-wrap" id="composerWrap">
+      <div class="task-context" id="taskContext" hidden>
+        <span class="task-doc-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h8l4 4v14H6Z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>
+        </span>
+        <div class="task-context-copy"><b id="taskName">当前文档</b><span id="taskMeta">等待发送</span></div>
+        <a id="taskLink" href="/sources" target="_blank" hidden>查看资料 →</a>
+      </div>
       <div class="file-chip" id="fileChip" hidden>
         <span id="fileName"></span><span id="fileSize" class="muted"></span>
         <button type="button" class="linkbtn" id="removeFile">移除</button>

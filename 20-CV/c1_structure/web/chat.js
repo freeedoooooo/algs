@@ -4,6 +4,7 @@
   var planNode=null,progressNode=null,seenLogs=0,busy=false,expanded=false;
   var stageNodes={},stagePending={},tableOptions=null,results=[],resultNode=null;
   var selectedResultId=null,resultIntents={},descriptionIntent=null,resultRequest=0;
+  var currentFileName='',completedStages={};
   var allowedFile=/\.(png|jpe?g|bmp|webp|tiff?|pdf|csv|txt|md)$/i,maxFileSize=20*1024*1024;
   var $=function(id){return document.getElementById(id);};
   var statusNames={ready:'等待确认',waiting_target:'等待选择目标表',target_missing:'目标表不存在',
@@ -29,12 +30,68 @@
     var body=document.createElement('div');body.className=cls||'bubble';body.innerHTML=html;
     row.appendChild(avatar);row.appendChild(body);$('messages').appendChild(row);scrollBottom();return body;
   }
-  function stateBadge(text,color){$('chatState').textContent=text;$('chatState').className='badge '+(color||'blue');}
+  function stateBadge(text,color){
+    $('chatState').textContent=text;$('chatState').className='badge '+(color||'blue');
+    renderFlow();renderTaskContext();
+  }
+  function renderFlow(){
+    var steps=['upload','parse','extract','mapping','load'],active=-1,error=false;
+    var result=results.filter(function(r){return Number(r.id)===selectedResultId;})[0]||{};
+    var binding=result.load_binding||{},loaded=binding.status==='ready'||binding.status==='loaded';
+    if(fileId&&loaded)active=steps.length;
+    else if(phase==='loading')active=4;
+    else if(phase==='processing')active=completedStages.parse?2:1;
+    else if(fileId)active=currentPlan&&currentPlan.status==='ready'?4:3;
+    else if(uploads.length)active=0;
+    error=$('chatState').classList.contains('red')&&active>=0;
+    document.querySelectorAll('[data-flow]').forEach(function(node,index){
+      var done=index<active,current=index===active;
+      node.classList.toggle('done',done);node.classList.toggle('current',current);node.classList.toggle('error',current&&error);
+      if(current)node.setAttribute('aria-current','step');else node.removeAttribute('aria-current');
+      node.querySelector('span').textContent=done?'':String(index+1);
+    });
+  }
+  function renderTaskContext(){
+    var local=file&&!fileId,hasDoc=!!fileId;
+    $('taskContext').hidden=!local&&!hasDoc;
+    $('headTaskName').textContent=local?file.name:(hasDoc?(currentFileName||'资料 #'+fileId):'新建文档处理任务');
+    var meta='上传文档，描述需要提取的信息与目标业务表';
+    if(local)meta='已选择 '+uploads.length+' 份附件 · 填写处理要求后发送';
+    else if(hasDoc){
+      var result=results.filter(function(r){return Number(r.id)===selectedResultId;})[0]||{};
+      if(phase==='processing')meta='资料 #'+fileId+' · 正在解析与抽取';
+      else if(phase==='loading')meta='资料 #'+fileId+' · 结果 #'+selectedResultId+' 正在入库';
+      else if(result.id)meta='资料 #'+fileId+' · 结果 #'+result.id+' · '+(result.load_binding?stateBadgeText(result.load_binding.status):extractStatusText(result.status));
+      else meta='资料 #'+fileId+(results.length?' · '+results.length+' 个抽取结果，等待选择':' · 已读取');
+    }
+    $('headTaskMeta').textContent=meta;
+    $('taskName').textContent=local?file.name:(currentFileName||'资料 #'+fileId);
+    $('taskMeta').textContent=meta;
+    $('taskLink').hidden=!hasDoc;
+    if(hasDoc)$('taskLink').href='/process?file='+fileId;
+  }
+  function refreshRecentTasks(){
+    api('/api/sources?size=5').then(function(data){
+      var items=data.items||[],box=$('recentTasks');box.innerHTML='';
+      if(!items.length){box.innerHTML='<div class="side-empty">暂无处理任务</div>';return;}
+      items.forEach(function(item){
+        var link=document.createElement('a');link.className='recent-item'+(Number(item.id)===Number(fileId)?' on':'');
+        link.href='/chat?file='+item.id;
+        var ext=(item.name||'DOC').split('.').pop().slice(0,3);
+        var icon=document.createElement('span');icon.textContent=ext;
+        var copy=document.createElement('span');copy.className='recent-copy';
+        var name=document.createElement('b');name.textContent=item.name||('资料 #'+item.id);
+        var status=document.createElement('small'),loaded=(item.load_bindings||[]).some(function(b){return b.status==='ready'||b.status==='loaded';});
+        status.textContent=(loaded?'已入库':((item.extract_results||[]).length?'待处理':{ready:'已解析',processing:'处理中',failed:'处理失败',pending:'待处理'}[item.state]||'已上传'))+' · '+fmtTime(item.updated_at);
+        copy.appendChild(name);copy.appendChild(status);link.appendChild(icon);link.appendChild(copy);box.appendChild(link);
+      });
+    }).catch(function(){ $('recentTasks').innerHTML='<div class="side-empty">最近任务暂不可用</div>'; });
+  }
   function setFiles(list){
     uploads=Array.prototype.slice.call(list||[]);file=uploads[0]||null;$('fileChip').hidden=!file;
     if(file){$('fileName').textContent=file.name+(uploads.length>1?'（另 '+(uploads.length-1)+' 份参考）':'');$('fileSize').textContent=fmtSize(uploads.reduce(function(n,f){return n+f.size;},0));}
     else{$('fileInput').value='';}
-    updateSend();
+    renderTaskContext();updateSend();
   }
   function chooseFiles(list){
     var files=Array.prototype.slice.call(list||[]);if(!files.length)return;
@@ -88,6 +145,7 @@
   }
   function renderStageResult(kind,data){
     if(!data||!['ready','empty'].includes(data.status))return;
+    completedStages[kind]=true;renderFlow();
     if(stageNodes[kind])stageNodes[kind].remove();
     var body=addMessage('assistant','','stage-card');
     stageNodes[kind]=body;
@@ -121,6 +179,7 @@
         '<p><a href="/process?file='+fileId+'" target="_blank">打开资料处理 →</a></p>';return;
     }
     resultNode.innerHTML='<div class="stage-head"><span class="badge green">抽取结果</span><b>选择一个结果继续</b></div>'+
+      '<div class="result-overview"><b>'+results.length+'</b> 个独立结果 · 每个结果单独映射与入库</div>'+
       '<div class="rec-list">'+results.map(function(r){
         var b=r.load_binding,status=b?('入库：'+stateBadgeText(b.status)):('抽取：'+extractStatusText(r.status));
         return '<div class="rec-item"><div class="rec-info"><b>'+escHtml(resultName(r))+' · 结果 #'+escHtml(r.id)+'</b>'+
@@ -147,7 +206,8 @@
   }
   function loadSourceResults(showCards){
     return api('/api/sources/'+fileId).then(function(detail){
-      renderResults(resultList(detail));
+      var f=detail.file||detail;currentFileName=f.name||currentFileName;
+      renderResults(resultList(detail));renderTaskContext();
       if(showCards)renderStageResult('extract',{extract_results:results});
       return detail;
     });
@@ -217,10 +277,11 @@
     if(busy||!uploads.length||!$('prompt').value.trim())return;
     var description=$('prompt').value.trim();
     if(expanded)setComposerExpanded(false);
+    currentFileName=uploads[0].name;
     addMessage('user','<span class="file-ref">附件：'+escHtml(uploads.map(function(f){return f.name;}).join('、'))+'</span>'+escHtml(description));
     var pending=uploads.slice();setFiles(null);$('prompt').value='';updateSend();
     currentIntent={description:description};descriptionIntent=Object.assign({},currentIntent);currentPlan=null;fileId=null;planNode=null;
-    stageNodes={};stagePending={};tableOptions=null;results=[];resultNode=null;
+    stageNodes={};stagePending={};completedStages={};tableOptions=null;results=[];resultNode=null;
     selectedResultId=null;resultIntents={};
     setBusy(true);stateBadge('正在上传','blue');addProgress('正在提交附件与处理需求');
     Promise.all(pending.map(b64)).then(function(encoded){
@@ -454,6 +515,7 @@
       var receiptButton=body.querySelector('[data-result-receipts]');
       if(receiptButton)receiptButton.onclick=function(){openReceiptDrawer(fileId,resultId);};
       if(status.error)addMessage('assistant','<div class="result-box err">'+escHtml(status.error)+'</div>');
+      refreshRecentTasks();
       return loadSourceResults(false);
     }).catch(function(err){addMessage('assistant','<div class="result-box err">'+escHtml(err.message)+'</div>');});
   }
@@ -462,10 +524,11 @@
     phase='processing';setBusy(true);stateBadge('正在读取已有资料','blue');
     addMessage('user','继续处理资料 #'+fileId);
     api('/api/sources/'+fileId+'/stage-results').then(function(result){
+      currentFileName=(result.parse&&result.parse.file_name)||currentFileName;
       renderStageResult('parse',result.parse||result);
       return loadSourceResults(true);
     }).then(function(){
-      phase='idle';setBusy(false);stateBadge('已读取资料，请选择结果','green');scrollBottom();
+      phase='idle';setBusy(false);stateBadge('已读取资料，请选择结果','green');refreshRecentTasks();scrollBottom();
     }).catch(function(err){
       phase='idle';setBusy(false);stateBadge('资料读取失败','red');
       addMessage('assistant','<div class="result-box err">'+escHtml(err.message)+'</div>');
@@ -474,13 +537,14 @@
   function newChat(){
     if(busy)return;
     if(expanded)setComposerExpanded(false);
-    clearTimeout(timer);fileId=null;currentIntent=null;descriptionIntent=null;currentPlan=null;phase='idle';planNode=null;progressNode=null;
-    stageNodes={};stagePending={};tableOptions=null;results=[];resultNode=null;selectedResultId=null;resultIntents={};setFiles(null);
+    clearTimeout(timer);fileId=null;currentFileName='';currentIntent=null;descriptionIntent=null;currentPlan=null;phase='idle';planNode=null;progressNode=null;
+    stageNodes={};stagePending={};completedStages={};tableOptions=null;results=[];resultNode=null;selectedResultId=null;resultIntents={};setFiles(null);
     $('prompt').value='';$('messages').querySelectorAll('.msg').forEach(function(n){n.remove();});
-    $('welcome').hidden=false;stateBadge('准备就绪','blue');updateSend();
+    $('welcome').hidden=false;stateBadge('准备就绪','blue');refreshRecentTasks();updateSend();
     if(new URLSearchParams(location.search).has('file'))history.replaceState(null,'',location.pathname);
   }
   $('pickFile').onclick=function(){$('fileInput').click();};
+  $('welcomeUpload').onclick=function(){if(!busy){$('fileInput').click();$('prompt').focus();}};
   $('fileInput').onchange=function(){chooseFiles(this.files);};
   $('removeFile').onclick=function(){setFiles(null);};
   $('expandComposer').onclick=function(){setComposerExpanded(!expanded);};
@@ -500,5 +564,5 @@
   var initialSource=new URLSearchParams(location.search).get('file');
   if(initialSource)openExistingSource(initialSource);
   else stateBadge('准备就绪','blue');
-  updateSend();
+  refreshRecentTasks();updateSend();
 })();
