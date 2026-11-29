@@ -143,10 +143,17 @@ def _generated_spec_issues(spec):
 def _validate_and_dry_run(spec, doc, label='生成规则'):
     issues = _generated_spec_issues(spec)
     if issues:
+        logger.warning('event=rule_static_validation_failed label=%s issues=%s',
+                       label, ' | '.join(issues))
         raise llm.LLMSchemaFail(label + '未通过静态校验：' + '；'.join(issues))
     diag = validate.dry_run(spec, doc)
     if diag.get('error'):
+        logger.error('event=rule_dry_run_failed label=%s error=%s',
+                     label, diag['error'])
         raise llm.LLMSchemaFail(label + '干跑失败：' + diag['error'])
+    logger.info('event=rule_validation_complete label=%s fields=%s records=%s anchor_coverage=%s empty_fields=%s',
+                label, len(spec.get('fields') or []), diag.get('records_n'),
+                diag.get('anchor_coverage'), len(diag.get('empty_fields') or []))
     return diag
 
 
@@ -211,17 +218,32 @@ def generate_rule(doc, fields=None, refs=None, *, doc_type=None,
     spec_conf = {'prompt_version': pv,
                  'tool_version': str(len(registry.OPS)),
                  'multiple_rules': multiple_rules}
-    logger.info('规则生成开始：mode=%s sample_extract_result_id=%s',
-                'natural' if natural else 'precise', sample_extract_result_id)
+    logger.info('event=rule_generate_start mode=%s prompt_version=%s input_sha256=%s pages=%s tables=%s truncated=%s omitted_pages=%s omitted_tables=%s references=%s multiple_rules=%s sample_extract_result_id=%s',
+                'natural' if natural else 'precise', pv, inp_sha[:12],
+                ctx.get('shape', {}).get('page_count'),
+                ctx.get('shape', {}).get('table_count'),
+                ctx.get('truncated'),
+                ctx.get('document_map', {}).get('omitted_pages'),
+                ctx.get('document_map', {}).get('omitted_tables'),
+                len(reference_docs or []), multiple_rules,
+                sample_extract_result_id)
     raw, meta = llm.call_json(prompt, None, llm=llm_fn, stub=stub_fn,
                               spec=spec_conf, stub_fields=stub_targets)
     if multiple_rules and meta.get('stub') and raw.get('_stub') \
             and 'rules' not in raw:
         raw = _stub_multiple(raw, doc)
-    logger.info('规则校验与干跑开始：mode=%s provider=%s model=%s',
-                'natural' if natural else 'precise', meta.get('provider'),
-                meta.get('model'))
-    parts = _rule_parts(raw, multiple_rules)
+    try:
+        parts = _rule_parts(raw, multiple_rules)
+    except llm.LLMSchemaFail as exc:
+        logger.error('event=rule_schema_failed mode=%s prompt_version=%s error_type=%s',
+                     'natural' if natural else 'precise', pv,
+                     type(exc).__name__)
+        raise
+    logger.info('event=rule_candidates_received mode=%s candidates=%s provider=%s model=%s repairs=%s',
+                'natural' if natural else 'precise', len(parts),
+                meta.get('provider'), meta.get('model'), meta.get('repairs'))
+    logger.info('event=rule_validation_start mode=%s candidates=%s prompt_version=%s',
+                'natural' if natural else 'precise', len(parts), pv)
     meta['mode'] = 'natural' if natural else 'precise'
     meta['multiple_rules'] = multiple_rules
     if natural:
@@ -253,6 +275,8 @@ def generate_rule(doc, fields=None, refs=None, *, doc_type=None,
     })
     aggregate_diag = {'rules_n': len(results), 'all_valid': True}
     confidence = round(sum(r.confidence for r in results) / len(results), 4)
+    logger.info('event=rule_generate_batch_complete rules=%s confidence=%s input_sha256=%s',
+                len(results), confidence, inp_sha[:12])
     return GenerationResult(None, None, confidence, aggregate_diag,
                             aggregate_meta, rules=results)
 
@@ -279,11 +303,12 @@ def _finalize(spec, diag, targets, fields, meta, inp_sha,
         result_meta.update({'name': name, 'description': description})
     if rule_index is not None:
         result_meta.update({'rule_index': rule_index, 'rules_n': rules_n})
-    logger.info('规则生成完成：fields=%s records=%s anchor_coverage=%s '
-                'field_accuracy=%s confidence=%s',
-                len(spec.get('fields') or []), diag.get('records_n'),
-                diag.get('anchor_coverage'), cmp.get('field_accuracy'),
-                _confidence(diag, cmp))
+    log = logger.warning if diag.get('warning') else logger.info
+    log('event=rule_generate_complete rule_index=%s rules_n=%s fields=%s records=%s anchor_coverage=%s field_accuracy=%s confidence=%s warning=%s',
+       rule_index, rules_n, len(spec.get('fields') or []),
+       diag.get('records_n'), diag.get('anchor_coverage'),
+       cmp.get('field_accuracy'), _confidence(diag, cmp),
+       diag.get('warning') or '-')
     spec = copy.deepcopy(spec)
     spec['_agent_meta'] = result_meta
     if fields is None:
@@ -346,6 +371,10 @@ def generate_rule_react(doc, fields, refs=None, *, doc_type=None,
     prompt = rule_author_v1.render(ctx, fields, refs)
     spec_conf = {'prompt_version': rule_author_v1.PROMPT_VERSION,
                  'tool_version': str(len(registry.OPS))}
+    logger.info('event=react_generate_start fields=%s pages=%s tables=%s max_rounds=%s input_sha256=%s',
+                len(fields), ctx.get('shape', {}).get('page_count'),
+                ctx.get('shape', {}).get('table_count'), max_rounds,
+                inp_sha[:12])
 
     # 首轮：复用 P0 一次性生成（严格解析 + 静态校验 + 干跑）
     raw, meta = llm.call_json(prompt, None, llm=llm_fn, stub=stub_fn,
@@ -401,15 +430,20 @@ def generate_rule_react(doc, fields, refs=None, *, doc_type=None,
     loop = react_mod.ReActLoop(tools, done_check, llm_fn, max_rounds)
 
     if is_acceptable(diag, targets, acc_threshold, cov_threshold):
+        logger.info('event=react_generate_skipped reason=initial_rule_acceptable')
         meta.update({'react_rounds': 0, 'react_done': True,
                      'react_trace': [], 'react_triggered': False})
         return _finalize(raw, diag, targets, fields, meta, inp_sha,
                          doc_type, sample_extract_result_id)
 
+    logger.info('event=react_generate_triggered reason=initial_rule_not_acceptable max_rounds=%s',
+                max_rounds)
     result = loop.run('生成达标规则', initial=init)
     final_spec = result.value or init['spec']
     final_diag = validate.dry_run(final_spec, doc)
     meta.update({'react_rounds': result.rounds, 'react_done': result.done,
                  'react_triggered': True, 'react_trace': result.trace})
+    logger.info('event=react_generate_complete done=%s rounds=%s',
+                result.done, result.rounds)
     return _finalize(final_spec, final_diag, targets, fields, meta, inp_sha,
                      doc_type, sample_extract_result_id)

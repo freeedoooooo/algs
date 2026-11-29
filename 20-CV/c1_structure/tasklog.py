@@ -7,9 +7,10 @@ from .logging_config import log_level
 
 logger = logging.getLogger(__name__)
 
-LEVEL_ORDER = {'info': 0, 'ok': 1, 'stage': 2, 'warn': 3, 'error': 4}
-_LEVEL_TAG = {'info': 'INFO', 'ok': ' OK ', 'stage': 'STAGE',
-              'warn': 'WARN', 'error': 'ERROR'}
+LEVEL_ORDER = {'debug': -1, 'info': 0, 'ok': 1, 'stage': 2,
+               'warn': 3, 'error': 4}
+_LEVEL_TAG = {'debug': 'DEBUG', 'info': 'INFO', 'ok': ' OK ',
+              'stage': 'STAGE', 'warn': 'WARN', 'error': 'ERROR'}
 
 
 class TaskLog:
@@ -39,12 +40,18 @@ class TaskLog:
             line = '[{:>7}s +{:>5}ms] [{:<5}] [{:<9}] {}'.format(
                 row['t'], row['ms'], _LEVEL_TAG.get(row['level'], 'INFO'),
                 row['stage'], row['msg'])
+            if extra:
+                line += ' ' + ' '.join(
+                    '{}={}'.format(key, extra[key]) for key in sorted(extra))
             logger.log(log_level(row['level']), '[%s] %s', self.label, line)
         if self._on_emit:
             self._on_emit(row)
         return row
 
     # 语义化快捷方法，调用点更直观
+    def debug(self, stage, msg, **kw):
+        return self.emit('debug', stage, msg, **kw)
+
     def info(self, stage, msg, **kw):
         return self.emit('info', stage, msg, **kw)
 

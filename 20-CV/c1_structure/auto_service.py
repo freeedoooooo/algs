@@ -1,5 +1,6 @@
 """自然语言自动处理编排：解析 → 规则复用/生成 → 多结果抽取 → 单结果入库规划。"""
 import os
+import logging
 import threading
 import time
 import traceback
@@ -8,6 +9,8 @@ from . import service, collect
 from .store import catalog, content, content_db, load_planner
 from . import tasklog
 from .store.errors import BadRequest, Conflict
+
+logger = logging.getLogger(__name__)
 
 
 def launch(paths, params, warns, ctx, intent, *, rule_generator=None):
@@ -35,7 +38,9 @@ def launch(paths, params, warns, ctx, intent, *, rule_generator=None):
             warnings=warns, logs=[], progress=0, stage='auto',
             rule=None, file_id=doc_id,
             task_id=doc_id, test_mode=False, extract_results=[])
-    log.stage('auto', '资料 {} · 自动处理开始'.format(doc_id))
+    log.stage('auto', '资料 {} · 自动处理开始'.format(doc_id),
+              event='auto_start', file_id=doc_id, files=len(paths),
+              references=len(ctx) - 1)
     threading.Thread(target=_run,
                      args=(paths, params, log, task_ctx, intent, rule_generator),
                      daemon=True).start()
@@ -54,11 +59,14 @@ def _find_reusable_rule(doc, intent, log):
             return None
         resolved = service.resolve_rule(candidate['id'])
     except Exception as exc:
-        log.warn('rule', '规则复用检查失败，改为生成新规则：{}'.format(exc))
+        log.warn('rule', '规则复用检查失败，改为生成新规则：{}'.format(exc),
+                 event='rule_reuse_failed', error_type=type(exc).__name__)
         return None
     log.info('rule', '复用规则 {}（相似度 {}%）'.format(
         resolved.get('name') or candidate.get('id'),
-        round(candidate['reuse_score'] * 100)))
+        round(candidate['reuse_score'] * 100)), event='rule_reused',
+        rule_id=resolved.get('rule_id') or resolved.get('id'),
+        reuse_score=round(candidate['reuse_score'] * 100))
     return resolved
 
 
@@ -102,8 +110,12 @@ def _rule_parts(item, index, doc_id, description, reference_doc_ids=None,
 
 
 def _extract_one(doc_id, doc, tpl, log):
+    started = time.perf_counter()
     result_id = catalog.ensure_extract_result(
         doc_id, tpl['rule_id'], service._rule_snapshot(tpl), status='running')
+    log.info('extract', '开始规则抽取', event='rule_extract_start',
+             file_id=doc_id, rule_id=tpl['rule_id'],
+             extract_result_id=result_id)
     recs = service.extract_records(doc, tpl)
     spec = tpl.get('extraction_spec_json') or {}
     if spec.get('spec_version') == 2:
@@ -114,6 +126,11 @@ def _extract_one(doc_id, doc, tpl, log):
                 fallback['attempted'], fallback['filled'], len(fallback['failed'])))
     content_db.save_records(result_id, recs)
     catalog.finish_extract_result(result_id, status='ready')
+    log.ok('extract', '规则抽取完成：{} 条记录'.format(len(recs)),
+           event='rule_extract_complete', file_id=doc_id,
+           rule_id=tpl['rule_id'], extract_result_id=result_id,
+           records=len(recs),
+           elapsed_ms=int((time.perf_counter() - started) * 1000))
     return result_id, recs
 
 
@@ -126,6 +143,7 @@ def _intent_for_rule(intent, index):
 
 def _run(paths, params, log, task_ctx, intent, rule_generator):
     doc_id = task_ctx['file_id']
+    started = time.perf_counter()
     try:
         service.task_batch(paths, params, log, task_ctx, finalize=False)
         f = catalog.get_file(doc_id)
@@ -160,7 +178,9 @@ def _run(paths, params, log, task_ctx, intent, rule_generator):
                         'doc_type': item.get('doc_type'), 'doc': ref_doc})
             if rule_generator is None:
                 from .agent import rule_author
-                log.stage('rule', '开始根据自然语言生成抽取规则')
+                log.stage('rule', '开始根据自然语言生成抽取规则',
+                          event='rule_generate_start', file_id=doc_id,
+                          references=len(reference_ids))
                 generated = rule_author.generate_rule(
                     doc,
                     user_prompt=intent.get('description') or intent.get('prompt'),
@@ -172,17 +192,26 @@ def _run(paths, params, log, task_ctx, intent, rule_generator):
                 generated = rule_generator(doc, intent)
             used_names = {r['name'] for r in catalog.list_rules()}
             rules = []
-            for index, item in enumerate(_generated_rules(generated)):
+            generated_items = _generated_rules(generated)
+            log.info('rule', '规则生成返回 {} 个候选'.format(len(generated_items)),
+                     event='rule_generate_complete', file_id=doc_id,
+                     candidates=len(generated_items))
+            for index, item in enumerate(generated_items):
                 parts = _rule_parts(
                     item, index, doc_id,
                     intent.get('description') or intent.get('prompt') or '',
                     reference_ids or None, used_names)
                 spec = parts['extraction_spec_json'] or {}
                 if not spec or spec.get('_stub') or not (spec.get('fields') or []):
-                    log.warn('rule', '第{}条规则为空，已跳过'.format(index + 1))
+                    log.warn('rule', '第{}条规则为空，已跳过'.format(index + 1),
+                             event='rule_skipped', file_id=doc_id,
+                             candidate_index=index + 1)
                     continue
                 rule_id = catalog.create_rule(**parts)
                 rules.append(service.resolve_rule(rule_id))
+                log.info('rule', '规则已保存', event='rule_saved',
+                         file_id=doc_id, rule_id=rule_id,
+                         fields=len(spec.get('fields') or []))
         if not rules:
             plan = {'status': 'rule_empty',
                     'message': '规则生成为空占位；自动处理需要 live 模式或有效规则',
@@ -195,7 +224,10 @@ def _run(paths, params, log, task_ctx, intent, rule_generator):
 
         summaries = []
         for index, tpl in enumerate(rules, 1):
-            log.stage('extract', '开始按规则 {} 抽取中文字段'.format(tpl['name']))
+            log.stage('extract', '开始按规则 {} 抽取中文字段'.format(tpl['name']),
+                      event='extract_start', file_id=doc_id,
+                      rule_id=tpl['rule_id'], rule_index=index,
+                      rules=len(rules))
             result_id, recs = _extract_one(doc_id, doc, tpl, log)
             plan = load_planner.plan_for_extract_result(
                 result_id,
@@ -206,7 +238,9 @@ def _run(paths, params, log, task_ctx, intent, rule_generator):
                               'records_n': len(recs), 'plan': plan})
             log.ok('extract', '抽取完成：{} 条记录，规则 {}；规划 {}'.format(
                 len(recs), tpl['name'], plan['status']),
-                event='extract_complete')
+                event='extract_complete', file_id=doc_id,
+                rule_id=tpl['rule_id'], extract_result_id=result_id,
+                records=len(recs), plan_status=plan['status'])
         catalog.set_state(doc_id, 'to_review', None)
         with service.LOCK:
             service.STATE['progress'] = 90
@@ -218,7 +252,10 @@ def _run(paths, params, log, task_ctx, intent, rule_generator):
                    '已生成{}个抽取结果；请先选择目标表或补齐字段映射'.format(len(summaries)))
         _finish(stage, None, message)
     except Exception as exc:
-        log.error('error', '自动处理失败：{}'.format(exc))
+        log.error('error', '自动处理失败：{}'.format(exc),
+                  event='auto_failed', file_id=doc_id,
+                  error_type=type(exc).__name__,
+                  elapsed_ms=int((time.perf_counter() - started) * 1000))
         log.error('error', traceback.format_exc(limit=3).strip())
         try:
             catalog.set_state(doc_id, 'failed', str(exc))
@@ -279,6 +316,9 @@ def apply_plan(extract_result_id, intent):
     if indexes:
         content_db.set_review(extract_result_id, indexes, 'confirmed')
     catalog.confirm_binding(binding_id)
+    logger.info('event=load_confirmed file_id=%s extract_result_id=%s load_binding_id=%s target_table=%s fields=%s',
+                result['doc_id'], extract_result_id, binding_id,
+                target['table'], len(field_map))
     return service.launch_load(extract_result_id, background=True)
 
 
@@ -292,3 +332,9 @@ def _finish(stage, error, message):
     if message:
         service.step(message, level='info' if error is None else 'error',
                      stage=stage)
+    level = logging.INFO if error is None else logging.ERROR
+    logger.log(level,
+               'event=auto_finish file_id=%s stage=%s elapsed_ms=%d error_type=%s',
+               service.STATE.get('file_id'), stage,
+               int((time.time() - (service.STATE.get('started') or time.time())) * 1000),
+               type(error).__name__ if isinstance(error, Exception) else '-')

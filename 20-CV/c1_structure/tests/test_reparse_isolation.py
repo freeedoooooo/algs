@@ -47,7 +47,7 @@ class _TaskLog:
     def __init__(self, *args, **kwargs):
         pass
 
-    def stage(self, *args):
+    def stage(self, *args, **kwargs):
         pass
 
 

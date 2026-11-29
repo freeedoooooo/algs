@@ -2,6 +2,7 @@
    处理/删除；文件名即下载原件。处理入口跳转 /process?file=<id>。
    模型：一条资料包含一份解析产物、多个独立抽取结果与各自入库绑定。 */
 var page=1, total=0, q='', kind='', fstate='', size=getListPer(), qTimer=null;
+var projectId='';
 var itemsCache=[];
 var rows=document.getElementById('rows'),empty=document.getElementById('empty');
 var pg=bindPager(document.getElementById('pager'),
@@ -19,6 +20,7 @@ function render(items){
       '<td><div class="namecell">'+thumbHtml(r.name,srcUrl(r))+
         '<a class="nm pipe-link" href="'+srcUrl(r)+'?download=1"'+
         ' title="下载原件">'+escHtml(r.name)+'</a></div></td>'+
+      '<td>'+escHtml(r.project_name||'—')+'</td>'+
       '<td>'+(KIND_LABEL[r.kind]||escHtml(r.kind))+'</td>'+
       '<td class="num">'+fmtSize(r.size_bytes)+'</td>'+
       '<td>'+st+'</td>'+
@@ -58,6 +60,44 @@ function api(method,path,body){
     .then(function(r){return r.json().then(function(j){return {s:r.status,j:j};});});
 }
 
+var projectChoices=[];
+function loadProjects(){
+  return api('GET','/api/projects').then(function(o){
+    if(!Array.isArray(o.j.items)){ projectChoices=[]; return; }
+    projectChoices=o.j.items||[];
+    var saved=localStorage.getItem('c1_project_id')||'';
+    if(saved&&!projectChoices.some(function(p){return String(p.id)===saved;})) saved='';
+    projectId=saved;
+    renderProjectOptions();
+    load();
+  }).catch(function(){load();});
+}
+function renderProjectOptions(){
+  var box=document.getElementById('project');
+  box.innerHTML='<option value="">全部项目</option>'+projectChoices.map(function(p){
+    return '<option value="'+p.id+'">'+escHtml(p.name)+'（'+p.doc_count+'）</option>';
+  }).join('');
+  box.value=projectId;
+}
+document.getElementById('project').onchange=function(){
+  projectId=this.value;
+  if(projectId) localStorage.setItem('c1_project_id',projectId);
+  page=1; load();
+};
+document.getElementById('projectAdd').onclick=function(){
+  var name=(prompt('新项目名称')||'').trim();
+  if(!name) return;
+  api('POST','/api/projects',{name:name}).then(function(o){
+    if(!o.j.ok){alert(o.j.error||'创建失败');return;}
+    return api('GET','/api/projects').then(function(r){
+      projectChoices=r.j.items||[];
+      projectId=String(o.j.id);
+      localStorage.setItem('c1_project_id',projectId);
+      renderProjectOptions(); page=1; load();
+    });
+  }).catch(function(){alert('平台库不可用');});
+};
+
 rows.addEventListener('click',function(e){
   var pipe=e.target.closest?e.target.closest('[data-pipe]'):null;
   if(pipe){openPipe(Number(pipe.getAttribute('data-pipe')),pipe.getAttribute('data-name'));return;}
@@ -75,7 +115,8 @@ rows.addEventListener('click',function(e){
 });
 function load(){
   var u='/api/sources?page='+page+'&size='+size+'&q='+encodeURIComponent(q)+
-    '&kind='+encodeURIComponent(kind)+'&state='+encodeURIComponent(fstate);
+    '&kind='+encodeURIComponent(kind)+'&state='+encodeURIComponent(fstate)+
+    (projectId?'&project_id='+encodeURIComponent(projectId):'');
   fetch(u).then(function(r){
     if(r.status===503){ document.getElementById('degraded').hidden=false;
       total=0; itemsCache=[]; render([]); return null; }
@@ -92,6 +133,12 @@ document.getElementById('picker').onchange=async function(){
   // 先做数组快照再清空 input：this.files 是 FileList 引用，直接 value='' 会把它清空
   var fs=Array.prototype.slice.call(this.files||[]); this.value='';
   if(!fs.length) return;
+  if(!projectId){
+    var def=projectChoices.filter(function(p){return p.is_default;})[0];
+    projectId=String(def?def.id:(projectChoices[0]||{}).id||'');
+    document.getElementById('project').value=projectId;
+  }
+  if(!projectId){alert('请先新建项目');return;}
   var msg=document.getElementById('upmsg');
   msg.hidden=false; msg.textContent='正在登记…';
   var added=0,fail=[];
@@ -101,7 +148,7 @@ document.getElementById('picker').onchange=async function(){
     try{
       var res=await fetch('/api/sources',{method:'POST',
         headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({name:f.name,data:await b64(f)})});
+        body:JSON.stringify({name:f.name,data:await b64(f),project_id:Number(projectId)})});
       var j=await res.json();
       if(j.ok) added++;
       else fail.push(f.name+'（'+(j.error||res.status)+'）');
@@ -446,4 +493,4 @@ var qs=new URLSearchParams(location.search);
 if(qs.get('state')){ fstate=qs.get('state'); var sel=document.getElementById('fstate'); if(sel) sel.value=fstate; }
 
 bindLightbox();
-load();
+loadProjects();

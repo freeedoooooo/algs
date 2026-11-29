@@ -11,14 +11,17 @@
 **存储模型（2026-11-24 重构）**：一条资料记录 = 一次运行（单文件），以 `c1_doc_file.id`
 （`file_id`）为唯一运行主键；已删除 `c1_task` / `c1_task_file` 两表，运行态并入资料行。
 任务不在导航中——**资料清单（`/sources`）是唯一功能入口**，数据预览 / 解析保留为二级页。
-无外键（表 `c1_*` 前缀）；当前以文档、抽取结果和入库绑定为中心，完整表关系见
+无外键（表 `c1_*` 前缀）；每份资料必须归属一个项目（`c1_doc.project_id` → `c1_project.id`），
+空库自动建立“默认项目”，历史资料由 `012_project.py` 迁移到默认项目。
+当前以项目、文档、抽取结果和入库绑定为中心，完整表关系见
 [docs/design-decoupled-extraction-loading.md](./docs/design-decoupled-extraction-loading.md)。
 元数据统一使用编码关联：`c1_load_datasource.code`（默认库名）→
 `c1_load_table.datasource_code` / `c1_load_table.code`（`库名.表名`）→
 `c1_load_table_field.table_code` → `c1_load_binding.table_code`。存量库依次执行
 `python -m c1_structure.store.migrations.009_load_metadata_codes --confirm`、
 `python -m c1_structure.store.migrations.010_binding_table_code --confirm` 和
-`python -m c1_structure.store.migrations.011_rename_parse_report --confirm`
+`python -m c1_structure.store.migrations.011_rename_parse_report --confirm` 和
+`python -m c1_structure.store.migrations.012_project --confirm`
 （从 `20-CV` 目录，默认只读预演，确认前自动全库备份；迁移后重启服务）。
 
 ## 启动
@@ -36,7 +39,7 @@ uvicorn c1_structure.app:app --host 0.0.0.0 --port 8765 --workers 1
 
 - **平台库必选**：DSN 配在 `config.PLATFORM_DB`（形如 `mysql://user:pass@host:3306/db`，
   环境变量 `C1_STRUCTURE_DB` 优先，方便部署覆盖）。**建表人工执行**
-  `store/migrations/001_file_baseline.sql`（全新空库基线，12 张表；无自动迁移器，
+  `store/migrations/001_file_baseline.sql`（全新空库基线，14 张表；无自动迁移器，
   2026-11-21 裁决删除；脚本全 IF NOT EXISTS＋INSERT IGNORE，重跑无副作用）。
   旧库（含 `c1_task` / `c1_task_file`）需按设计稿清库后重建；配置表可用
   `python -m store.migrations.copy_config --src ... --dst ...` 迁移（抽取规则＋入库规则）。
@@ -105,7 +108,7 @@ uvicorn c1_structure.app:app --host 0.0.0.0 --port 8765 --workers 1    # 生产�
 | `C1_LLM_MODEL` | 空 | 智能抽取模型；未配 Qoder PAT 时也用于规则生成回退 |
 | `C1_LLM_TIMEOUT` | `60` | OpenAI 兼容调用超时秒数 |
 | `C1_LLM_TEMPERATURE` | `0` | OpenAI 兼容调用温度 |
-| `C1_LOG_LEVEL` | `INFO` | 项目控制台日志级别；输出格式固定为 `时间 | 级别 | 模块 | 消息` |
+| `C1_LOG_LEVEL` | `INFO` | 项目日志级别（`DEBUG` / `INFO` / `WARNING` / `ERROR`）；格式为 `时间 | 级别 | request_id | 模块 | 消息` |
 
 规则生成在 `live` 模式下优先使用 QoderCN / Qoder PAT；PAT 缺失时，只有 `C1_LLM_BASE_URL`、
 `C1_LLM_API_KEY`、`C1_LLM_MODEL` 三项都配置完整才会回退到 OpenAI 兼容端点，否则显式报错。
@@ -375,18 +378,24 @@ IDE 高亮、改结构 / 样式不必碰 Python 逻辑。迁移经「重构前�
   表格策略命中、坐标空间、OCR 行数/置信度、每张表行列数与填充率。
 - 应用、任务和 uvicorn 日志统一写入 `logs/app.log`，单文件达到 10 MB 时滚动为
   `app.log.1` 等备份，最多保留 5 个；不再按资料或任务拆分文件。
+- 动态页面、API 和文件请求记录 `event=http_request`，带 `request_id`、状态码和耗时；
+  `2xx/3xx` 为 INFO，`4xx` 为 WARNING，`5xx` 为 ERROR。`/static/*` 访问不打印。
 - 页面「下载日志」或 `GET /api/logs` 下载当前 `app.log`；完成后点「查看日志」
   直接读取同一文件显示。
 
 实现在 `tasklog.py`：一个 `TaskLog` 实例对应一次运行，同时写 `service.STATE['logs']`
-（页面轮询 `/api/status` 拿结构化数组）和统一日志，消息中带任务标签便于区分。
+（页面轮询 `/api/status` 拿结构化数组）和统一日志，消息中带任务标签、事件名及
+`file_id` / `extract_result_id` / 数量 / 耗时等字段，便于检索与串联。
 **pipeline 只认一个 `emit(level, stage, msg)` 回调**，由 service 注入，解析层不 import
 Web 层，保持分层干净。
 
 控制台与日志文件统一由 `logging_config.py` 配置为 Python 标准格式
-`时间 | 级别 | 模块 | 消息`；规则生成、模型调用、手动抽取、复核、表推荐/映射、
-计算和入库预检也输出到同一套日志。页面结构化日志仍保留相对时间、阶段和原级别，
-不输出密钥、DSN、提示词或完整业务记录。
+`时间 | 级别 | request_id | 模块 | 消息`。默认 INFO 记录上传、解析、规则生成、抽取、
+规划、入库的关键开始/完成/失败事件；`C1_LOG_LEVEL=DEBUG` 额外记录 Agent 尝试次数、
+工具入参指纹等诊断信息。Agent 日志覆盖模型 provider/model、prompt 版本与指纹、
+JSON 修复、静态校验、干跑、样例对拍、ReAct 工具调用、重试、预算耗尽和耗时。
+日志不输出密钥、DSN、请求头、完整 prompt/response、文档正文或完整业务记录；
+模型输入输出只保留字符数与 SHA-256 前缀，token usage 在兼容端点提供时记录。
 
 ## 调试参数面板（badcase 用，按优先级排）
 

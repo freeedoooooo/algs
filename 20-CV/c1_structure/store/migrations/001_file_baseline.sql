@@ -5,9 +5,26 @@
 -- 依据：docs/design-decoupled-extraction-loading.md。
 -- 关联完整性沿用既有约定，由应用层维护；本文件不创建外键。
 
--- ① 文档：只保留文档事实源与汇总状态，规则/目标配置由结果和绑定承担。
+-- ① 项目：每份资料必须归属一个项目；空库自动初始化默认项目。
+CREATE TABLE IF NOT EXISTS `c1_project` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '项目 ID',
+  `name` varchar(100) NOT NULL COMMENT '项目名称',
+  `description` varchar(512) DEFAULT NULL COMMENT '项目说明',
+  `code` varchar(100) NOT NULL DEFAULT 'default' COMMENT '项目编码',
+  `is_default` tinyint NOT NULL DEFAULT '0' COMMENT '是否默认项目',
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间（UTC）',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_project_name` (`name`),
+  UNIQUE KEY `uk_project_code` (`code`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='项目：资料的业务归属';
+
+INSERT IGNORE INTO c1_project (name, description, code, is_default)
+VALUES ('默认项目', '历史资料自动迁移的默认归属', 'default', 1);
+
+-- ② 文档：只保留文档事实源与汇总状态，规则/目标配置由结果和绑定承担。
 CREATE TABLE IF NOT EXISTS `c1_doc` (
   `id` bigint NOT NULL AUTO_INCREMENT COMMENT '文档 ID',
+  `project_id` bigint NOT NULL COMMENT '所属项目 ID（引用 c1_project.id）',
   `name` varchar(255) NOT NULL COMMENT '原始文件名',
   `sha256` char(64) NOT NULL COMMENT '原件内容 SHA-256（仅检索，不唯一）',
   `kind` varchar(16) NOT NULL COMMENT '载体类型：image/pdf/csv/text',
@@ -23,7 +40,8 @@ CREATE TABLE IF NOT EXISTS `c1_doc` (
   `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间（UTC）',
   PRIMARY KEY (`id`),
   KEY `idx_doc_sha` (`sha256`),
-  KEY `idx_doc_state` (`state`)
+  KEY `idx_doc_state` (`state`),
+  KEY `idx_doc_project` (`project_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='文档：原件事实源与文档级汇总状态';
 
 -- ② 抽取规则：一行一条完整规则，不保留版本号或版本表。

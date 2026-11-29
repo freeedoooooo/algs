@@ -52,6 +52,19 @@ class RuleAuthorTest(unittest.TestCase):
         self.assertIn('diagnostics', d)
         self.assertIn('spec', d)
 
+    def test_logs_include_validation_events_without_document_values(self):
+        doc = _doc([['SECRET_CELL_VALUE', 'A']])
+        with self.assertLogs(rule_author.logger.name, level='INFO') as logs:
+            rule_author.generate_rule(
+                doc, [{'target': '金额', 'description': 'SECRET_REQUIREMENT'}],
+                llm_fn=lambda p, s: dict(SPEC))
+        output = '\n'.join(logs.output)
+        self.assertIn('event=rule_generate_start', output)
+        self.assertIn('event=rule_validation_complete', output)
+        self.assertIn('event=rule_generate_complete', output)
+        self.assertNotIn('SECRET_CELL_VALUE', output)
+        self.assertNotIn('SECRET_REQUIREMENT', output)
+
     def test_middle_states_only_confirmed_or_edited(self):
         from c1_structure.store import content_db
         records = _result_records([('10', 'confirmed'), ('20', 'pending'),

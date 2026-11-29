@@ -47,6 +47,10 @@
         <option value="loaded">已入库</option>
         <option value="failed">失败</option>
       </select>
+      <select id="project" aria-label="所属项目">
+        <option value="">全部项目</option>
+      </select>
+      <button type="button" class="btn" id="projectAdd">新建项目</button>
       <button type="button" class="btn" id="upbtn">上传登记</button>
       <input type="file" id="picker" hidden
         accept=".png,.jpg,.jpeg,.bmp,.webp,.tif,.tiff,.pdf,.csv,.txt,.md">
@@ -60,7 +64,7 @@
     <div class="tblscroll">
     <table class="list">
       <thead><tr>
-        <th class="seq">序号</th><th>资料ID</th><th>文件名</th><th>类型</th><th>大小</th>
+        <th class="seq">序号</th><th>资料ID</th><th>文件名</th><th>所属项目</th><th>类型</th><th>大小</th>
         <th>状态</th><th>上传时间</th><th class="col-act">操作</th>
       </tr></thead>
       <tbody id="rows"></tbody>

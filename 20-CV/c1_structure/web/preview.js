@@ -14,6 +14,7 @@ var traceRecord=new URLSearchParams(location.search).get('index')||'';
 var traceKey=new URLSearchParams(location.search).get('key')||'';
 var pendingTrace=null,pendingBatch=null,batchOn=false,batchItems=[];
 var embedMode=new URLSearchParams(location.search).get('embed')==='1';
+var drawerMode=new URLSearchParams(location.search).get('embed')==='drawer';
 var reviewView=new URLSearchParams(location.search).get('view')==='review';
 var fileDoc=null, records=[], keys=[], selIdx=-1, selKey=null, stateFilter='';
 var srcMap={};
@@ -809,7 +810,7 @@ function loadStaging(){
       traceRecord='';
       history.replaceState(null,'',location.pathname+
         '?file='+encodeURIComponent(file)+'&result='+encodeURIComponent(resultId)+
-        (embedMode?'&embed=1':'')+
+        (embedMode?'&embed=1':drawerMode?'&embed=drawer':'')+
         (reviewView?'&view=review':''));
     }
     if(traceKey){
@@ -952,7 +953,10 @@ filetag.hidden=!file;
 document.getElementById('filelink').href='/sources';
 /* 默认收起成细竖条：表格撑满全宽，点数据自动弹出（用户裁决）。
    embed=1（数据看板右侧血缘）：只留血缘面板、强制展开，不显示台账入口。 */
-if(embedMode){
+if(drawerMode){
+  document.body.classList.add('embed-drawer');
+  setCollapsed(false);
+}else if(embedMode){
   document.body.classList.add('embed-lineage');
   setCollapsed(false);
 }else setCollapsed(true);

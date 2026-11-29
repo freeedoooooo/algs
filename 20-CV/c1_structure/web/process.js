@@ -84,6 +84,7 @@ function pfResultPicker(){
 }
 function pfInit(){
   var qs=new URLSearchParams(location.search);
+  if(qs.get('embed')==='drawer')document.body.classList.add('embed-drawer');
   pfId=parseInt(qs.get('file'),10);
   var rid=parseInt(qs.get('result'),10);
   if(rid>0) pfResultId=rid;

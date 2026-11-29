@@ -151,7 +151,8 @@ flowchart TD
 
 | 逻辑实体 | 物理表 | 作用 |
 |---|---|---|
-| 文档 Doc | `c1_doc` | 原件、文档信息、汇总状态 |
+| 项目 Project | `c1_project` | 资料的业务归属；空库默认项目，历史资料自动回填 |
+| 文档 Doc | `c1_doc` | 原件、文档信息、汇总状态；`project_id` 必填 |
 | 解析产物 ParseArtifact | `c1_parse_artifact` | 当前 `parse.json`、图片、报告等 BLOB |
 | 抽取规则 Rule | `c1_extract_rule` | 一条规则，只有一个当前定义 |
 | 抽取结果 ExtractionResult | `c1_extract_result` | 文档使用某条规则得到的当前结果 |

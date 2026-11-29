@@ -84,6 +84,14 @@ td.cell.edited{background:rgba(216,151,10,.35)}
 .rowbtn.no:hover{border-color:var(--c1-danger);color:var(--c1-danger);background:var(--c1-danger-soft)}
 #taskpick{margin-bottom:var(--c1-space-3)}
 
+body.embed-drawer{height:100vh;overflow:auto}
+body.embed-drawer .topnav,
+body.embed-drawer #filelink{display:none !important}
+body.embed-drawer .pagebody{max-width:none;padding:12px}
+body.embed-drawer .pagehead{position:sticky;top:0;z-index:5;background:var(--c1-surface)}
+body.embed-drawer .stgmain,
+body.embed-drawer .lineage{max-height:calc(100vh - 150px)}
+
 body.embed-lineage{height:100vh;overflow:hidden}
 body.embed-lineage .topnav,
 body.embed-lineage .pagehead,

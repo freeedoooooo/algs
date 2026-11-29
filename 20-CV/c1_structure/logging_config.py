@@ -1,15 +1,31 @@
 """应用与 uvicorn 共用控制台和按大小滚动的日志文件。"""
+import hashlib
 import logging
 import os
+from contextvars import ContextVar
 from logging.handlers import RotatingFileHandler
 
 from . import config
 
-_FORMAT = '%(asctime)s | %(levelname)-8s | %(name)s | %(message)s'
+_FORMAT = ('%(asctime)s | %(levelname)-8s | %(request_id)s | '
+           '%(name)s | %(message)s')
 _DATEFMT = '%Y-%m-%d %H:%M:%S'
 _HANDLER_NAME = 'c1-structure-console'
 _FILE_HANDLER_NAME = 'c1-structure-file'
-_UVICORN_LOGGERS = ('uvicorn', 'uvicorn.error', 'uvicorn.access')
+_UVICORN_LOGGERS = ('uvicorn', 'uvicorn.error')
+_request_id = ContextVar('c1_structure_request_id', default='-')
+
+
+class RequestContextFilter(logging.Filter):
+    def filter(self, record):
+        if not getattr(record, 'request_id', None):
+            record.request_id = _request_id.get() or '-'
+        return True
+
+
+def _attach_context_filter(handler):
+    if not any(isinstance(f, RequestContextFilter) for f in handler.filters):
+        handler.addFilter(RequestContextFilter())
 
 
 def _file_handler():
@@ -18,6 +34,7 @@ def _file_handler():
         backupCount=config.LOG_BACKUP_COUNT, encoding='utf-8')
     handler.name = _FILE_HANDLER_NAME
     handler.setFormatter(logging.Formatter(_FORMAT, _DATEFMT))
+    _attach_context_filter(handler)
     return handler
 
 
@@ -29,6 +46,7 @@ def configure_logging():
         handler = logging.StreamHandler()
         handler.name = _HANDLER_NAME
         handler.setFormatter(logging.Formatter(_FORMAT, _DATEFMT))
+        _attach_context_filter(handler)
         logger.addHandler(handler)
     file_handler = next(
         (h for h in logger.handlers if h.name == _FILE_HANDLER_NAME), None)
@@ -40,6 +58,9 @@ def configure_logging():
         uvicorn_logger.propagate = False
         if file_handler not in uvicorn_logger.handlers:
             uvicorn_logger.addHandler(file_handler)
+    access_logger = logging.getLogger('uvicorn.access')
+    access_logger.handlers.clear()
+    access_logger.propagate = False
     return logger
 
 
@@ -48,16 +69,21 @@ def uvicorn_log_config():
         'version': 1,
         'disable_existing_loggers': False,
         'formatters': {'standard': {'format': _FORMAT, 'datefmt': _DATEFMT}},
+        'filters': {
+            'request_context': {
+                '()': __name__ + '.RequestContextFilter'},
+        },
         'handlers': {
             'default': {
                 'class': 'logging.StreamHandler', 'formatter': 'standard',
+                'filters': ['request_context'],
                 'stream': 'ext://sys.stdout'},
             'file': {
                 'class': 'logging.handlers.RotatingFileHandler',
                 'filename': config.LOG_FILE, 'encoding': 'utf-8',
                 'maxBytes': config.LOG_MAX_BYTES,
                 'backupCount': config.LOG_BACKUP_COUNT,
-                'formatter': 'standard'},
+                'formatter': 'standard', 'filters': ['request_context']},
         },
         'loggers': {
             'c1_structure': {'handlers': ['default', 'file'],
@@ -67,13 +93,28 @@ def uvicorn_log_config():
                         'propagate': False},
             'uvicorn.error': {'handlers': ['default', 'file'], 'level': 'INFO',
                               'propagate': False},
-            'uvicorn.access': {'handlers': ['default', 'file'], 'level': 'INFO',
+            'uvicorn.access': {'handlers': [], 'level': 'INFO',
                                'propagate': False},
         },
     }
 
 
+def bind_request_id(value):
+    return _request_id.set(value or '-')
+
+
+def reset_request_id(token):
+    _request_id.reset(token)
+
+
 def log_level(level):
     return {'ok': logging.INFO, 'stage': logging.INFO,
-            'info': logging.INFO, 'warn': logging.WARNING,
-            'error': logging.ERROR}.get(level, logging.INFO)
+            'info': logging.INFO, 'debug': logging.DEBUG,
+            'warn': logging.WARNING, 'error': logging.ERROR}.get(
+                level, logging.INFO)
+
+
+def text_fingerprint(value):
+    text = str(value or '')
+    digest = hashlib.sha256(text.encode('utf-8')).hexdigest()[:12]
+    return 'chars={} sha256={}'.format(len(text), digest)

@@ -77,12 +77,20 @@ def _kind_of(name):
     return 'text' if ext in config.TEXT_EXTS else 'image'
 
 
-def register_file(name, data):
+def register_file(name, data, project_id=None):
     """登记新行（不去重）；sha 仍算供检索/ETag，dedup 恒 False。
     DB 必选：失败上抛（调用方回 503）。"""
+    catalog = _load('store.catalog')
+    if project_id is None:
+        project_id = catalog.get_default_project()['id']
+    elif catalog.get_project(project_id) is None:
+        from .store.errors import NotFound
+        raise NotFound('项目不存在')
     sha = hashlib.sha256(data).hexdigest()
-    fid, dedup = _load('store.catalog').register_file(
-        name, _kind_of(name), len(data), sha, data)
+    fid, dedup = catalog.register_file(
+        name, _kind_of(name), len(data), sha, data, project_id=project_id)
+    logger.info('event=file_registered file_id=%s project_id=%s kind=%s bytes=%d dedup=%s',
+                fid, project_id, _kind_of(name), len(data), dedup)
     return {'file_id': fid, 'sha256': sha, 'dedup': dedup}
 
 
@@ -146,7 +154,8 @@ def launch(paths, params, warns, ctx, tpl=None):
                      logs=[], progress=0, stage='batch',
                      rule=tpl, file_id=primary, task_id=primary,
                      test_mode=False, extract_results=[])
-    log.stage('batch', '资料 {} · 收到 {} 个文件'.format(primary, len(paths)))
+    log.stage('batch', '资料 {} · 收到 {} 个文件'.format(primary, len(paths)),
+              event='task_start', file_id=primary, files=len(paths))
     log.info('params', '生效参数：{}'.format(
         ', '.join('{}={}'.format(k, v) for k, v in params.items()
                   if not k.startswith('_'))))
@@ -219,6 +228,8 @@ def task_batch(paths, params=None, log=None, task_ctx=None, finalize=True):
         catalog.set_state(fid, state, error)
 
     try:
+        started = time.perf_counter()
+
         def progress(v):
             with LOCK:
                 STATE['progress'] = v
@@ -234,7 +245,9 @@ def task_batch(paths, params=None, log=None, task_ctx=None, finalize=True):
                        if f.get('name') == name or f.get('path') == path),
                       {})
             fid = fc.get('file_id')
-            log.stage('case', '[{}/{}] 开始处理 {}'.format(i, total, name))
+            log.stage('case', '[{}/{}] 开始处理 {}'.format(i, total, name),
+                      event='parse_start', file_id=fid, case_index=i,
+                      cases=total)
             progress(int((i - 1) / total * 100))
             case_abs = fc.get('scratch') or tempfile.mkdtemp(
                 prefix='case_', dir=config.TMP_WORK)
@@ -261,7 +274,10 @@ def task_batch(paths, params=None, log=None, task_ctx=None, finalize=True):
             log.ok('case', '识别 {} 行文字 · 表格 {} 张 · 路线 {} · {} 页{}'.format(
                 tot_lines, tot_tables, routes, len(pages),
                 ' · 跨页合并 {} 张'.format(len(rec.get('stitched_tables') or []))
-                if rec.get('stitched_tables') else ''), case=name)
+                if rec.get('stitched_tables') else ''), case=name,
+                event='parse_complete', file_id=fid, pages=len(pages),
+                text_lines=tot_lines, tables=tot_tables,
+                stitched_tables=len(rec.get('stitched_tables') or []))
             report_mod.build([rec],
                              os.path.join(case_abs, config.PARSE_REPORT_NAME),
                              params=params)
@@ -286,12 +302,18 @@ def task_batch(paths, params=None, log=None, task_ctx=None, finalize=True):
                              elapsed=round(time.time()
                                            - (STATE['started'] or time.time()), 1),
                              progress=100, stage='done')
+        elapsed_ms = int((time.perf_counter() - started) * 1000)
         log.ok('done', '解析完成 {} 个文件（{}），耗时 {}s'.format(
             total, '测试产物已保存，正式状态未变' if preserve_state else '待抽取',
-            STATE['elapsed']))
+            STATE['elapsed']), event='task_complete',
+            file_id=task_ctx.get('file_id'), files=total,
+            elapsed_ms=elapsed_ms)
     except Exception as e:
         if log:
-            log.error('error', '出错：' + str(e))
+            log.error('error', '出错：' + str(e), event='task_failed',
+                      file_id=task_ctx.get('file_id'),
+                      error_type=type(e).__name__,
+                      elapsed_ms=int((time.perf_counter() - started) * 1000))
             log.error('error', traceback.format_exc(limit=3).strip())
         try:
             db(task_ctx.get('file_id'), 'failed', str(e))
@@ -364,8 +386,10 @@ def run_extract(doc_id, force=False, rule_id=None, extract_result_id=None):
         raise errors.Conflict('资料缺少解析产物，请重新解析')
     result_id = catalog.ensure_extract_result(
         doc_id, rule_id, _rule_snapshot(tpl), status='running')
-    logger.info('开始抽取：doc_id=%s rule_id=%s extract_result_id=%s force=%s',
-                doc_id, rule_id, result_id, force)
+    started = time.perf_counter()
+    spec_version = (tpl.get('extraction_spec_json') or {}).get('spec_version')
+    logger.info('event=extract_start doc_id=%s rule_id=%s extract_result_id=%s force=%s spec_version=%s',
+                doc_id, rule_id, result_id, force, spec_version)
     try:
         recs = extract_records(doc, tpl)
         spec = tpl.get('extraction_spec_json') or {}
@@ -373,7 +397,7 @@ def run_extract(doc_id, force=False, rule_id=None, extract_result_id=None):
             from . import smart_extract
             recs, fallback = smart_extract.build_row_fallback(doc, tpl, recs)
             if fallback.get('attempted'):
-                logger.info('逐行兜底：extract_result_id=%s attempted=%s filled=%s failed=%s',
+                logger.info('event=extract_fallback extract_result_id=%s attempted=%s filled=%s failed=%s',
                             result_id, fallback['attempted'], fallback['filled'],
                             len(fallback['failed']))
         content_db.save_records(result_id, recs)
@@ -381,11 +405,14 @@ def run_extract(doc_id, force=False, rule_id=None, extract_result_id=None):
         catalog.set_state(doc_id, 'to_review', None)
     except Exception as exc:
         catalog.finish_extract_result(result_id, status='failed', error=str(exc))
-        logger.exception('抽取失败：doc_id=%s rule_id=%s result_id=%s',
-                         doc_id, rule_id, result_id)
+        logger.exception(
+            'event=extract_failed doc_id=%s rule_id=%s extract_result_id=%s error_type=%s elapsed_ms=%d',
+            doc_id, rule_id, result_id, type(exc).__name__,
+            int((time.perf_counter() - started) * 1000))
         raise
-    logger.info('抽取完成：doc_id=%s rule_id=%s result_id=%s records=%s',
-                doc_id, rule_id, result_id, len(recs))
+    logger.info('event=extract_complete doc_id=%s rule_id=%s extract_result_id=%s records=%s elapsed_ms=%d',
+                doc_id, rule_id, result_id, len(recs),
+                int((time.perf_counter() - started) * 1000))
     return {'ok': True, 'doc_id': doc_id, 'rule_id': rule_id,
             'extract_result_id': result_id, 'records_n': len(recs)}
 
@@ -422,6 +449,8 @@ def approve_all(extract_result_id):
                if (r.get('review') or {}).get('state') in ('pending', 'edited')]
     n = content_db.set_review(extract_result_id, indexes, 'confirmed') if indexes else 0
     state = derive_review_state(extract_result_id)
+    logger.info('event=review_confirmed doc_id=%s extract_result_id=%s updated=%s doc_state=%s',
+                result['doc_id'], extract_result_id, n, state)
     return {'ok': True, 'doc_id': result['doc_id'],
             'extract_result_id': extract_result_id, 'updated': n,
             'doc_state': state}
@@ -479,7 +508,8 @@ def reparse(file_id, params=None, test_mode=False):
                          rule=None, file_id=file_id, task_id=file_id,
                          test_mode=test_mode, extract_results=[])
         log.stage('batch', '资料 {} · {}'.format(
-            file_id, '测试重解析（保留正式数据）' if test_mode else '重放解析（原地）'))
+            file_id, '测试重解析（保留正式数据）' if test_mode else '重放解析（原地）'),
+            event='reparse_start', file_id=file_id, test_mode=test_mode)
         threading.Thread(target=task_batch,
                          args=([path], params, log, task_ctx),
                          daemon=True).start()
@@ -538,7 +568,10 @@ def launch_load(extract_result_id, *, background=True):
                      task_id=extract_result_id, extract_results=[])
     log.stage('load', '抽取结果 {} 入库 → {}.{}（{} · 共 {} 条）'.format(
         extract_result_id, ds['db_name'], lt['target_table'],
-        binding['write_mode'], len(recs)))
+        binding['write_mode'], len(recs)), event='load_start',
+        file_id=result['doc_id'], extract_result_id=extract_result_id,
+        load_binding_id=binding['id'], target_table=lt['target_table'],
+        write_mode=binding['write_mode'], records=len(recs))
     if background:
         threading.Thread(target=run_load,
                          args=(extract_result_id, binding, ds, lt, log),
@@ -624,6 +657,9 @@ def preview_load(extract_result_id, draft=None):
                 counts['insert'] += 1
     finally:
         conn.close()
+    logger.info('event=load_preview extract_result_id=%s target_table=%s write_mode=%s total=%s insert=%s update=%s skip=%s quarantine=%s',
+                extract_result_id, table, wm, len(recs), counts['insert'],
+                counts['update'], counts['skip'], counts['quarantine'])
     return dict(counts, total=len(recs), write_mode=wm, ok=True)
 
 
@@ -652,6 +688,7 @@ def run_load(extract_result_id, binding, ds, lt, log):
     cm = binding['field_map_json']
     bk = binding['business_keys_json']
     wm = binding['write_mode']
+    started = time.perf_counter()
     try:
         catalog.set_state(doc_id, 'loading', None)
         doc = _load('store.content_db').get_records(extract_result_id)
@@ -728,15 +765,30 @@ def run_load(extract_result_id, binding, ds, lt, log):
             catalog.set_state(doc_id, state, err)
         else:
             _refresh_doc_load_state(doc_id)
-        log.ok('done', '入库完成：写入 {} · 回执跳过 {} · 隔离 {}'.format(
-            written, skipped, quarantined))
+        if err:
+            log.error('done', '入库完成：写入 {} · 回执跳过 {} · 隔离 {}'.format(
+                written, skipped, quarantined), event='load_failed',
+                file_id=doc_id, extract_result_id=extract_result_id,
+                load_binding_id=binding_id, written=written, skipped=skipped,
+                quarantined=quarantined, error=err,
+                elapsed_ms=int((time.perf_counter() - started) * 1000))
+        else:
+            log.ok('done', '入库完成：写入 {} · 回执跳过 {} · 隔离 {}'.format(
+                written, skipped, quarantined), event='load_complete',
+                file_id=doc_id, extract_result_id=extract_result_id,
+                load_binding_id=binding_id, written=written, skipped=skipped,
+                quarantined=quarantined,
+                elapsed_ms=int((time.perf_counter() - started) * 1000))
         with LOCK:
             STATE.update(running=False, ready=err is None, error=err,
                          elapsed=round(time.time()
                                        - (STATE['started'] or time.time()), 1),
                          progress=100, stage='done')
     except Exception as exc:
-        log.error('error', '出错：{}'.format(exc))
+        log.error('error', '出错：{}'.format(exc), event='load_failed',
+                  file_id=doc_id, extract_result_id=extract_result_id,
+                  load_binding_id=binding_id, error_type=type(exc).__name__,
+                  elapsed_ms=int((time.perf_counter() - started) * 1000))
         log.error('error', traceback.format_exc(limit=3).strip())
         try:
             catalog.finish_binding(binding_id, status='failed', error=str(exc))

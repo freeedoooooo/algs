@@ -24,6 +24,28 @@ class ReActTest(unittest.TestCase):
         self.assertEqual(len(calls), 1)
         self.assertEqual(result.trace[0]['tool'], 'bump')
 
+    def test_logs_include_tool_events_without_argument_values(self):
+        def bump(args):
+            return {'n': args.get('n', 1)}
+
+        def llm_fn(obs, state):
+            return {'tool': 'bump', 'args': {'n': 3, 'secret': 'SECRET_ARG'},
+                    'thought': 'SECRET_THOUGHT'}
+
+        loop = react.ReActLoop({'bump': bump},
+                               lambda s, o: s.get('n') == 3, llm_fn)
+        with self.assertLogs(react.logger.name, level='INFO') as logs:
+            result = loop.run('SECRET_GOAL')
+        output = '\n'.join(logs.output)
+        self.assertTrue(result.done)
+        self.assertIn('event=react_start', output)
+        self.assertIn('event=react_tool_complete', output)
+        self.assertIn('event=react_complete', output)
+        self.assertIn('arg_keys=n,secret', output)
+        self.assertNotIn('SECRET_ARG', output)
+        self.assertNotIn('SECRET_THOUGHT', output)
+        self.assertNotIn('SECRET_GOAL', output)
+
     def test_budget_exhausted(self):
         def bump(args):
             return {'n': state_n(args)}

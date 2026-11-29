@@ -12,18 +12,23 @@ from .results import purge_document_results
 
 _FILE_COLS = ('d.id, d.name, d.sha256, d.kind, d.size_bytes, d.tags, d.note,'
               ' d.doc_type, d.created_at, d.state, d.error, d.params_json,'
-              ' d.updated_at')
+              ' d.updated_at, d.project_id, p.name AS project_name,'
+              ' p.code AS project_code')
 
 
-def register_file(name, kind, size_bytes, sha256, content):
+def register_file(name, kind, size_bytes, sha256, content, project_id=None):
     """登记新文档（不去重，恒返回 (doc_id, False)）。"""
+    if project_id is None:
+        from .projects import get_default_project
+        project_id = get_default_project()['id']
     conn = db.connect()
     try:
         with conn.cursor() as cur:
             cur.execute(
-                'INSERT INTO c1_doc (name, sha256, kind, size_bytes, content)'
-                ' VALUES (%s,%s,%s,%s,%s)',
-                (name, sha256, kind, size_bytes, content))
+                'INSERT INTO c1_doc'
+                ' (name, sha256, kind, size_bytes, content, project_id)'
+                ' VALUES (%s,%s,%s,%s,%s,%s)',
+                (name, sha256, kind, size_bytes, content, project_id))
             doc_id = cur.lastrowid
             conn.commit()
             return doc_id, False
@@ -82,10 +87,14 @@ def _attach_results(cur, doc_id):
     return results, bindings
 
 
-def list_files(q=None, kind=None, tag=None, page=1, per_page=20, state=None):
+def list_files(q=None, kind=None, tag=None, page=1, per_page=20, state=None,
+               project_id=None):
     conn = db.connect()
     try:
         where, args = [], []
+        if project_id is not None:
+            where.append('d.project_id=%s')
+            args.append(project_id)
         if q:
             where.append('d.name LIKE %s')
             args.append('%{}%'.format(q))
@@ -102,7 +111,8 @@ def list_files(q=None, kind=None, tag=None, page=1, per_page=20, state=None):
         with conn.cursor() as cur:
             cur.execute('SELECT COUNT(*) FROM c1_doc d ' + w, args)
             total = cur.fetchone()[0]
-            cur.execute('SELECT ' + _FILE_COLS + ' FROM c1_doc d ' + w +
+            cur.execute('SELECT ' + _FILE_COLS + ' FROM c1_doc d'
+                        ' LEFT JOIN c1_project p ON p.id=d.project_id ' + w +
                         ' ORDER BY d.id DESC LIMIT %s OFFSET %s',
                         args + [per_page, (max(1, page) - 1) * per_page])
             items = _rows(cur)
@@ -125,8 +135,9 @@ def get_file(file_id):
     conn = db.connect()
     try:
         with conn.cursor() as cur:
-            cur.execute('SELECT ' + _FILE_COLS + ' FROM c1_doc d WHERE d.id=%s',
-                        (file_id,))
+            cur.execute('SELECT ' + _FILE_COLS + ' FROM c1_doc d'
+                        ' LEFT JOIN c1_project p ON p.id=d.project_id'
+                        ' WHERE d.id=%s', (file_id,))
             rows = _rows(cur)
             if not rows:
                 return None

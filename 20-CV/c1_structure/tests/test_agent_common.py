@@ -126,6 +126,31 @@ class LLMTest(unittest.TestCase):
         self.assertEqual(meta['repairs'], 1)
         self.assertIn('上次返回的不是合法 JSON', calls[1])
 
+    def test_logs_include_events_without_prompt_contents(self):
+        with self.assertLogs(llm.logger.name, level='INFO') as logs:
+            llm.call_json('SECRET_PROMPT_CONTENT', {},
+                          llm=lambda p, s: {'ok': True})
+        output = '\n'.join(logs.output)
+        self.assertIn('event=llm_json_start', output)
+        self.assertIn('event=llm_json_complete', output)
+        self.assertIn('prompt_chars=', output)
+        self.assertNotIn('SECRET_PROMPT_CONTENT', output)
+
+    def test_repair_logs_warning_event(self):
+        calls = []
+
+        def fake(prompt, spec):
+            calls.append(prompt)
+            if len(calls) == 1:
+                raise llm.LLMBadJSON('SECRET_BAD_JSON')
+            return {'ok': True}
+
+        with self.assertLogs(llm.logger.name, level='WARNING') as logs:
+            llm.call_json('base', {}, llm=fake)
+        output = '\n'.join(logs.output)
+        self.assertIn('event=llm_json_repair', output)
+        self.assertNotIn('SECRET_BAD_JSON', output)
+
     def test_unconfigured_raises(self):
         with mock.patch.multiple(
                 llm.config, QODER_PERSONAL_ACCESS_TOKEN='',

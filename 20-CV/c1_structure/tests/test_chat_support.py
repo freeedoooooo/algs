@@ -72,6 +72,8 @@ class LoggingTests(unittest.TestCase):
         self.assertEqual(1, len(file_handlers))
         self.assertEqual(logging_config._FORMAT,
                          handlers[0].formatter._fmt)
+        self.assertIn('%(request_id)s', logging_config._FORMAT)
+        self.assertEqual([], logging.getLogger('uvicorn.access').handlers)
         self.assertEqual(logging_config.config.LOG_FILE,
                          file_handlers[0].baseFilename)
         self.assertEqual(logging_config.config.LOG_MAX_BYTES,
@@ -81,6 +83,42 @@ class LoggingTests(unittest.TestCase):
         uvicorn_file = logging_config.uvicorn_log_config()['handlers']['file']
         self.assertEqual(logging_config.config.LOG_FILE,
                          uvicorn_file['filename'])
+        uvicorn_config = logging_config.uvicorn_log_config()
+        self.assertEqual([], uvicorn_config['loggers']['uvicorn.access']['handlers'])
+        self.assertTrue(uvicorn_config['filters']['request_context']['()'].endswith(
+            '.RequestContextFilter'))
+
+    def test_request_context_is_attached_to_log_records(self):
+        token = logging_config.bind_request_id('req-test-1')
+        try:
+            with self.assertLogs('c1_structure.tasklog', level='INFO') as logs:
+                tasklog.TaskLog('ctx').info('parse', '上下文测试')
+                logging_config.RequestContextFilter().filter(logs.records[0])
+        finally:
+            logging_config.reset_request_id(token)
+        self.assertEqual('req-test-1', logs.records[0].request_id)
+
+    def test_http_logging_skips_static_and_maps_status_levels(self):
+        client = TestClient(app.app)
+        with patch.object(app.logger, 'log') as log:
+            response = client.get('/static/chat.css')
+        self.assertEqual(200, response.status_code)
+        self.assertFalse(any('event=http_request' in str(call)
+                             for call in log.call_args_list))
+
+        with self.assertLogs(app.logger.name, level='INFO') as logs:
+            response = client.get('/healthz',
+                                  headers={'X-Request-ID': 'req-health'})
+        self.assertEqual(200, response.status_code)
+        self.assertEqual('req-health', response.headers['x-request-id'])
+        self.assertEqual(logging.INFO, logs.records[0].levelno)
+        self.assertIn('event=http_request', logs.records[0].getMessage())
+
+        with self.assertLogs(app.logger.name, level='WARNING') as logs:
+            response = client.get('/__missing_logging_test__')
+        self.assertEqual(404, response.status_code)
+        self.assertEqual(logging.WARNING, logs.records[0].levelno)
+        self.assertIn('status=404', logs.records[0].getMessage())
 
     def test_task_log_keeps_rows_and_uses_standard_logger(self):
         log = tasklog.TaskLog('test')
@@ -91,6 +129,7 @@ class LoggingTests(unittest.TestCase):
         self.assertIn('c1_structure.tasklog', logs.output[0])
         self.assertIn('[test]', logs.output[0])
         self.assertIn('抽取完成', logs.output[0])
+        self.assertIn('event=extract_complete', logs.output[0])
 
     def test_task_logs_share_one_rotating_file(self):
         with tempfile.TemporaryDirectory() as tmp:

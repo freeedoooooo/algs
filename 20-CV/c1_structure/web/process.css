@@ -1,4 +1,8 @@
 /* web/process.css — 资料处理独立页：左侧纵向流程 / 右侧配置细条 + 产物 */
+body.embed-drawer .topnav,
+body.embed-drawer .pagehead>a{display:none !important}
+body.embed-drawer .pagebody{padding:12px}
+body.embed-drawer .pagehead{position:sticky;top:0;z-index:5;background:var(--c1-surface)}
 .proc-meta{display:inline-flex;align-items:center;gap:var(--c1-space-2);font-size:var(--c1-font-size-meta);color:var(--c1-text-muted)}
 .proc-layout{display:grid;grid-template-columns:180px minmax(0,1fr);gap:var(--c1-space-3);align-items:start;min-width:0}
 .proc-side{border:1px solid var(--c1-border);border-radius:var(--c1-radius-md);background:var(--c1-surface);padding:var(--c1-space-3)}

@@ -30,8 +30,11 @@ import base64
 import importlib
 import logging
 import os
+import re
 import sys
 import tempfile
+import time
+import uuid
 from contextlib import asynccontextmanager
 from fnmatch import fnmatch
 from urllib.parse import unquote
@@ -57,7 +60,8 @@ def _load(name):
 
 
 config = _load('config')  # 必须在 paddle 相关导入之前：设置模型源环境变量
-_load('logging_config').configure_logging()
+logging_setup = _load('logging_config')
+logging_setup.configure_logging()
 logger = logging.getLogger(PKG + '.app')
 params_mod = _load('params')  # 调试参数 schema / 校验（纯 Python，不碰模型）
 service = _load('service')  # 运行引擎：STATE/LOCK、launch、task_batch
@@ -77,14 +81,19 @@ async def lifespan(_app):
     """
     try:
         _load('store.catalog').ensure_default_datasource()
-    except Exception:
-        pass  # 尽力而为补种「产品库」默认行：断库启动不炸，页面可手建
+    except Exception as exc:
+        logger.warning('event=startup_default_datasource_failed error_type=%s',
+                       type(exc).__name__)
+    else:
+        logger.info('event=startup_default_datasource_ready')
     if config.WARMUP_ON_START:
         engines = _load('pipeline.engines')
         engines.ocr()
         engines.structure()
-        logger.info('模型预热完成（PaddleOCR + PPStructureV3）')
+        logger.info('event=model_warmup_complete')
+    logger.info('event=app_startup warmup=%s', config.WARMUP_ON_START)
     yield
+    logger.info('event=app_shutdown')
 
 
 app = FastAPI(title='结构化工具', version='0.1', lifespan=lifespan)
@@ -212,6 +221,39 @@ async def no_cache(request, call_next):
     return resp
 
 
+@app.middleware('http')
+async def request_logging(request, call_next):
+    incoming_id = request.headers.get('x-request-id', '')
+    request_id = incoming_id if re.fullmatch(r'[A-Za-z0-9._-]{1,64}', incoming_id) \
+        else uuid.uuid4().hex[:12]
+    token = logging_setup.bind_request_id(request_id)
+    started = time.perf_counter()
+    path = request.url.path
+    is_static = path == '/static' or path.startswith('/static/')
+    try:
+        try:
+            resp = await call_next(request)
+        except Exception:
+            if not is_static:
+                logger.error(
+                    'event=http_request method=%s path=%s status=500 duration_ms=%d',
+                    request.method, path,
+                    int((time.perf_counter() - started) * 1000))
+            raise
+        elapsed_ms = int((time.perf_counter() - started) * 1000)
+        if not is_static:
+            level = logging.ERROR if resp.status_code >= 500 else \
+                logging.WARNING if resp.status_code >= 400 else logging.INFO
+            logger.log(
+                level,
+                'event=http_request method=%s path=%s status=%d duration_ms=%d',
+                request.method, path, resp.status_code, elapsed_ms)
+        resp.headers['X-Request-ID'] = request_id
+        return resp
+    finally:
+        logging_setup.reset_request_id(token)
+
+
 def asset(name):
     with open(os.path.join(config.WEB_DIR, name), 'r',
               encoding='utf-8') as f:
@@ -324,7 +366,7 @@ def _reject_retired_load_keys(body):
             '上传不再选择抽取规则，请在「执行抽取」时选择')
 
 
-def _decode_upload_files(files, in_dir):
+def _decode_upload_files(files, in_dir, project_id=None):
     if not files:
         raise store_errors.BadRequest('未收到文件')
     extra_n = max(0, len(files) - 1)
@@ -348,7 +390,7 @@ def _decode_upload_files(files, in_dir):
         with open(path, 'wb') as f:
             f.write(data)
         paths.append(path)
-        info = service.register_file(name, data)
+        info = service.register_file(name, data, project_id=project_id)
         ctx.append(dict(info, name=name, path=path))
     return paths, ctx, extra_n
 
@@ -370,7 +412,8 @@ async def upload(request: Request):
     in_dir = tempfile.mkdtemp(prefix='in_', dir=config.TMP_INPUT)
     launched = False
     try:
-        paths, ctx, extra_n = _decode_upload_files(files, in_dir)
+        paths, ctx, extra_n = _decode_upload_files(
+            files, in_dir, project_id=body.get('project_id'))
         if extra_n:
             warns.insert(0, '一次只解析一个文件，已忽略另外 {} 个文件'.format(extra_n))
         result = service.launch(paths, params, warns, ctx)
@@ -405,7 +448,8 @@ async def auto_process(request: Request):
     in_dir = tempfile.mkdtemp(prefix='in_', dir=config.TMP_INPUT)
     launched = False
     try:
-        paths, ctx, extra_n = _decode_upload_files(body.get('files') or [], in_dir)
+        paths, ctx, extra_n = _decode_upload_files(
+            body.get('files') or [], in_dir, project_id=body.get('project_id'))
         if extra_n:
             warns.insert(0, '一次只解析一个文件，已忽略另外 {} 个文件'.format(extra_n))
         result = _load('auto_service').launch(
@@ -456,11 +500,26 @@ def parse_report():
 # 资料/产物/记录/回执一律以 file_id 为键（一资料=一次运行）。
 
 
+@app.get('/api/projects')
+def api_projects():
+    return {'items': _load('store.catalog').list_projects()}
+
+
+@app.post('/api/projects')
+async def api_project_add(request: Request):
+    body = await _json_body(request)
+    project_id = _load('store.catalog').create_project(
+        body.get('name'), body.get('description'))
+    return {'ok': True, 'id': project_id}
+
+
 @app.get('/api/sources')
 def api_sources(q: str = None, kind: str = None, tag: str = None,
-                state: str = None, page: int = 1, size: int = 20):
+                state: str = None, page: int = 1, size: int = 20,
+                project_id: int = None):
     return _load('store.catalog').list_files(
-        q, kind, tag, page, per_page=max(1, min(size, 200)), state=state)
+        q, kind, tag, page, per_page=max(1, min(size, 200)), state=state,
+        project_id=project_id)
 
 
 @app.post('/api/sources')
@@ -481,7 +540,7 @@ async def api_sources_add(request: Request):
         return JSONResponse(
             {'ok': False, 'error': '{} 超过 {}MB'.format(name, config.MAX_FILE_MB)},
             status_code=400)
-    info = service.register_file(name, data)
+    info = service.register_file(name, data, project_id=body.get('project_id'))
     return {'ok': True, 'id': info['file_id'], 'dedup': info['dedup']}
 
 
@@ -1139,10 +1198,10 @@ def _file_or_404(file_id):
 
 
 @app.get('/api/sources/state')
-def api_sources_state(state: str = None):
+def api_sources_state(state: str = None, project_id: int = None):
     """工作台/筛选：资料带运行状态列表（替代原 /api/tasks）。"""
     return {'items': _load('store.catalog').list_files(
-        state=state, per_page=200)['items']}
+        state=state, per_page=200, project_id=project_id)['items']}
 
 
 @app.get('/api/sources/ledger')
@@ -1159,6 +1218,8 @@ def api_source_detail(file_id: int):
     results = catalog.list_extract_results(file_id)
     bindings = {b['extract_result_id']: b for b in catalog.list_bindings(doc_id=file_id)}
     return {'file': {'file_id': file_id, 'doc_id': file_id,
+                     'project_id': f['project_id'],
+                     'project_name': f['project_name'],
                      'state': f['state'], 'error': f['error'],
                      'params': f.get('params_json') or {},
                      'created_at': str(f['created_at']), 'name': f['name'],
@@ -1552,7 +1613,7 @@ async def api_sources_parse(file_id: int, request: Request):
 if __name__ == '__main__':
     import uvicorn
 
-    logger.info('结构化工具地址：http://%s:%s', config.HOST, config.PORT)
-    logger.info('结构化工具存储：%s', _load('store.db').safe_detail(config.PLATFORM_DB))
+    logger.info('event=app_listen address=http://%s:%s', config.HOST, config.PORT)
+    logger.info('event=storage_config detail=%s', _load('store.db').safe_detail(config.PLATFORM_DB))
     uvicorn.run(app, host=config.HOST, port=config.PORT, log_level='info',
                 log_config=_load('logging_config').uvicorn_log_config())
