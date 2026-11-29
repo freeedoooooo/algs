@@ -5,7 +5,7 @@ c1_structure/service.py — 运行引擎与共享运行状态（编排层，自 
 app.py 只留 HTTP 路由与请求校验；上传校验通过后调 launch() 起后台线程跑
 task_batch（解析 → 报告 → collect 记录入库 → 产物 ingest 入 BLOB）。
 STATE/LOCK 是单资料串行的运行状态（模型单例非线程安全），/api/status、
-/api/logs、/healthz 经 app 读取这里。DB 必选：写失败显式 failed，不降级。
+/healthz 经 app 读取这里。DB 必选：写失败显式 failed，不降级。
 """
 import os
 import re
@@ -35,7 +35,6 @@ STATE = {
     'started': None, 'elapsed': 0,
     'params': {}, 'warnings': [],
     'logs': [], 'progress': 0, 'stage': '',
-    'log_file': None,
     'rule': None, 'file_id': None, 'task_id': None,
     'extract_results': [],
 }
@@ -134,9 +133,7 @@ def launch(paths, params, warns, ctx, tpl=None):
     primary = ctx[0]['file_id'] if ctx else None
     label = 'file_{}'.format(primary)
     tasklog = _load('tasklog')
-    log = tasklog.TaskLog(label, log_path=os.path.join(config.LOG_DIR,
-                                                       label + '.log'),
-                          on_emit=_on_log)
+    log = tasklog.TaskLog(label, on_emit=_on_log)
     task_ctx = {'file_id': primary, 'rule': tpl,
                 'files': ctx, 'created_at': _now()}
     if paths:
@@ -147,7 +144,6 @@ def launch(paths, params, warns, ctx, tpl=None):
                      params={k: v for k, v in params.items()
                              if not k.startswith('_')}, warnings=warns,
                      logs=[], progress=0, stage='batch',
-                     log_file=label + '.log',
                      rule=tpl, file_id=primary, task_id=primary,
                      test_mode=False, extract_results=[])
     log.stage('batch', '资料 {} · 收到 {} 个文件'.format(primary, len(paths)))
@@ -468,10 +464,7 @@ def reparse(file_id, params=None, test_mode=False):
                 'state': f['state']}]
         label = 'file_{}{}'.format(file_id, '_test' if test_mode else '')
         tasklog = _load('tasklog')
-        log = tasklog.TaskLog(label,
-                              log_path=os.path.join(config.LOG_DIR,
-                                                    label + '.log'),
-                              on_emit=_on_log)
+        log = tasklog.TaskLog(label, on_emit=_on_log)
         task_ctx = {'file_id': file_id, 'rule': None, 'files': ctx,
                     'created_at': f.get('created_at') or _now(),
                     'in_scratch': in_dir,
@@ -483,7 +476,6 @@ def reparse(file_id, params=None, test_mode=False):
                          params={k: v for k, v in params.items()
                                  if not k.startswith('_')}, warnings=[],
                          logs=[], progress=0, stage='batch',
-                         log_file=label + '.log',
                          rule=None, file_id=file_id, task_id=file_id,
                          test_mode=test_mode, extract_results=[])
         log.stage('batch', '资料 {} · {}'.format(
@@ -537,15 +529,12 @@ def launch_load(extract_result_id, *, background=True):
     catalog.start_binding(binding['id'])
     label = 'result_{}_load'.format(extract_result_id)
     tasklog = _load('tasklog')
-    log = tasklog.TaskLog(label, log_path=os.path.join(config.LOG_DIR,
-                                                       label + '.log'),
-                          on_emit=_on_log)
+    log = tasklog.TaskLog(label, on_emit=_on_log)
     with LOCK:
         STATE.update(running=True, ready=False, error=None, steps=[],
                      cases=[], started=time.time(), elapsed=0,
                      params={}, warnings=[], logs=[], progress=0,
-                     stage='load', log_file=label + '.log',
-                     rule=None, file_id=result['doc_id'],
+                     stage='load', rule=None, file_id=result['doc_id'],
                      task_id=extract_result_id, extract_results=[])
     log.stage('load', '抽取结果 {} 入库 → {}.{}（{} · 共 {} 条）'.format(
         extract_result_id, ds['db_name'], lt['target_table'],

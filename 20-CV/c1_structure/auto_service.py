@@ -4,7 +4,7 @@ import threading
 import time
 import traceback
 
-from . import config, service, collect
+from . import service, collect
 from .store import catalog, content, content_db, load_planner
 from . import tasklog
 from .store.errors import BadRequest, Conflict
@@ -24,9 +24,7 @@ def launch(paths, params, warns, ctx, intent, *, rule_generator=None):
         f['state'] = 'pending'
     doc_id = ctx[0]['file_id']
     label = 'doc_{}'.format(doc_id)
-    log = tasklog.TaskLog(label, log_path=os.path.join(config.LOG_DIR,
-                                                       label + '.log'),
-                          on_emit=service._on_log)
+    log = tasklog.TaskLog(label, on_emit=service._on_log)
     task_ctx = {'file_id': doc_id, 'files': ctx, 'created_at': service._now(),
                 'in_scratch': os.path.dirname(paths[0])}
     with service.LOCK:
@@ -35,7 +33,7 @@ def launch(paths, params, warns, ctx, intent, *, rule_generator=None):
             started=time.time(), elapsed=0,
             params={k: v for k, v in params.items() if not k.startswith('_')},
             warnings=warns, logs=[], progress=0, stage='auto',
-            log_file=label + '.log', rule=None, file_id=doc_id,
+            rule=None, file_id=doc_id,
             task_id=doc_id, test_mode=False, extract_results=[])
     log.stage('auto', '资料 {} · 自动处理开始'.format(doc_id))
     threading.Thread(target=_run,

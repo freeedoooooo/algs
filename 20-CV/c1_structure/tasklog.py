@@ -1,18 +1,5 @@
-"""
-c1_structure/tasklog.py — 结构化运行日志（唯一真相源）。
-
-设计要点：
-  · 一个 TaskLog 实例对应「一次任务（task）」，同时服务三处消费方：
-      - STATE['logs']：页面轮询 /api/status 时拿到结构化数组（带级别/阶段/耗时）
-      - logs/task_<id>.log：落盘纯文本，一次任务一份，可单独清理 / 归档
-      - 控制台：同格式实时打印，终端启动时也能直接看进度
-  · pipeline 只认一个 emit(level, stage, msg) 回调，不 import app / tasklog，
-    避免解析层反向依赖 Web 层，也方便以后换成别的日志后端。
-  · level: info / ok / warn / error / stage；stage 是短阶段名（ocr/table/…）。
-  · t 是相对运行开始的秒数，ms 是本条相对上一条的耗时，页面直接显示。
-"""
+"""结构化运行日志；页面状态与统一滚动日志共用标准 logging。"""
 import logging
-import os
 import time
 import threading
 
@@ -28,19 +15,13 @@ _LEVEL_TAG = {'info': 'INFO', 'ok': ' OK ', 'stage': 'STAGE',
 class TaskLog:
     """一次任务的日志收集器；线程安全（后台线程写、主线程读状态）。"""
 
-    def __init__(self, label, log_path=None, on_emit=None):
+    def __init__(self, label, on_emit=None):
         self.label = label
         self.t0 = time.time()
         self._last = self.t0
         self._lock = threading.Lock()
         self._rows = []
-        self._on_emit = on_emit            # app 注入：同步更新 STATE
-        self.path = None
-        if log_path:
-            os.makedirs(os.path.dirname(log_path), exist_ok=True)
-            self.path = log_path
-            with open(self.path, 'w', encoding='utf-8') as f:
-                f.write('# task {}\n'.format(label))
+        self._on_emit = on_emit
 
     def emit(self, level, stage, msg, **extra):
         now = time.time()
@@ -58,13 +39,7 @@ class TaskLog:
             line = '[{:>7}s +{:>5}ms] [{:<5}] [{:<9}] {}'.format(
                 row['t'], row['ms'], _LEVEL_TAG.get(row['level'], 'INFO'),
                 row['stage'], row['msg'])
-            logger.log(log_level(row['level']), '%s', line)
-            if self.path:
-                try:
-                    with open(self.path, 'a', encoding='utf-8') as f:
-                        f.write(line + '\n')
-                except OSError:
-                    pass
+            logger.log(log_level(row['level']), '[%s] %s', self.label, line)
         if self._on_emit:
             self._on_emit(row)
         return row
