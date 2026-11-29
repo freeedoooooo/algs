@@ -144,8 +144,8 @@ c1_structure/
 ├── check_env.py               部署自检：缺包 / 目录 / 模型缓存 / 平台库
 ├── config.py                  唯一配置源：模型 / DPI / 阈值 / 路径 / 环境变量
 ├── params.py                  调试参数 schema（顺序=优先级）+ 校验 + 快照
-├── tasklog.py                 结构化运行日志（service.STATE + logs/file_<id>.log）
-├── logging_config.py          Python 标准控制台日志格式与 uvicorn 配置
+├── tasklog.py                 结构化运行日志（service.STATE + 统一 logging）
+├── logging_config.py          控制台与 logs/app.log 大小滚动配置
 ├── stage_summary.py           聊天解析/抽取轻量摘要
 ├── app.py                     FastAPI 路由 + 请求校验 + 包自举 + 异常处理器
 ├── service.py                 运行引擎：STATE/LOCK + launch + launch_load/run_load（入库）
@@ -200,7 +200,7 @@ c1_structure/
 │   ├── hint.css/js            「?」悬浮说明（解析页＋报告）
 │   └── report.css/js · lightbox.html   报告专用（生成时内联进 BLOB）
 ├── data/                      backup/（迁移前整库备份）+ secrets.json（本地密钥，已忽略）
-├── logs/                      运行日志（运行时生成，每条资料一个 file_<id>.log）
+├── logs/                      统一运行日志 app.log（10 MB 滚动，保留 5 个备份）
 └── docs/                      design-agentic-extraction.md（当前自动结构化方案）
 ```
 
@@ -372,16 +372,20 @@ IDE 高亮、改结构 / 样式不必碰 Python 逻辑。迁移经「重构前�
   （例：`+90640ms` 落在表格模型那条 = 首次加载十来个子模型）。
 - 记录了过去看不到的内部决策：载体判定、预筛横竖线数、模型加载开关、
   表格策略命中、坐标空间、OCR 行数/置信度、每张表行列数与填充率。
-- 日志同时落盘到 `logs/file_<id>.log`（每条资料各一份，历史可查），
-  页面「下载日志」或 `GET /api/logs` 可取当前资料纯文本。
+- 应用、任务和 uvicorn 日志统一写入 `logs/app.log`，单文件达到 10 MB 时滚动为
+  `app.log.1` 等备份，最多保留 5 个；不再按资料或任务拆分文件。
+- 页面「下载日志」或 `GET /api/logs` 下载当前 `app.log`；完成后点「查看日志」
+  直接读取同一文件显示。
 
 实现在 `tasklog.py`：一个 `TaskLog` 实例对应一次运行，同时写 `service.STATE['logs']`
-（页面轮询 `/api/status` 拿结构化数组）、`logs/file_<id>.log` 和控制台。**pipeline 只认一个
-`emit(level, stage, msg)` 回调**，由 service 注入，解析层不 import Web 层，保持分层干净。
+（页面轮询 `/api/status` 拿结构化数组）和统一日志，消息中带任务标签便于区分。
+**pipeline 只认一个 `emit(level, stage, msg)` 回调**，由 service 注入，解析层不 import
+Web 层，保持分层干净。
 
-控制台统一由 `logging_config.py` 配置为 Python 标准格式 `时间 | 级别 | 模块 | 消息`；
-规则生成、模型调用、手动抽取、复核、表推荐/映射、计算和入库预检也输出到控制台。
-任务文件与页面结构化日志仍保留相对时间、阶段和原级别，不输出密钥、DSN、提示词或完整业务记录。
+控制台与日志文件统一由 `logging_config.py` 配置为 Python 标准格式
+`时间 | 级别 | 模块 | 消息`；规则生成、模型调用、手动抽取、复核、表推荐/映射、
+计算和入库预检也输出到同一套日志。页面结构化日志仍保留相对时间、阶段和原级别，
+不输出密钥、DSN、提示词或完整业务记录。
 
 ## 调试参数面板（badcase 用，按优先级排）
 

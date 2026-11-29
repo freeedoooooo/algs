@@ -425,14 +425,15 @@ def status():
 
 @app.get('/api/logs')
 def api_logs():
-    """下载当前任务的纯文本运行日志（结构化日志在 /api/status 的 logs 里）。"""
-    rel = service.STATE.get('log_file')
-    path = os.path.join(config.LOG_DIR, rel) if rel else None
-    if not path or not os.path.isfile(path):
+    """下载当前统一日志文件。"""
+    try:
+        with open(config.LOG_FILE, 'rb') as f:
+            content = f.read()
+    except FileNotFoundError:
         return JSONResponse({'ok': False, 'error': '暂无日志'}, status_code=404)
-    return FileResponse(path, media_type='text/plain; charset=utf-8',
-                        filename='file_{}.log'.format(
-                            service.STATE.get('file_id')))
+    return Response(content, media_type='text/plain; charset=utf-8',
+                    headers={'Content-Disposition':
+                             'attachment; filename="app.log"'})
 
 
 @app.get('/parse-report')
@@ -650,8 +651,7 @@ async def api_agent_generate_rule(request: Request):
         multiple_rules=body.get('multiple_rules') is True)
 
     tasklog_mod = _load('tasklog')
-    log_path = os.path.join(config.LOG_DIR, 'agent_{}.log'.format(file_id))
-    log = tasklog_mod.TaskLog('agent_{}'.format(file_id), log_path=log_path)
+    log = tasklog_mod.TaskLog('agent_{}'.format(file_id))
     out_fields = (result.schema or {}).get('fields') or []
     log.emit('info', 'agent', '生成规则草稿（{}模式，{}条）：目标字段 {}'.format(
         (result.meta or {}).get('mode', 'precise'),

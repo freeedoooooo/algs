@@ -79,7 +79,6 @@ class ReparseIsolationTest(unittest.TestCase):
     def launch(self, test_mode):
         with patch.object(service, '_load', side_effect=lambda n: self.mods[n]), \
              patch.object(service.config, 'TMP_INPUT', self.tmp.name), \
-             patch.object(service.config, 'LOG_DIR', self.tmp.name), \
              patch.object(service.threading, 'Thread', _Thread):
             return service.reparse(1, test_mode=test_mode)
 

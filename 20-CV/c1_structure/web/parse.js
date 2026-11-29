@@ -339,11 +339,21 @@ function showResult(cases,testMode){
   cases=cases||[];
   reportFrame.src=(cases.length?reportUrl(cases[0].file_id,testMode):'/parse-report')+'?t='+Date.now();
 }
-/* 完成后点「查看日志」：进度卡作为抽屉叠加在报告上，「关闭」收回 */
+/* 完成后点「查看日志」：读取当前统一日志，抽屉叠加在报告上 */
 logbtn.onclick=function(){
   runpanel.hidden=false;
   runpanel.classList.add('drawer');
   logclose.hidden=false;
+  log.textContent='正在读取当前日志…';
+  fetch('/api/logs',{cache:'no-store'}).then(function(r){
+    if(!r.ok) throw new Error('HTTP '+r.status);
+    return r.text();
+  }).then(function(text){
+    log.textContent=text||'暂无日志';
+    log.scrollTop=log.scrollHeight;
+  }).catch(function(e){
+    log.textContent='日志读取失败：'+e.message;
+  });
 };
 logclose.onclick=function(){
   runpanel.hidden=true;

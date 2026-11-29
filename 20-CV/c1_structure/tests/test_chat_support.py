@@ -4,7 +4,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from c1_structure import logging_config, stage_summary, tasklog
+from fastapi.testclient import TestClient
+
+from c1_structure import app, logging_config, stage_summary, tasklog
 from c1_structure.store import loader
 
 
@@ -58,26 +60,81 @@ class BusinessTableTests(unittest.TestCase):
 
 
 class LoggingTests(unittest.TestCase):
-    def test_console_configuration_is_idempotent_and_standard(self):
+    def test_configuration_is_idempotent_and_standard(self):
         logger = logging_config.configure_logging()
         again = logging_config.configure_logging()
         handlers = [h for h in logger.handlers
                     if h.name == logging_config._HANDLER_NAME]
+        file_handlers = [h for h in logger.handlers
+                         if h.name == logging_config._FILE_HANDLER_NAME]
         self.assertIs(logger, again)
         self.assertEqual(1, len(handlers))
+        self.assertEqual(1, len(file_handlers))
         self.assertEqual(logging_config._FORMAT,
                          handlers[0].formatter._fmt)
+        self.assertEqual(logging_config.config.LOG_FILE,
+                         file_handlers[0].baseFilename)
+        self.assertEqual(logging_config.config.LOG_MAX_BYTES,
+                         file_handlers[0].maxBytes)
+        self.assertEqual(logging_config.config.LOG_BACKUP_COUNT,
+                         file_handlers[0].backupCount)
+        uvicorn_file = logging_config.uvicorn_log_config()['handlers']['file']
+        self.assertEqual(logging_config.config.LOG_FILE,
+                         uvicorn_file['filename'])
 
     def test_task_log_keeps_rows_and_uses_standard_logger(self):
+        log = tasklog.TaskLog('test')
+        with self.assertLogs('c1_structure.tasklog', level='INFO') as logs:
+            row = log.ok('extract', '抽取完成', event='extract_complete')
+        self.assertEqual('extract_complete', row['event'])
+        self.assertEqual([row], log.rows())
+        self.assertIn('c1_structure.tasklog', logs.output[0])
+        self.assertIn('[test]', logs.output[0])
+        self.assertIn('抽取完成', logs.output[0])
+
+    def test_task_logs_share_one_rotating_file(self):
         with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / 'task.log'
-            log = tasklog.TaskLog('test', log_path=str(path))
-            with self.assertLogs('c1_structure.tasklog', level='INFO') as logs:
-                row = log.ok('extract', '抽取完成', event='extract_complete')
-            self.assertEqual('extract_complete', row['event'])
-            self.assertEqual([row], log.rows())
-            self.assertIn('c1_structure.tasklog', logs.output[0])
-            self.assertIn('抽取完成', path.read_text(encoding='utf-8'))
+            path = Path(tmp) / 'app.log'
+            with patch.object(logging_config.config, 'LOG_FILE', str(path)), \
+                    patch.object(logging_config.config, 'LOG_MAX_BYTES', 180), \
+                    patch.object(logging_config.config, 'LOG_BACKUP_COUNT', 2), \
+                    patch.object(logging_config, '_FILE_HANDLER_NAME',
+                                 'c1-structure-test-file'):
+                logger = logging_config.configure_logging()
+                handler = next(h for h in logger.handlers
+                               if h.name == 'c1-structure-test-file')
+                try:
+                    tasklog.TaskLog('first').info('extract', '第一次抽取')
+                    tasklog.TaskLog('second').info('extract', '第二次抽取' * 20)
+                    self.assertTrue(path.is_file())
+                    self.assertTrue(Path(str(path) + '.1').is_file())
+                    self.assertIn('[second]', path.read_text(encoding='utf-8'))
+                finally:
+                    for name in ('c1_structure',) + logging_config._UVICORN_LOGGERS:
+                        logging.getLogger(name).removeHandler(handler)
+                    handler.close()
+            self.assertEqual(['app.log', 'app.log.1'],
+                             sorted(p.name for p in Path(tmp).iterdir()))
+
+
+class LogApiTests(unittest.TestCase):
+    def test_download_returns_current_unified_log(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'app.log'
+            path.write_bytes(b'current log\n')
+            with patch.object(app.config, 'LOG_FILE', str(path)):
+                response = TestClient(app.app).get('/api/logs')
+            self.assertEqual(200, response.status_code)
+            self.assertEqual('current log\n', response.text)
+            self.assertIn('app.log', response.headers['content-disposition'])
+
+    def test_missing_log_returns_404(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with patch.object(app.config, 'LOG_FILE',
+                              str(Path(tmp) / 'missing.log')):
+                response = TestClient(app.app).get('/api/logs')
+            self.assertEqual(404, response.status_code)
+            self.assertFalse(response.json()['ok'])
 
 
 if __name__ == '__main__':
