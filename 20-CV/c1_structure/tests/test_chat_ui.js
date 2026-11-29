@@ -15,6 +15,12 @@ class Element {
     this.disabled = false;
     this.value = '';
     this.attrs = {};
+    this.listeners = {};
+    this.styleValues = new Map();
+    this.style = {
+      setProperty: (name, value) => this.styleValues.set(name, String(value)),
+      getPropertyValue: name => this.styleValues.get(name) || '',
+    };
     this.isConnected = false;
     const classNames = () => new Set(this.className.split(/\s+/).filter(Boolean));
     this.classList = {
@@ -38,25 +44,18 @@ class Element {
       contains: (value) => classNames().has(value),
     };
     this.focus = function() {};
+    this.select = function() {};
+  }
+  insertAdjacentHTML(position, value) {
+    const wrapper = new Element('div');
+    parseHtml(String(value), wrapper);
+    wrapper.children.slice().forEach(child => this.appendChild(child));
+    this._innerHTML = (this._innerHTML || '') + String(value);
   }
   set innerHTML(value) {
     this._innerHTML = value;
     this.children = [];
-    if (!String(value).includes('data-result=') &&
-        !String(value).includes('data-command-confirm')) return;
-    const pattern = /data-result="(\d+)"/g;
-    for (const match of String(value).matchAll(pattern)) {
-      const button = new Element('button');
-      button.attrs['data-result'] = match[1];
-      this.appendChild(button);
-    }
-    for (const name of ['data-command-confirm', 'data-command-cancel']) {
-      if (String(value).includes(name)) {
-        const button = new Element('button');
-        button.attrs[name] = '';
-        this.appendChild(button);
-      }
-    }
+    parseHtml(String(value), this);
   }
   get innerHTML() { return this._innerHTML || ''; }
   appendChild(child) {
@@ -74,28 +73,75 @@ class Element {
   }
   setAttribute(name, value) { this.attrs[name] = String(value); }
   getAttribute(name) { return this.attrs[name] ?? null; }
-  addEventListener() {}
-  querySelectorAll(selector) {
-    if (selector === '[data-result]') {
-      return this.children.filter(child => child.attrs['data-result'] != null);
-    }
-    if (selector === '.msg') {
-      return this.children.filter(child => child.className.split(' ').includes('msg'));
-    }
-    return [];
+  removeAttribute(name) { delete this.attrs[name]; }
+  addEventListener(type, callback) {
+    (this.listeners[type] ||= []).push(callback);
   }
-  querySelector(selector) {
-    if (selector === '[data-result]') {
-      return this.children.find(child => child.attrs['data-result'] != null) || null;
-    }
-    if (selector === '[data-command-confirm]') {
-      return this.children.find(child => child.attrs['data-command-confirm'] != null) || null;
-    }
-    if (selector === '[data-command-cancel]') {
-      return this.children.find(child => child.attrs['data-command-cancel'] != null) || null;
+  dispatchEvent(event) {
+    event.target ||= this;
+    event.preventDefault ||= function() {};
+    event.stopPropagation ||= function() {};
+    (this.listeners[event.type] || []).forEach(callback => callback(event));
+  }
+  closest(selector) {
+    if (selector === '[type=submit]' && this.tagName === 'button' &&
+        this.attrs.type === 'submit') return this;
+    let node = this;
+    while (node) {
+      if (selector.startsWith('[') && node.getAttribute(selector.slice(1, -1)) != null) return node;
+      node = node.parentNode;
     }
     return null;
   }
+  querySelectorAll(selector) {
+    return nodeDescendants(this).filter(node => matches(node, selector));
+  }
+  querySelector(selector) {
+    return nodeDescendants(this).find(node => matches(node, selector)) || null;
+  }
+}
+
+function parseHtml(html, parent) {
+  const stack = [parent];
+  const voidTags = new Set(['input', 'img', 'br', 'hr', 'meta', 'link']);
+  for (const match of html.matchAll(/<\/?[a-zA-Z][^>]*>|[^<]+/g)) {
+    const token = match[0];
+    if (token.startsWith('</')) {
+      if (stack.length > 1) stack.pop();
+      continue;
+    }
+    if (!token.startsWith('<')) {
+      const text = new Element('#text');
+      text.textContent = token;
+      stack.at(-1).appendChild(text);
+      continue;
+    }
+    const tag = token.match(/^<([a-zA-Z0-9]+)/)?.[1].toLowerCase();
+    if (!tag) continue;
+    const node = new Element(tag);
+    for (const attr of token.matchAll(/([^\s=/>]+)(?:="([^"]*)")?/g)) {
+      const name = attr[1].toLowerCase();
+      if (['<', tag, '/', '>'].includes(name)) continue;
+      node.setAttribute(name, attr[2] ?? '');
+      if (name === 'class') node.className = attr[2] ?? '';
+      if (name === 'value') node.value = attr[2] ?? '';
+    }
+    stack.at(-1).appendChild(node);
+    if (!voidTags.has(tag) && !token.endsWith('/>')) stack.push(node);
+  }
+}
+
+function nodeDescendants(node) {
+  return (node.children || []).flatMap(child => [child, ...nodeDescendants(child)]);
+}
+
+function matches(node, selector) {
+  if (selector.startsWith('.')) return node.className.split(/\s+/).includes(selector.slice(1));
+  if (selector.startsWith('[')) {
+    const [name, value] = selector.slice(1, -1).split('=');
+    return node.getAttribute(name) != null && (value === undefined || node.getAttribute(name) === value.replace(/["']/g, ''));
+  }
+  return node.tagName.toLowerCase() === selector.toLowerCase();
 }
 
 function response(body) {
@@ -109,9 +155,9 @@ function flush() {
 }
 
 function descendants(node, className) {
-  return node.children.flatMap(child => [
+  return (Array.isArray(node) ? node : node.children || []).flatMap(child => [
     ...(child.className.split(' ').includes(className) ? [child] : []),
-    ...descendants(child, className),
+    ...descendants(child.children || [], className),
   ]);
 }
 
@@ -119,6 +165,7 @@ function createChat(threadMessages = [], config = {}) {
   const elements = new Map();
   const document = {
     body: new Element('body'),
+    listeners: {},
     activeElement: null,
     getElementById(id) {
       if (!elements.has(id)) elements.set(id, new Element('div'));
@@ -132,13 +179,26 @@ function createChat(threadMessages = [], config = {}) {
       if (selector === '[data-command]') return [commandButton];
       if (selector === '[data-example]') return [sceneButton];
       if (selector === '[data-command],[data-example]') return [sceneButton, commandButton];
+      if (selector === '[data-flow]') return [];
       return [];
     },
-    addEventListener() {},
+    addEventListener(type, callback) { (this.listeners[type] ||= []).push(callback); },
+    dispatchEvent(event) {
+      event.target ||= this;
+      event.preventDefault ||= function() {};
+      event.stopPropagation ||= function() {};
+      (this.listeners[event.type] || []).forEach(callback => callback(event));
+    },
+    removeEventListener(type, callback) {
+      this.listeners[type] = (this.listeners[type] || []).filter(item => item !== callback);
+    },
   };
   document.activeElement = document.body;
   document.getElementById('chatLinkDrawer').hidden = true;
   document.getElementById('receipt').hidden = true;
+  const renameSubmit = new Element('button');
+  renameSubmit.attrs.type = 'submit';
+  document.getElementById('renameForm').appendChild(renameSubmit);
   const sceneButton = document.getElementById('sceneButton');
   sceneButton.attrs['data-example'] = '提取设备名称';
   const commandButton = document.getElementById('commandButton');
@@ -147,20 +207,30 @@ function createChat(threadMessages = [], config = {}) {
   const requests = [];
   const commands = [];
   const messageRequests = [];
+  const mutations = [];
   const storage = new Map();
   const pending = new Map();
   const detail = {ok: true, file: {id: 27, results: [
     {id: 55, rule_name: '第二张表全部字段提取', status: 'ready', record_count: 3},
     {id: 56, rule_name: '另一张表字段提取', status: 'ready', record_count: 2},
   ]}};
+  const window = {
+    confirm() { return true; },
+    matchMedia() { return {matches: !!config.mobile}; },
+    listeners: {},
+    addEventListener(type, callback) { (this.listeners[type] ||= []).push(callback); },
+    removeEventListener(type, callback) {
+      this.listeners[type] = (this.listeners[type] || []).filter(item => item !== callback);
+    },
+  };
   const context = {
-    document, console, Response, URLSearchParams,
+    document, console, Response, URLSearchParams, window,
+    confirm() { return true; }, alert() {},
     setTimeout, clearTimeout, setInterval, clearInterval,
     requestAnimationFrame(callback) { callback(); },
     location: {search: config.search ?? '?file=27', pathname: '/chat'},
     history: {replaceState() {}},
-    window: {confirm() { return true; }},
-    localStorage: {getItem(key) { return storage.get(key) ?? null; }, setItem(key, value) { storage.set(key, value); }},
+    localStorage: {getItem(key) { return storage.get(key) ?? config.storage?.[key] ?? null; }, setItem(key, value) { storage.set(key, value); }},
     animDrawerOpen(element) { element.hidden = false; element.classList.add('open'); },
     animDrawerClose(element) { element.hidden = true; element.classList.remove('open'); },
     escHtml(value) { return String(value ?? ''); },
@@ -169,6 +239,13 @@ function createChat(threadMessages = [], config = {}) {
     b64() { return Promise.resolve('data:text/plain;base64,ZmlsZQ=='); },
     fetch(url, options = {}) {
       requests.push(url);
+      if (options.method && options.method !== 'GET') {
+        mutations.push({url, method: options.method,
+          body: options.body ? JSON.parse(options.body) : null});
+      }
+      if (/^\/api\/projects\/\d+$/.test(url)) {
+        return Promise.resolve(response({ok: true, project: {id: Number(url.split('/').pop()), name: '已更新'}}));
+      }
       if (url === '/api/projects') {
         return Promise.resolve(response({items: [
           {id: 1, name: '默认项目', is_default: true, doc_count: 12},
@@ -189,7 +266,9 @@ function createChat(threadMessages = [], config = {}) {
           id: 100 + index, project_id: item.project_id, doc_id: item.id,
           title: item.name, file_name: item.name,
           project_name: item.project_id === 1 ? '默认项目' : '巡检专项',
-          updated_at: item.updated_at,
+          updated_at: item.updated_at, document_count: 1,
+          documents: [{doc_id: item.id, file_name: item.name, selected_result_id: null,
+            result_count: 0, is_active: true}],
         }))}));
       }
       if (url === '/api/chat/threads' && options.method === 'POST') {
@@ -203,13 +282,37 @@ function createChat(threadMessages = [], config = {}) {
           thread: {id: 201, project_id: body.project_id, doc_id: null, title: body.message},
           reply: '已收到，请继续描述需求。', mode: 'general_chat'}));
       }
+      if (url === '/api/auto/process' && config.processResult) {
+        return Promise.resolve(response({ok: true, file_id: config.processResult}));
+      }
       if (url === '/api/auto/process') return new Promise(() => {});
       if (/^\/api\/chat\/threads\/\d+$/.test(url)) {
         const id = Number(url.split('/').pop());
-        return Promise.resolve(response({ok: true, id, project_id: 1,
-          doc_id: config.docId === undefined ? 27 : config.docId,
-          title: '纯文本需求', file_name: config.docId === undefined ? '21_two_tables_1page.pdf' : null,
-          selected_result_id: null, messages: threadMessages}));
+        const method = options.method || 'GET';
+        if (method === 'DELETE') return Promise.resolve(response({ok: true}));
+        const docId = method === 'PATCH'
+          ? Number(JSON.parse(options.body).file_id)
+          : (config.docId === undefined ? 27 : config.docId);
+        const documents = (config.threadDocuments || (docId === null ? [] : [
+          {doc_id: docId, file_name: docId === 27 ? '21_two_tables_1page.pdf' : 'inspection.pdf',
+            selected_result_id: null, result_count: docId === 27 ? 2 : 0},
+        ])).map(doc => ({...doc,
+          is_active: doc.is_active ?? (config.legacyThread ? undefined : doc.doc_id === docId)}));
+        const payload = {ok: true, id, project_id: 1,
+          doc_id: docId, title: '纯文本需求',
+          file_name: docId === null ? null : (documents.find(doc => doc.doc_id === docId)?.file_name || '资料'),
+          selected_result_id: null, messages: threadMessages, documents, document_count: documents.length};
+        return Promise.resolve(response(method === 'PATCH' ? {ok: true, thread: payload} : payload));
+      }
+      if (/^\/api\/chat\/threads\/\d+\/documents$/.test(url)) {
+        const body = JSON.parse(options.body);
+        const documents = (config.threadDocuments || [{doc_id: 27,
+          file_name: '21_two_tables_1page.pdf', selected_result_id: null, result_count: 2}]).slice();
+        if (!documents.some(doc => doc.doc_id === body.file_id)) documents.push({
+          doc_id: body.file_id, file_name: body.file_id === 28 ? 'inspection.pdf' : 'history.pdf',
+          selected_result_id: null, result_count: 0});
+        config.threadDocuments = documents;
+        return Promise.resolve(response({ok: true, thread: {documents, document_count: documents.length}}));
       }
       if (/^\/api\/chat\/threads\/\d+\/messages$/.test(url)) {
         return Promise.resolve(response({ok: true, id: 1}));
@@ -228,6 +331,15 @@ function createChat(threadMessages = [], config = {}) {
         ]}));
       }
       if (url === '/api/sources?size=200&project_id=2') {
+        return Promise.resolve(response({ok: true, items: []}));
+      }
+      if (url === '/api/sources/28/stage-results') {        return Promise.resolve(response({ok: true, parse: {
+          status: 'ready', file_name: 'inspection.pdf', page_count: 2, table_count: 0,
+        }}));
+      }
+      if (url === '/api/sources/28') return Promise.resolve(response({ok: true,
+        file: {id: 28, name: 'inspection.pdf', results: []}}));
+      if (/^\/api\/sources\/28\/extract-results$/.test(url)) {
         return Promise.resolve(response({ok: true, items: []}));
       }
       if (url === '/api/sources/27/stage-results') {
@@ -275,16 +387,16 @@ function createChat(threadMessages = [], config = {}) {
   const marker = '})();';
   const index = source.lastIndexOf(marker);
   source = source.slice(0, index) +
-    'globalThis.__chatTest={finishPlan:finishPlan,openChatDrawer:openChatDrawer,closeChatDrawer:closeChatDrawer,send:send,sendCommand:sendCommand,chooseFiles:chooseFiles,getPending:function(){return pendingAction;}};' + source.slice(index);
+    'globalThis.__chatTest={finishPlan:finishPlan,openChatDrawer:openChatDrawer,closeChatDrawer:closeChatDrawer,send:send,sendCommand:sendCommand,chooseFiles:chooseFiles,getPending:function(){return pendingAction;},switchDocument:switchDocument,openDocPicker:openDocPicker,setSidebarWidth:setSidebarWidth,renderSidebar:renderSidebar,getTaskState:function(){return {fileId:fileId,threadId:threadId,selectedResultId:selectedResultId,resultCount:results.length,plan:currentPlan,pendingAction:pendingAction};}};' + source.slice(index);
   vm.runInNewContext(source, context, {filename});
-  return {context, posts, pending, requests, commands, messageRequests, messages: document.getElementById('messages')};
+  return {context, posts, pending, requests, mutations, commands, messageRequests, messages: document.getElementById('messages')};
 }
 
 test('资料结果只渲染一张卡片，完成后不自动发起规划', async () => {
   const chat = createChat();
   await flush();
   await flush();
-  assert.equal(descendants(chat.messages, 'stage-card').length, 2);
+  assert.equal(descendants(chat.messages, 'stage-card').length, 2, chat.messages.innerHTML);
   chat.context.__chatTest.finishPlan({error: null});
   await flush();
   await flush();
@@ -331,7 +443,7 @@ test('会话历史在当前页恢复资料且不混入上一任务消息', async
   assert.equal(descendants(recent, 'history-group').length, 2);
   assert.match(descendants(descendants(recent, 'history-group-title')[0], 'history-group-name')[0].textContent, /默认项目/);
   const items = descendants(recent, 'recent-item');
-  assert.equal(items[0].title, '21_two_tables_1page.pdf · 会话 #100 · 21_two_tables_1page.pdf');
+  assert.equal(items[0].title, '21_two_tables_1page.pdf · 会话 #100 · 21_two_tables_1page.pdf #27');
   assert.equal(items.length, 10, recent.innerHTML);
   assert.equal(items[0].disabled, false);
   items[0].onclick();
@@ -663,4 +775,189 @@ test('消息处理中禁用附件、场景模板、移除和展开编辑', async
     assert.equal(document.getElementById(id).disabled, true, id);
   }
   assert.equal(document.getElementById('send').disabled, true);
+});
+
+test('切换资料会清空当前方案并保留完整聊天记录', async () => {
+  const documents = [
+    {doc_id: 27, file_name: '21_two_tables_1page.pdf', selected_result_id: 55, result_count: 2},
+    {doc_id: 28, file_name: 'inspection.pdf', selected_result_id: null, result_count: 0},
+  ];
+  const chat = createChat([
+    {role: 'user', kind: 'text', content_text: '处理第一份资料', doc_id: 27},
+    {role: 'assistant', kind: 'text', content_text: '第一份资料已就绪', doc_id: 27},
+    {role: 'user', kind: 'text', content_text: '也看看巡检表', doc_id: 28},
+  ], {threadDocuments: documents});
+  for (let i = 0; i < 5; i++) await flush();
+  assert.equal(chat.context.__chatTest.getTaskState().selectedResultId, 55);
+  chat.pending.get(55)(response({ok: true, status: 'waiting_target',
+    message: '资料 27 的方案', target: {}, mapping: {}, recommendations: [], warnings: []}));
+  for (let i = 0; i < 3; i++) await flush();
+  const historicalMessages = () => descendants(chat.messages, 'msg')
+    .filter(node => node.children.some(child => child.className === 'bubble'));
+  const messageCount = historicalMessages().length;
+  chat.context.__chatTest.switchDocument(28);
+  for (let i = 0; i < 5; i++) await flush();
+  const state = chat.context.__chatTest.getTaskState();
+  assert.equal(state.fileId, 28);
+  assert.equal(state.selectedResultId, null);
+  assert.equal(state.plan, null);
+  assert.equal(state.resultCount, 0);
+  assert.equal(historicalMessages().length, messageCount);
+  assert.equal(descendants(chat.messages, 'message-doc').length, 3);
+  assert.ok(chat.mutations.some(item => item.method === 'PATCH' &&
+    item.url === '/api/chat/threads/101' && item.body.file_id === 28));
+});
+
+test('会话可添加同项目已有资料并设为当前资料', async () => {
+  const chat = createChat();
+  for (let i = 0; i < 4; i++) await flush();
+  chat.context.__chatTest.openDocPicker();
+  for (let i = 0; i < 3; i++) await flush();
+  const picker = chat.context.document.getElementById('docPickerList');
+  const item = descendants(picker, 'doc-pick-item')[0];
+  assert.match(item.children[0].textContent, /inspection.pdf/);
+  item.onclick();
+  for (let i = 0; i < 6; i++) await flush();
+  assert.equal(chat.context.__chatTest.getTaskState().fileId, 28);
+  assert.ok(chat.mutations.some(item => item.method === 'POST' &&
+    item.url === '/api/chat/threads/101/documents' && item.body.file_id === 28));
+});
+
+test('已有会话上传新资料不会另建会话且消息归属新资料', async () => {
+  const chat = createChat([], {search: '?thread=201', docId: null, processResult: 28});
+  for (let i = 0; i < 4; i++) await flush();
+  chat.context.__chatTest.chooseFiles([{name: 'inspection.pdf', size: 1024, type: 'application/pdf'}]);
+  const prompt = chat.context.document.getElementById('prompt');
+  prompt.value = '提取设备名称';
+  chat.context.__chatTest.send();
+  for (let i = 0; i < 6; i++) await flush();
+  const upload = chat.mutations.find(item => item.url === '/api/auto/process');
+  assert.equal(upload.body.thread_id, 201);
+  assert.equal(chat.mutations.filter(item => item.url === '/api/chat/threads').length, 0);
+  const saved = chat.mutations.find(item => item.url === '/api/chat/threads/201/messages');
+  assert.equal(saved.body.doc_id, 28);
+  assert.equal(chat.context.__chatTest.getTaskState().fileId, 28);
+});
+
+test('桌面侧栏可折叠、展开、拖宽并支持键盘和双击重置', async () => {
+  const chat = createChat([], {storage: {c1_chat_side_collapsed: 'true', c1_chat_side_width: '300'}});
+  for (let i = 0; i < 3; i++) await flush();
+  const document = chat.context.document;
+  const layout = document.getElementById('chatLayout');
+  assert.equal(layout.classList.contains('side-collapsed'), true);
+  assert.equal(layout.style.getPropertyValue('--chat-side-width'), '300px');
+  document.getElementById('sidebarExpand').onclick();
+  assert.equal(layout.classList.contains('side-collapsed'), false);
+  document.getElementById('sidebarCollapse').onclick();
+  assert.equal(layout.classList.contains('side-collapsed'), true);
+  assert.equal(chat.context.localStorage.getItem('c1_chat_side_collapsed'), 'true');
+  document.getElementById('sidebarExpand').onclick();
+  chat.context.__chatTest.setSidebarWidth(999);
+  assert.equal(layout.style.getPropertyValue('--chat-side-width'), '380px');
+  document.getElementById('sideResize').dispatchEvent({type: 'keydown', key: 'ArrowLeft'});
+  assert.equal(layout.style.getPropertyValue('--chat-side-width'), '368px');
+  document.getElementById('sideResize').dispatchEvent({type: 'keydown', key: 'Home'});
+  assert.equal(layout.style.getPropertyValue('--chat-side-width'), '220px');
+  document.getElementById('sideResize').dispatchEvent({type: 'dblclick'});
+  assert.equal(layout.style.getPropertyValue('--chat-side-width'), '264px');
+  document.getElementById('sideResize').dispatchEvent({type: 'pointerdown', clientX: 300, preventDefault() {}});
+  document.dispatchEvent({type: 'pointermove', clientX: 430});
+  assert.equal(layout.style.getPropertyValue('--chat-side-width'), '380px');
+  document.dispatchEvent({type: 'pointerup'});
+  assert.equal(layout.classList.contains('side-resizing'), false);
+  assert.equal(chat.context.localStorage.getItem('c1_chat_side_width'), '380');
+});
+
+test('移动端侧栏通过汉堡按钮和遮罩打开关闭，不受桌面折叠偏好影响', async () => {
+  const chat = createChat([], {mobile: true, storage: {c1_chat_side_collapsed: 'true'}});
+  for (let i = 0; i < 3; i++) await flush();
+  const document = chat.context.document;
+  const layout = document.getElementById('chatLayout');
+  assert.equal(layout.classList.contains('side-collapsed'), false);
+  assert.equal(layout.classList.contains('side-mobile-open'), false);
+  assert.equal(document.getElementById('sideBackdrop').hidden, true);
+  document.getElementById('mobileSidebarToggle').onclick();
+  assert.equal(layout.classList.contains('side-mobile-open'), true);
+  assert.equal(document.getElementById('sideBackdrop').hidden, false);
+  assert.equal(document.getElementById('mobileSidebarToggle').getAttribute('aria-expanded'), 'true');
+  document.getElementById('sideBackdrop').onclick();
+  assert.equal(layout.classList.contains('side-mobile-open'), false);
+  assert.equal(document.getElementById('sideBackdrop').hidden, true);
+});
+
+test('多资料会话使用自定义切换菜单并标记当前资料', async () => {
+  const chat = createChat([], {search: '?thread=101', threadDocuments: [
+    {doc_id: 27, file_name: '21_two_tables_1page.pdf', selected_result_id: null,
+      result_count: 2, is_active: true},
+    {doc_id: 28, file_name: 'inspection.pdf', selected_result_id: null,
+      result_count: 0, is_active: false},
+  ]});
+  for (let i = 0; i < 9; i++) await flush();
+  const document = chat.context.document;
+  const trigger = document.getElementById('docSwitcher');
+  const menu = document.getElementById('docSwitcherMenu');
+  assert.equal(document.getElementById('docSwitchControl').hidden, false);
+  trigger.onclick();
+  assert.equal(menu.hidden, false);
+  assert.equal(trigger.getAttribute('aria-expanded'), 'true');
+  let items = menu.querySelectorAll('button');
+  assert.equal(items.length, 2);
+  assert.deepEqual(items.map(item => item.getAttribute('aria-checked')), ['true', 'false']);
+  menu.dispatchEvent({type: 'keydown', key: 'End'});
+  menu.dispatchEvent({type: 'keydown', key: 'Escape'});
+  assert.equal(menu.hidden, true);
+  trigger.onclick();
+  items = menu.querySelectorAll('button');
+  items[1].onclick();
+  for (let i = 0; i < 4; i++) await flush();
+  assert.equal(chat.context.__chatTest.getTaskState().fileId, 28);
+  assert.equal(document.getElementById('taskName').textContent, 'inspection.pdf');
+});
+
+test('恢复会话优先采用关联表当前资料，并兼容旧版 thread.doc_id', async () => {
+  const documents = [
+    {doc_id: 27, file_name: '21_two_tables_1page.pdf', selected_result_id: 55,
+      result_count: 2, is_active: false},
+    {doc_id: 28, file_name: 'inspection.pdf', selected_result_id: null,
+      result_count: 0, is_active: true},
+  ];
+  const current = createChat([], {search: '?thread=101', threadDocuments: documents});
+  for (let i = 0; i < 5; i++) await flush();
+  assert.equal(current.context.__chatTest.getTaskState().fileId, 28);
+  const legacy = createChat([], {search: '?thread=101', legacyThread: true,
+    threadDocuments: documents.map(doc => ({...doc, is_active: undefined}))});
+  for (let i = 0; i < 5; i++) await flush();
+  assert.equal(legacy.context.__chatTest.getTaskState().fileId, 27);
+});
+
+test('会话可重命名和删除且删除边界明确', async () => {
+  const chat = createChat();
+  for (let i = 0; i < 4; i++) await flush();
+  const document = chat.context.document;
+  document.getElementById('renameThread').onclick();
+  document.getElementById('renameInput').value = '双资料处理';
+  document.getElementById('renameForm').dispatchEvent({type: 'submit'});
+  for (let i = 0; i < 3; i++) await flush();
+  assert.ok(chat.mutations.some(item => item.method === 'PATCH' &&
+    item.url === '/api/chat/threads/101' && item.body.title === '双资料处理'));
+  document.getElementById('deleteThread').onclick();
+  for (let i = 0; i < 3; i++) await flush();
+  assert.ok(chat.mutations.some(item => item.method === 'DELETE' &&
+    item.url === '/api/chat/threads/101'));
+});
+
+test('聊天页已清理重复说明并使用居中人物头像', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'web', 'chat.html'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, '..', 'web', 'chat.css'), 'utf8');
+  assert.doesNotMatch(html, /管理业务表与入库映射|抽取规则的说明|composer-note|chat-foot/);
+  assert.match(html, /xiaowen-avatar-portrait-v3\.png/);
+  assert.match(css, /--chat-side-width/);
+  assert.match(css, /\.side-resize/);
+  assert.match(html, /描述需求，或直接上传文档。<br>解析和抽取交给我；确认字段映射后，才会写入业务库。/);
+  assert.doesNotMatch(html, /会话所属项目|我是小文|<select[^>]+id="docSwitcher"/);
+  assert.match(html, /<label for="chatProject">所属项目<\/label>/);
+  assert.match(html, /id="addExistingDoc"[^>]*>选择已传资料<\/button>/);
+  assert.match(html, /id="docSwitcher"[\s\S]*?role="menu"/);
+  assert.match(html, /id="sidebarExpand"/);
+  assert.match(html, /id="mobileSidebarToggle"/);
 });

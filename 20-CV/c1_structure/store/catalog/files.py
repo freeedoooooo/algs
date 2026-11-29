@@ -181,6 +181,26 @@ def delete_file(file_id):
             cur.execute('DELETE FROM c1_parse_artifact WHERE doc_id=%s', (file_id,))
             from ..compute_layout_repo import delete_for_def
             delete_for_def(cur, 'document', file_id)
+            cur.execute(
+                'SELECT thread_id, is_active FROM c1_chat_thread_doc'
+                ' WHERE doc_id=%s', (file_id,))
+            affected_threads = cur.fetchall()
+            cur.execute('DELETE FROM c1_chat_thread_doc WHERE doc_id=%s', (file_id,))
+            for thread_id, was_active in affected_threads:
+                if was_active:
+                    cur.execute(
+                        'SELECT doc_id FROM c1_chat_thread_doc'
+                        ' WHERE thread_id=%s ORDER BY created_at, doc_id LIMIT 1',
+                        (thread_id,))
+                    replacement = cur.fetchone()
+                    if replacement:
+                        cur.execute(
+                            'UPDATE c1_chat_thread_doc SET is_active=1'
+                            ' WHERE thread_id=%s AND doc_id=%s',
+                            (thread_id, replacement[0]))
+                cur.execute(
+                    'UPDATE c1_chat_thread SET updated_at=CURRENT_TIMESTAMP'
+                    ' WHERE id=%s', (thread_id,))
             cur.execute('DELETE FROM c1_doc WHERE id=%s', (file_id,))
             conn.commit()
     finally:

@@ -64,10 +64,10 @@
         <button type="button" class="project-add" id="projectAdd" aria-label="新建项目" title="新建项目">＋</button>
       </div>
       <form class="project-create" id="projectCreate" hidden>
-        <label for="projectName">新项目名称</label>
+        <label for="projectName" id="projectFormLabel">新项目名称</label>
         <input id="projectName" type="text" maxlength="60" placeholder="例如：设备巡检" autocomplete="off">
         <div class="project-create-actions">
-          <button type="submit" class="btn mini">创建</button>
+          <button type="submit" class="btn mini" id="projectFormSubmit">创建</button>
           <button type="button" class="btn ghost mini" id="projectCreateCancel">取消</button>
         </div>
         <span class="project-create-error" id="projectCreateError" role="alert"></span>

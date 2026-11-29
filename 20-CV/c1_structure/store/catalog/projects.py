@@ -1,7 +1,7 @@
 import uuid
 
 from .. import db
-from ..errors import BadRequest, Conflict
+from ..errors import BadRequest, Conflict, NotFound
 from ._common import _rows
 
 
@@ -65,9 +65,9 @@ def create_project(name, description=None):
     conn = db.connect()
     try:
         with conn.cursor() as cur:
-            cur.execute('SELECT id FROM c1_project WHERE name=%s', (name,))
-            if cur.rowcount:
-                raise Conflict('项目名称已存在')
+            name = _validate_name(cur, name)
+            if str(description or '').strip() and len(str(description).strip()) > 512:
+                raise BadRequest('项目说明不能超过 512 字')
             cur.execute('SELECT COALESCE(MAX(sort_order), -1) + 1 FROM c1_project')
             sort_order = cur.fetchone()[0]
             cur.execute(
@@ -78,6 +78,71 @@ def create_project(name, description=None):
             project_id = cur.lastrowid
             conn.commit()
             return project_id
+    finally:
+        conn.close()
+
+
+def _validate_name(cur, name, exclude_id=None):
+    name = str(name or '').strip()
+    if not name:
+        raise BadRequest('项目名称不能为空')
+    if len(name) > 100:
+        raise BadRequest('项目名称不能超过 100 字')
+    cur.execute('SELECT id FROM c1_project WHERE name=%s AND id<>%s',
+                (name, exclude_id or 0))
+    if cur.rowcount:
+        raise Conflict('项目名称已存在')
+    return name
+
+
+def update_project(project_id, name=None, description=None):
+    conn = db.connect()
+    try:
+        with conn.cursor() as cur:
+            cur.execute('SELECT is_default FROM c1_project WHERE id=%s',
+                        (project_id,))
+            if not cur.rowcount:
+                raise NotFound('项目不存在')
+            updates, params = [], []
+            if name is not None:
+                updates.append('name=%s')
+                params.append(_validate_name(cur, name, project_id))
+            if description is not None:
+                description = str(description).strip()
+                if len(description) > 512:
+                    raise BadRequest('项目说明不能超过 512 字')
+                updates.append('description=%s')
+                params.append(description or None)
+            if updates:
+                params.append(project_id)
+                cur.execute('UPDATE c1_project SET ' + ','.join(updates) +
+                            ' WHERE id=%s', tuple(params))
+                conn.commit()
+            return get_project(project_id)
+    finally:
+        conn.close()
+
+
+def delete_project(project_id):
+    conn = db.connect()
+    try:
+        with conn.cursor() as cur:
+            cur.execute('SELECT is_default FROM c1_project WHERE id=%s',
+                        (project_id,))
+            if not cur.rowcount:
+                raise NotFound('项目不存在')
+            if cur.fetchone()[0]:
+                raise Conflict('默认项目不能删除')
+            cur.execute('SELECT id FROM c1_doc WHERE project_id=%s LIMIT 1',
+                        (project_id,))
+            if cur.rowcount:
+                raise Conflict('项目仍有资料，请先移走或删除资料')
+            cur.execute('SELECT id FROM c1_chat_thread WHERE project_id=%s'
+                        ' LIMIT 1', (project_id,))
+            if cur.rowcount:
+                raise Conflict('项目仍有会话，请先删除会话')
+            cur.execute('DELETE FROM c1_project WHERE id=%s', (project_id,))
+            conn.commit()
     finally:
         conn.close()
 

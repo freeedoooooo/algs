@@ -176,8 +176,10 @@ class ChatCommandApiTests(unittest.TestCase):
 
     def test_thread_persists_clarification_and_selected_result(self):
         chat_store = SimpleNamespace(
-            get_thread=mock.Mock(return_value={'id': 9, 'doc_id': 27,
-                                              'project_id': 1, 'selected_result_id': 55}),
+            get_thread=mock.Mock(return_value={'id': 9,
+                'project_id': 1,
+                'documents': [{'doc_id': 27, 'selected_result_id': 55,
+                               'is_active': True}]}),
             update_thread=mock.Mock(), add_message=mock.Mock())
         modules = self._modules(SimpleNamespace())
         modules['store.catalog.chat'] = chat_store
@@ -188,7 +190,7 @@ class ChatCommandApiTests(unittest.TestCase):
                 'thread_id': 9, 'file_id': 27, 'selected_result_id': 55,
                 'message': '重新抽取'})))
         self.assertEqual(9, result['thread']['id'])
-        chat_store.add_message.assert_called_once_with(9, 'assistant', '请说明结果编号', 'text', None)
+        chat_store.add_message.assert_called_once_with(9, 'assistant', '请说明结果编号', 'text', None, 27)
         self.assertEqual((9, 27, 55), chat_store.update_thread.call_args.args)
 
     def test_plan_update_merges_existing_mapping(self):

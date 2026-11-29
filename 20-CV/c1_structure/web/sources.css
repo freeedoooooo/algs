@@ -30,6 +30,12 @@
 .project-list{display:grid;gap:3px;max-height:calc(100vh - 300px);overflow:auto;scrollbar-width:thin}
 .project-item{display:flex;align-items:center;gap:3px;border-radius:9px;color:var(--c1-text)}
 .project-select{flex:1;padding:8px 7px}
+.project-manage{display:flex;gap:3px;flex:none;padding-right:4px;opacity:0;transition:opacity .15s}
+.project-item:hover .project-manage,.project-manage:focus-within{opacity:1}
+.project-manage button{width:25px;height:26px;padding:0;border:1px solid var(--c1-border);border-radius:6px;background:var(--c1-surface);color:var(--c1-text-muted);cursor:pointer}
+.project-manage button:hover{color:var(--c1-primary);border-color:var(--c1-primary)}
+.project-manage button:disabled{opacity:.3;cursor:default}
+@media(hover:none){.project-manage{opacity:1}}
 .project-copy{flex:1;min-width:0}
 .project-copy .project-name{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;font-weight:500}
 .project-copy small{display:block;margin-top:3px;color:var(--c1-text-faint);font-size:10px}

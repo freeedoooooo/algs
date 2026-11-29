@@ -466,6 +466,9 @@ async def auto_process(request: Request):
             raise store_errors.BadRequest('会话不属于所选项目')
         if extra_n:
             warns.insert(0, '一次只解析一个文件，已忽略另外 {} 个文件'.format(extra_n))
+        if thread:
+            _load('store.catalog.chat').attach_document(
+                thread['id'], ctx[0]['file_id'])
         result = _load('auto_service').launch(
             paths, params, warns, ctx, intent)
         launched = True
@@ -531,6 +534,21 @@ async def api_project_add(request: Request):
 async def api_project_order(request: Request):
     body = await _json_body(request)
     _load('store.catalog').reorder_projects(body.get('project_ids'))
+    return {'ok': True}
+
+
+@app.patch('/api/projects/{project_id}')
+async def api_project_update(project_id: int, request: Request):
+    body = await _json_body(request)
+    project = await run_in_threadpool(
+        _load('store.catalog').update_project, project_id,
+        body.get('name'), body.get('description'))
+    return {'ok': True, 'project': project}
+
+
+@app.delete('/api/projects/{project_id}')
+async def api_project_delete(project_id: int):
+    await run_in_threadpool(_load('store.catalog').delete_project, project_id)
     return {'ok': True}
 
 
@@ -683,16 +701,20 @@ def _chat_thread(body, create=False):
     except (TypeError, ValueError):
         raise store_errors.BadRequest('会话编号无效')
     thread = chat.get_thread(thread_id)
-    if body.get('file_id') is not None and int(body['file_id']) != int(thread['doc_id'] or 0):
-        raise store_errors.BadRequest('资料不属于该会话')
+    if body.get('file_id') is not None:
+        doc_id = int(body['file_id'])
+        linked = {int(item['doc_id']) for item in thread.get('documents') or []}
+        if doc_id not in linked:
+            raise store_errors.BadRequest('资料不属于该会话')
     return thread
 
 
-def _save_chat_message(thread, role, text, kind='text', payload=None):
+def _save_chat_message(thread, role, text, kind='text', payload=None,
+                       doc_id=None):
     if not thread:
         return
     _load('store.catalog.chat').add_message(
-        thread['id'], role, text, kind, payload)
+        thread['id'], role, text, kind, payload, doc_id)
 
 
 @app.get('/api/chat/threads')
@@ -721,11 +743,26 @@ async def api_chat_thread_get(thread_id: int):
 @app.patch('/api/chat/threads/{thread_id}')
 async def api_chat_thread_update(thread_id: int, request: Request):
     body = await _json_body(request)
-    thread = await run_in_threadpool(_load('store.catalog.chat').get_thread, thread_id)
-    body.setdefault('file_id', thread['doc_id'])
-    return await run_in_threadpool(_load('store.catalog.chat').update_thread,
-                                   thread_id, body.get('file_id'),
-                                   body.get('selected_result_id'), body.get('title'))
+    if body.get('file_id') is not None:
+        await run_in_threadpool(_chat_thread, dict(body, thread_id=thread_id))
+    thread = await run_in_threadpool(
+        _load('store.catalog.chat').update_thread, thread_id,
+        body.get('file_id'), body.get('selected_result_id'), body.get('title'))
+    return {'ok': True, 'thread': thread}
+
+
+@app.post('/api/chat/threads/{thread_id}/documents')
+async def api_chat_thread_attach(thread_id: int, request: Request):
+    body = await _json_body(request)
+    thread = await run_in_threadpool(
+        _load('store.catalog.chat').attach_document, thread_id, body.get('file_id'))
+    return {'ok': True, 'thread': thread}
+
+
+@app.delete('/api/chat/threads/{thread_id}')
+async def api_chat_thread_delete(thread_id: int):
+    await run_in_threadpool(_load('store.catalog.chat').delete_thread, thread_id)
+    return {'ok': True}
 
 
 @app.post('/api/chat/threads/{thread_id}/messages')
@@ -734,7 +771,8 @@ async def api_chat_thread_message(thread_id: int, request: Request):
     await run_in_threadpool(_load('store.catalog.chat').get_thread, thread_id)
     message_id = await run_in_threadpool(
         _load('store.catalog.chat').add_message, thread_id, body.get('role'),
-        body.get('content_text'), body.get('kind') or 'text', body.get('payload'))
+        body.get('content_text'), body.get('kind') or 'text', body.get('payload'),
+        body.get('doc_id'))
     return {'ok': True, 'id': message_id}
 
 
@@ -753,8 +791,6 @@ async def api_chat_message(request: Request):
     if body.get('thread_id') is None:
         body.setdefault('title', message.strip()[:80])
     thread = await run_in_threadpool(_chat_thread, body, True)
-    if thread.get('doc_id') is not None:
-        raise store_errors.BadRequest('资料会话请继续发送文档操作指令')
     if body.get('project_id') is not None and body['project_id'] != int(thread['project_id']):
         raise store_errors.BadRequest('会话不属于所选项目')
     result = await run_in_threadpool(
@@ -914,7 +950,8 @@ async def api_chat_interpret(request: Request):
         use_model=not config.SMART_STUB)
     logger.info('event=chat_interpret file_id=%s action=%s', file_id, action.get('action'))
     if action.get('action') == 'clarify':
-        _save_chat_message(thread, 'assistant', action.get('message') or '请补充操作信息。')
+        _save_chat_message(thread, 'assistant', action.get('message') or '请补充操作信息。',
+                           doc_id=file_id)
     if thread:
         await run_in_threadpool(_load('store.catalog.chat').update_thread,
                                 thread['id'], file_id, context['selected_result_id'])
@@ -946,11 +983,12 @@ async def api_chat_execute(request: Request):
     if result.get('requires_confirmation'):
         info = result.get('confirmation') or {}
         _save_chat_message(thread, 'assistant', info.get('summary') or '请确认操作。',
-                           'confirmation', result)
+                           'confirmation', result, file_id)
     else:
         _save_chat_message(thread, 'assistant', result.get('message') or '操作已完成。',
                            'result', {key: result.get(key) for key in
-                                      ('action', 'plan', 'data', 'result_id')})
+                                      ('action', 'plan', 'data', 'result_id')},
+                           file_id)
     if thread:
         await run_in_threadpool(_load('store.catalog.chat').update_thread,
                                 thread['id'], file_id, result.get('result_id') or context['selected_result_id'])

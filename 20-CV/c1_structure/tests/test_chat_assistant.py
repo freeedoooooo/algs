@@ -94,14 +94,21 @@ class ChatMessageApiTests(unittest.TestCase):
         chat.create_thread.assert_not_called()
         self.assertEqual(thread['messages'], assistant.reply.call_args.args[1])
 
-    def test_document_thread_must_use_command_api(self):
-        thread = {'id': 9, 'project_id': 1, 'doc_id': 27, 'messages': []}
+    def test_document_thread_accepts_general_text_without_changing_document(self):
+        thread = {'id': 9, 'project_id': 1, 'doc_id': 27,
+                  'documents': [{'doc_id': 27}], 'messages': []}
         chat = self._chat(thread)
-        with mock.patch.object(app, '_load', return_value=chat):
-            with self.assertRaisesRegex(BadRequest, '资料会话'):
-                asyncio.run(app.api_chat_message(Request({
-                    'thread_id': 9, 'message': '你好'})))
-        chat.add_message.assert_not_called()
+        assistant = SimpleNamespace(reply=mock.Mock(return_value={
+            'mode': 'general_chat', 'reply': '你好，可以继续描述需求。'}))
+        with mock.patch.object(app, '_load', side_effect={
+                'store.catalog.chat': chat,
+                'agent.chat_assistant': assistant}.__getitem__):
+            result = asyncio.run(app.api_chat_message(Request({
+                'thread_id': 9, 'message': '你好'})))
+        self.assertEqual('你好，可以继续描述需求。', result['reply'])
+        self.assertEqual(2, chat.add_message.call_count)
+        for call in chat.add_message.call_args_list:
+            self.assertIsNone(call.args[5] if len(call.args) > 5 else None)
 
     def test_foreign_project_cannot_send_to_existing_thread(self):
         thread = {'id': 9, 'project_id': 1, 'doc_id': None, 'messages': []}

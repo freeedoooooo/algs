@@ -60,7 +60,7 @@ function api(method,path,body){
     .then(function(r){return r.json().then(function(j){return {s:r.status,j:j};});});
 }
 
-var projectChoices=[],projectQuery='',projectSorting=false,projectOrderBusy=false;
+var projectChoices=[],projectQuery='',projectSorting=false,projectOrderBusy=false,editingProject=null;
 function loadProjects(){
   return api('GET','/api/projects').then(function(o){
     projectChoices=Array.isArray(o.j.items)?o.j.items:[];
@@ -87,7 +87,9 @@ function renderProjects(){
       '<button type="button" class="project-select" data-project-select="'+p.id+'" aria-pressed="'+(selected?'true':'false')+'">'+copy+'</button>'+
       (projectSorting?'<span class="project-order">'+
       '<button type="button" class="project-move" data-project-up="'+p.id+'"'+(i===0||projectOrderBusy?' disabled':'')+' aria-label="上移 '+escHtml(p.name)+'">↑</button>'+
-      '<button type="button" class="project-move" data-project-down="'+p.id+'"'+(i===projectChoices.length-1||projectOrderBusy?' disabled':'')+' aria-label="下移 '+escHtml(p.name)+'">↓</button></span>':'')+'</div>';
+      '<button type="button" class="project-move" data-project-down="'+p.id+'"'+(i===projectChoices.length-1||projectOrderBusy?' disabled':'')+' aria-label="下移 '+escHtml(p.name)+'">↓</button></span>':
+      '<span class="project-manage"><button type="button" data-project-edit="'+p.id+'" aria-label="重命名 '+escHtml(p.name)+'" title="重命名">✎</button>'+
+      '<button type="button" data-project-delete="'+p.id+'" aria-label="删除 '+escHtml(p.name)+'" title="删除项目"'+(p.is_default?' disabled':'')+'>×</button></span>')+'</div>';
   }).join('')||'<div class="side-empty">'+(projectQuery?'未找到匹配项目':'暂无项目')+'</div>';
   var current=projectChoices.filter(function(p){return String(p.id)===String(projectId);})[0];
   document.getElementById('projectTitle').textContent=current?current.name:'全部资料';
@@ -114,6 +116,28 @@ document.getElementById('projectList').addEventListener('click',function(e){
     selectProject(String(id)===String(projectId)?'':id);
     return;
   }
+  var edit=e.target.closest?e.target.closest('[data-project-edit]'):null;
+  if(edit){
+    editingProject=projectChoices.find(function(p){return p.id===Number(edit.getAttribute('data-project-edit'));});
+    if(!editingProject) return;
+    var form=document.getElementById('projectCreate');
+    document.getElementById('projectFormLabel').textContent='项目名称';
+    document.getElementById('projectFormSubmit').textContent='保存';
+    document.getElementById('projectName').value=editingProject.name;
+    form.hidden=false;document.getElementById('projectName').focus();return;
+  }
+  var remove=e.target.closest?e.target.closest('[data-project-delete]'):null;
+  if(remove){
+    var project=projectChoices.find(function(p){return p.id===Number(remove.getAttribute('data-project-delete'));});
+    if(!project||project.is_default) return;
+    if(!confirm('确认删除项目「'+project.name+'」？\n仅在没有资料和会话时可以删除。')) return;
+    api('DELETE','/api/projects/'+project.id).then(function(o){
+      if(!o.j.ok){alert('删除失败：'+(o.j.error||'请先清理项目下的资料和会话'));return;}
+      if(String(projectId)===String(project.id)) selectProject('');
+      else loadProjects();
+    }).catch(function(){alert('删除失败：平台库不可用');});
+    return;
+  }
   var up=e.target.closest?e.target.closest('[data-project-up]'):null;
   var down=e.target.closest?e.target.closest('[data-project-down]'):null;
   if(!up&&!down||projectOrderBusy) return;
@@ -130,12 +154,16 @@ document.getElementById('projectList').addEventListener('click',function(e){
   }).catch(function(){projectOrderBusy=false;renderProjects();alert('排序保存失败：平台库不可用');});
 });
 function closeProjectCreate(){
+  editingProject=null;
   document.getElementById('projectCreate').hidden=true;
   document.getElementById('projectCreateError').textContent='';
+  document.getElementById('projectFormLabel').textContent='新项目名称';
+  document.getElementById('projectFormSubmit').textContent='创建';
 }
 document.getElementById('projectAdd').onclick=function(){
-  var form=document.getElementById('projectCreate');form.hidden=!form.hidden;
-  if(!form.hidden){document.getElementById('projectName').value='';document.getElementById('projectName').focus();}
+  closeProjectCreate();
+  document.getElementById('projectCreate').hidden=false;
+  document.getElementById('projectName').value='';document.getElementById('projectName').focus();
 };
 document.getElementById('projectCreateCancel').onclick=closeProjectCreate;
 document.getElementById('projectCreate').addEventListener('submit',function(e){
@@ -143,12 +171,15 @@ document.getElementById('projectCreate').addEventListener('submit',function(e){
   var input=document.getElementById('projectName'),name=input.value.trim(),error=document.getElementById('projectCreateError');
   if(!name){error.textContent='请输入项目名称';return;}
   error.textContent='';
-  api('POST','/api/projects',{name:name}).then(function(o){
-    if(!o.j.ok){error.textContent=o.j.error||'创建失败';return;}
+  var editingId=editingProject?editingProject.id:null;
+  api(editingId?'PATCH':'POST',editingId?'/api/projects/'+editingId:'/api/projects',{name:name}).then(function(o){
+    if(!o.j.ok){error.textContent=o.j.error||(editingId?'保存失败':'创建失败');return;}
     closeProjectCreate();
     return api('GET','/api/projects').then(function(r){
-      projectChoices=r.j.items||[];projectId=String(o.j.id);projectQuery='';
-      localStorage.setItem('c1_project_id',projectId);renderProjects();page=1;load();
+      projectChoices=r.j.items||[];
+      if(editingId){if(String(projectId)===String(editingId)) renderProjects();else loadProjects();}
+      else{projectId=String(o.j.id);projectQuery='';
+        localStorage.setItem('c1_project_id',projectId);renderProjects();page=1;load();}
     });
   }).catch(function(){error.textContent='平台库不可用';});
 });
