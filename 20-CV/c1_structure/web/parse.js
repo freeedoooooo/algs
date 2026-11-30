@@ -326,7 +326,7 @@ function rightState(st){
   reportFrame.hidden=(st!=='done');
   logbtn.hidden=(st!=='done');
   var showHist=(st==='done'||st==='unparsed');
-  histbar.hidden=!showHist;
+  histbar.hidden=false;document.getElementById('histControls').hidden=!showHist;
   reportcol.classList.toggle('has-hist',showHist);
   if(st!=='done'){ filetabs.hidden=true; reportcol.classList.remove('hastabs'); }
 }

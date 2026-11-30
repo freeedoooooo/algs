@@ -66,10 +66,13 @@ def _sdk_failure(exc):
     name = type(exc).__name__
     code = getattr(exc, 'code', None)
     exit_code = getattr(exc, 'exit_code', None)
+    stderr = str(getattr(exc, 'stderr', '') or '').lower()
     auth_codes = {'auth_not_configured',
                   'auth_access_token_env_var_not_configured',
                   'auth_service_account_env_var_not_configured'}
-    if code in auth_codes or exit_code == 41:
+    if (code in auth_codes or exit_code == 41
+            or ('token' in stderr and any(word in stderr for word in
+                ('rejected', 'invalid', 'expired', 'not logged in')))):
         raise LLMUnconfigured(
             'Qoder Agent SDK 凭据无效或未配置（{}）'.format(name))
     if name in ('CLINotFoundError', 'CLIConnectionError',
@@ -156,6 +159,7 @@ def _qoder_call(prompt, spec):
         'strict_mcp_config': True,
         'setting_sources': [],
         'memory': {},
+        'extra_args': {'reasoning-effort': config.QODER_REASONING_EFFORT},
     }
     if model:
         options['model'] = model

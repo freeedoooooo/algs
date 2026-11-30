@@ -213,6 +213,28 @@ class AutoServiceTests(unittest.TestCase):
             for p in reversed(patches):
                 p.stop()
 
+    def test_extract_failure_marks_result_failed_and_stops_flow(self):
+        self._run({'status': 'ready', 'message': 'ready'},
+                  extractor=RuntimeError('抽取中断'))
+        auto_service.catalog.finish_extract_result.assert_called_once_with(
+            31, status='failed', error='抽取中断')
+        auto_service.content_db.save_records.assert_not_called()
+        auto_service.load_planner.plan_for_extract_result.assert_not_called()
+        auto_service.catalog.set_state.assert_called_once_with(
+            1, 'failed', '抽取中断')
+        self.assertEqual(('error', '抽取中断', '抽取中断'),
+                         auto_service._finish.call_args.args)
+
+    def test_result_creation_failure_does_not_finish_missing_result(self):
+        with patch.object(auto_service.service, 'extract_records') as extract, \
+                patch.object(auto_service.catalog, 'ensure_extract_result',
+                             side_effect=RuntimeError('结果创建失败')), \
+                patch.object(auto_service.catalog, 'finish_extract_result') as finish:
+            with self.assertRaisesRegex(RuntimeError, '结果创建失败'):
+                auto_service._extract_one(1, self.doc, self.tpl, self.log)
+        extract.assert_not_called()
+        finish.assert_not_called()
+
     def test_apply_plan_requires_literal_explicit_confirmation_before_any_write(self):
         for value in (None, False, 1, 'true', {}, []):
             with self.subTest(confirmed=value), \

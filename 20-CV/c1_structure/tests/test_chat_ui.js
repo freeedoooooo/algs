@@ -20,6 +20,7 @@ class Element {
     this.style = {
       setProperty: (name, value) => this.styleValues.set(name, String(value)),
       getPropertyValue: name => this.styleValues.get(name) || '',
+      removeProperty: name => { this.styleValues.delete(name); },
     };
     this.isConnected = false;
     const classNames = () => new Set(this.className.split(/\s+/).filter(Boolean));
@@ -224,7 +225,7 @@ function createChat(threadMessages = [], config = {}) {
     },
   };
   const context = {
-    document, console, Response, URLSearchParams, window,
+    document, console, Response, URLSearchParams, AbortController, window,
     confirm() { return true; }, alert() {},
     setTimeout, clearTimeout, setInterval, clearInterval,
     requestAnimationFrame(callback) { callback(); },
@@ -252,8 +253,9 @@ function createChat(threadMessages = [], config = {}) {
           {id: 2, name: '巡检专项', is_default: false, doc_count: 0},
         ]}));
       }
-      if (url === '/api/chat/threads?size=200') {
-        const sourceItems = [
+      if (/^\/api\/chat\/threads\?limit=200&offset=\d+$/.test(url)) {
+        const offset = Number(new URLSearchParams(url.split('?')[1]).get('offset'));
+        const sourceItems = config.historyItems || [
           {id: 27, project_id: 1, name: '21_two_tables_1page.pdf', updated_at: '2026-11-29 10:00:00'},
           {id: 28, project_id: 1, name: 'inspection.pdf', updated_at: '2026-11-28 09:00:00'},
           ...Array.from({length: 10}, (_, index) => ({
@@ -262,8 +264,8 @@ function createChat(threadMessages = [], config = {}) {
             updated_at: '2026-11-27 09:00:00',
           })),
         ];
-        return Promise.resolve(response({ok: true, items: sourceItems.map((item, index) => ({
-          id: 100 + index, project_id: item.project_id, doc_id: item.id,
+        return Promise.resolve(response({ok: true, items: sourceItems.slice(offset, offset + 200).map((item, index) => ({
+          id: item.thread_id || 100 + offset + index, project_id: item.project_id, doc_id: item.id,
           title: item.name, file_name: item.name,
           project_name: item.project_id === 1 ? '默认项目' : '巡检专项',
           updated_at: item.updated_at, document_count: 1,
@@ -387,7 +389,7 @@ function createChat(threadMessages = [], config = {}) {
   const marker = '})();';
   const index = source.lastIndexOf(marker);
   source = source.slice(0, index) +
-    'globalThis.__chatTest={finishPlan:finishPlan,openChatDrawer:openChatDrawer,closeChatDrawer:closeChatDrawer,send:send,sendCommand:sendCommand,chooseFiles:chooseFiles,getPending:function(){return pendingAction;},switchDocument:switchDocument,openDocPicker:openDocPicker,setSidebarWidth:setSidebarWidth,renderSidebar:renderSidebar,getTaskState:function(){return {fileId:fileId,threadId:threadId,selectedResultId:selectedResultId,resultCount:results.length,plan:currentPlan,pendingAction:pendingAction};}};' + source.slice(index);
+    'globalThis.__chatTest={api:api,poll:poll,finishPlan:finishPlan,openChatDrawer:openChatDrawer,closeChatDrawer:closeChatDrawer,send:send,sendCommand:sendCommand,chooseFiles:chooseFiles,getPending:function(){return pendingAction;},switchDocument:switchDocument,openDocPicker:openDocPicker,setSidebarWidth:setSidebarWidth,renderSidebar:renderSidebar,getTaskState:function(){return {fileId:fileId,threadId:threadId,selectedResultId:selectedResultId,resultCount:results.length,plan:currentPlan,pendingAction:pendingAction};}};' + source.slice(index);
   vm.runInNewContext(source, context, {filename});
   return {context, posts, pending, requests, mutations, commands, messageRequests, messages: document.getElementById('messages')};
 }
@@ -438,7 +440,7 @@ test('会话历史在当前页恢复资料且不混入上一任务消息', async
   await flush();
   await flush();
   await flush();
-  assert.ok(chat.requests.includes('/api/chat/threads?size=200'));
+  assert.ok(chat.requests.includes('/api/chat/threads?limit=200&offset=0'));
   const recent = chat.context.document.getElementById('recentTasks');
   assert.equal(descendants(recent, 'history-group').length, 2);
   assert.match(descendants(descendants(recent, 'history-group-title')[0], 'history-group-name')[0].textContent, /默认项目/);
@@ -485,6 +487,23 @@ test('会话历史默认 10 条，可显示更多并按名称或编号搜索', a
   search.value = '';
   search.oninput();
   assert.equal(descendants(recent, 'recent-item').length, 10);
+});
+
+test('会话历史分页加载全部记录，旧会话仍可搜索', async () => {
+  const historyItems = Array.from({length: 201}, (_, index) => ({
+    id: index + 1, thread_id: 1000 + index, project_id: 1,
+    name: index === 200 ? '最旧会话.pdf' : '会话-' + index + '.pdf',
+    updated_at: '2026-11-01 09:00:00',
+  }));
+  const chat = createChat([], {search: '', historyItems});
+  for (let i = 0; i < 5; i++) await flush();
+  assert.ok(chat.requests.includes('/api/chat/threads?limit=200&offset=200'));
+  const search = chat.context.document.getElementById('historySearch');
+  search.value = '最旧会话';
+  search.oninput();
+  const items = descendants(chat.context.document.getElementById('recentTasks'), 'recent-item');
+  assert.equal(items.length, 1);
+  assert.match(descendants(items[0], 'recent-copy')[0].children[0].textContent, /最旧会话/);
 });
 
 test('会话历史按项目分组，项目标题可折叠和展开', async () => {
@@ -845,11 +864,13 @@ test('桌面侧栏可折叠、展开、拖宽并支持键盘和双击重置', as
   const document = chat.context.document;
   const layout = document.getElementById('chatLayout');
   assert.equal(layout.classList.contains('side-collapsed'), true);
-  assert.equal(layout.style.getPropertyValue('--chat-side-width'), '300px');
+  assert.equal(layout.style.getPropertyValue('--chat-side-width'), '');
   document.getElementById('sidebarExpand').onclick();
   assert.equal(layout.classList.contains('side-collapsed'), false);
+  assert.equal(layout.style.getPropertyValue('--chat-side-width'), '300px');
   document.getElementById('sidebarCollapse').onclick();
   assert.equal(layout.classList.contains('side-collapsed'), true);
+  assert.equal(layout.style.getPropertyValue('--chat-side-width'), '');
   assert.equal(chat.context.localStorage.getItem('c1_chat_side_collapsed'), 'true');
   document.getElementById('sidebarExpand').onclick();
   chat.context.__chatTest.setSidebarWidth(999);
@@ -930,20 +951,36 @@ test('恢复会话优先采用关联表当前资料，并兼容旧版 thread.doc
   assert.equal(legacy.context.__chatTest.getTaskState().fileId, 27);
 });
 
-test('会话可重命名和删除且删除边界明确', async () => {
-  const chat = createChat();
-  for (let i = 0; i < 4; i++) await flush();
-  const document = chat.context.document;
-  document.getElementById('renameThread').onclick();
-  document.getElementById('renameInput').value = '双资料处理';
-  document.getElementById('renameForm').dispatchEvent({type: 'submit'});
+test('会话管理保留在历史列表，聊天头部不显示重命名和删除', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'web', 'chat.html'), 'utf8');
+  const js = fs.readFileSync(path.join(__dirname, '..', 'web', 'chat.js'), 'utf8');
+  assert.doesNotMatch(html, /id="(?:renameThread|deleteThread)"/);
+  assert.doesNotMatch(js, /\$\('(?:renameThread|deleteThread)'\)/);
+  assert.match(js, /openRename\('thread',item\)/);
+  assert.match(js, /deleteThread\(item\)/);
+});
+
+test('聊天请求超时会解除等待并给出可重试错误', async () => {
+  const chat = createChat([], {search: ''});
   for (let i = 0; i < 3; i++) await flush();
-  assert.ok(chat.mutations.some(item => item.method === 'PATCH' &&
-    item.url === '/api/chat/threads/101' && item.body.title === '双资料处理'));
-  document.getElementById('deleteThread').onclick();
+  chat.context.fetch = (_url, options) => new Promise((_resolve, reject) => {
+    options.signal.addEventListener('abort', () => reject(new Error('aborted')));
+  });
+  await assert.rejects(chat.context.__chatTest.api('/api/sources/27', {timeout: 5}),
+    /请求等待超时/);
+});
+
+test('启动后台处理的请求不设客户端超时', async () => {
+  const chat = createChat([], {search: ''});
   for (let i = 0; i < 3; i++) await flush();
-  assert.ok(chat.mutations.some(item => item.method === 'DELETE' &&
-    item.url === '/api/chat/threads/101'));
+  const delays = [];
+  chat.context.setTimeout = (_fn, delay) => {
+    delays.push(delay);
+    return {unref() {}};
+  };
+  chat.context.fetch = () => new Promise(() => {});
+  chat.context.__chatTest.api('/api/auto/process');
+  assert.deepEqual(delays, []);
 });
 
 test('聊天页已清理重复说明并使用居中人物头像', () => {

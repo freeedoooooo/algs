@@ -97,11 +97,12 @@ uvicorn c1_structure.app:app --host 0.0.0.0 --port 8765 --workers 1    # 生产�
 | `PADDLE_PDX_CACHE_HOME` | `~/.paddlex` | 模型缓存根目录，离线部署必设 |
 | `C1_SMART_STUB` | `stub` | `stub` 不调用模型；`live` 才走真实模型 |
 | `QODERCN_PERSONAL_ACCESS_TOKEN` | 空 | QoderCN PAT，规则生成首选 |
-| `QODER_PERSONAL_ACCESS_TOKEN` | 空 | 国际版 Qoder PAT；配置 QoderCN PAT 时优先使用 QoderCN |
-| `C1_QODER_REGION` | 按 PAT 自动判断 | `cn` / `global`，显式指定 SDK 区域 |
+| `QODER_PERSONAL_ACCESS_TOKEN` | 空 | 兼容历史 Qoder PAT 配置；国际版账号须显式设置 `C1_QODER_REGION=global` |
+| `C1_QODER_REGION` | 有 PAT 时 `cn`，否则 `global` | `cn` / `global`，显式指定 SDK 区域 |
 | `C1_QODER_MODEL` | 空 | Qoder 模型 ID；留空使用账户默认模型 |
 | `C1_QODER_CLI_PATH` | 空 | 可选：指定 SDK 自带的 `qoderclicn.exe` / `qodercli.exe` |
 | `C1_QODER_TIMEOUT` | `120` | Qoder SDK 调用超时秒数 |
+| `C1_QODER_REASONING_EFFORT` | `max` | Qoder 思考强度：`low` / `medium` / `high` / `max` |
 | `C1_QODER_TMP_DIR` | 空 | 可选：Windows 原生模块解压与认证临时目录 |
 | `C1_LLM_BASE_URL` | 空 | OpenAI 兼容端点根地址，如 `https://api.example.com/v1` |
 | `C1_LLM_API_KEY` | 空 | OpenAI 兼容端点密钥 |

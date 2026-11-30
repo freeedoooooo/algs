@@ -284,6 +284,7 @@ class LLMTest(unittest.TestCase):
         self.assertTrue(opts['strict_mcp_config'])
         self.assertEqual(opts['setting_sources'], [])
         self.assertEqual(opts['memory'], {})
+        self.assertEqual(opts['extra_args'], {'reasoning-effort': 'max'})
         self.assertEqual(opts['env'], {'TEMP': 'D:/qoder-tmp',
                                       'TMP': 'D:/qoder-tmp'})
 

@@ -174,6 +174,27 @@ class ChatCommandApiTests(unittest.TestCase):
                     'confirmed': True})))
         service.run_extract.assert_not_called()
 
+    def test_user_message_is_saved_before_model_reply_with_history(self):
+        events = []
+        history = [{'role': 'user', 'content_text': '之前的设备问题'}]
+        thread = {'id': 9, 'project_id': 1, 'project_name': '默认项目',
+                  'messages': history}
+        chat_store = SimpleNamespace(add_message=mock.Mock(
+            side_effect=lambda *args: events.append(args)))
+        assistant = SimpleNamespace(reply=mock.Mock(
+            side_effect=lambda *args, **kwargs: events.append('reply') or
+            {'reply': '你好', 'mode': 'general_chat'}))
+        modules = {'store.catalog.chat': chat_store,
+                   'agent.chat_assistant': assistant}
+        with mock.patch.object(app, '_chat_thread', return_value=thread), \
+                mock.patch.object(app, '_load', side_effect=modules.__getitem__):
+            result = asyncio.run(app.api_chat_message(_Request({
+                'thread_id': 9, 'project_id': 1, 'message': '你好'})))
+        self.assertEqual(['user', 'reply', 'assistant'],
+                         [events[0][1], events[1], events[2][1]])
+        self.assertIs(history, assistant.reply.call_args.args[1])
+        self.assertEqual('你好', result['reply'])
+
     def test_thread_persists_clarification_and_selected_result(self):
         chat_store = SimpleNamespace(
             get_thread=mock.Mock(return_value={'id': 9,
@@ -190,7 +211,10 @@ class ChatCommandApiTests(unittest.TestCase):
                 'thread_id': 9, 'file_id': 27, 'selected_result_id': 55,
                 'message': '重新抽取'})))
         self.assertEqual(9, result['thread']['id'])
-        chat_store.add_message.assert_called_once_with(9, 'assistant', '请说明结果编号', 'text', None, 27)
+        self.assertEqual([
+            mock.call(9, 'user', '重新抽取', 'text', None, 27),
+            mock.call(9, 'assistant', '请说明结果编号', 'text', None, 27)],
+            chat_store.add_message.call_args_list)
         self.assertEqual((9, 27, 55), chat_store.update_thread.call_args.args)
 
     def test_plan_update_merges_existing_mapping(self):
@@ -205,6 +229,72 @@ class ChatCommandApiTests(unittest.TestCase):
         saved = planner.save_intent.call_args.args[1]
         self.assertEqual({'设备名称': 'name', '异常描述': 'description'},
                          saved['field_map'])
+
+
+class ChatThreadLoadingTests(unittest.TestCase):
+    def test_validation_uses_summary_but_reply_loads_history(self):
+        chat = SimpleNamespace(get_thread=mock.Mock(return_value={'id': 9}))
+        with mock.patch.object(app, '_load', return_value=chat):
+            app._chat_thread({'thread_id': 9})
+            app._chat_thread({'thread_id': 9}, include_messages=True)
+        self.assertEqual([
+            mock.call(9, include_messages=False),
+            mock.call(9, include_messages=True)],
+            chat.get_thread.call_args_list)
+
+
+class ChatUploadPersistenceTests(unittest.TestCase):
+    def setUp(self):
+        self.files = [{'file_id': 27, 'name': 'inspection.pdf',
+                       'project_id': 1}]
+        self.decoded = (['scratch/inspection.pdf'], self.files, 0)
+        patches = [
+            mock.patch.object(app.tempfile, 'mkdtemp', return_value='scratch'),
+            mock.patch.object(app, '_decode_upload_files',
+                              return_value=self.decoded),
+            mock.patch.object(app.service, 'rmtree_retry'),
+        ]
+        self.temp = patches[0].start()
+        self.decode = patches[1].start()
+        self.cleanup = patches[2].start()
+        for item in patches:
+            self.addCleanup(item.stop)
+
+    def test_upload_failure_cleans_scratch_directory(self):
+        with mock.patch.object(app.service, 'launch',
+                               side_effect=RuntimeError('平台库不可用')):
+            with self.assertRaisesRegex(RuntimeError, '平台库不可用'):
+                app._launch_upload(self.files, 1, {}, [])
+        self.cleanup.assert_called_once_with('scratch')
+
+    def test_successful_upload_keeps_scratch_for_background_parser(self):
+        with mock.patch.object(app.service, 'launch',
+                               return_value={'ok': True, 'file_id': 27}):
+            result = app._launch_upload(self.files, 1, {}, [])
+        self.assertEqual(27, result['file_id'])
+        self.cleanup.assert_not_called()
+
+    def test_auto_process_persists_attachment_before_background_launch(self):
+        events = []
+        chat = SimpleNamespace(
+            attach_document=mock.Mock(side_effect=lambda *args: events.append('attach')),
+            add_message=mock.Mock(side_effect=lambda *args, **kwargs: events.append('message')))
+        automatic = SimpleNamespace(launch=mock.Mock(
+            side_effect=lambda *args: events.append('launch') or {'ok': True}))
+        modules = {'store.catalog.chat': chat, 'auto_service': automatic}
+        self.decode.return_value = (self.decoded[0], self.files, 1)
+        selected = self.files + [{'name': 'reference.pdf', 'data': '...'}]
+        with mock.patch.object(app, '_chat_thread', return_value={
+                'id': 9, 'project_id': 1}), \
+                mock.patch.object(app, '_load', side_effect=modules.__getitem__):
+            app._launch_auto_process(
+                {'thread_id': 9, 'files': selected},
+                {'description': '抽取设备巡检表'}, {}, [])
+        self.assertEqual(['attach', 'message', 'launch'], events)
+        chat.add_message.assert_called_once_with(
+            9, 'user', '附件：inspection.pdf、reference.pdf\n抽取设备巡检表'
+            '\n（仅处理首份资料，其余 1 份已忽略）', doc_id=27)
+        self.cleanup.assert_not_called()
 
 
 if __name__ == '__main__':

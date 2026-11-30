@@ -176,7 +176,7 @@ class ChatMultiDocTests(unittest.TestCase):
 
     def test_create_and_attach_store_document_associations(self):
         with patch.object(chat.db, 'connect', return_value=self.conn), \
-                patch.object(chat, 'get_thread', side_effect=lambda tid: {'id': tid}):
+                patch.object(chat, 'get_thread', side_effect=lambda tid, **kwargs: {'id': tid}):
             chat.create_thread(1, doc_id=27, selected_result_id=55)
             self.assertEqual({'selected_result_id': 55, 'is_active': True},
                              self.cur.links[(10, 27)])
@@ -198,7 +198,7 @@ class ChatMultiDocTests(unittest.TestCase):
 
     def test_result_selection_is_per_document(self):
         with patch.object(chat.db, 'connect', return_value=self.conn), \
-                patch.object(chat, 'get_thread', side_effect=lambda tid: {'id': tid}):
+                patch.object(chat, 'get_thread', side_effect=lambda tid, **kwargs: {'id': tid}):
             chat.attach_document(9, 28)
             chat.update_thread(9, doc_id=28, selected_result_id=57)
             chat.update_thread(9, doc_id=27)

@@ -25,12 +25,6 @@
 </nav>
 <div class="app">
   <aside class="console">
-    <div class="field">
-      <label for="project">所属项目</label>
-      <select id="project" required aria-label="所属项目">
-        <option value="">请选择项目</option>
-      </select>
-    </div>
     <div id="drop">
       <b>点击或拖拽文件到此处</b>
       支持 pdf / csv / png / jpg / bmp / webp / txt / md，单个文件不超过 20MB。
@@ -80,11 +74,15 @@
         <div class="logbox" id="log"></div>
       </div>
     </div>
-    <div class="histbar" id="histbar" hidden>
-      <label for="histsel">资料选择</label>
-      <select id="histsel"></select>
-      <button type="button" class="btn mini" id="histParse" disabled>执行解析</button>
-      <span class="hist-msg" id="histParseMsg"></span>
+    <div class="histbar" id="histbar">
+      <label for="project">所属项目</label>
+      <select id="project" required aria-label="所属项目"><option value="">请选择项目</option></select>
+      <div class="hist-controls" id="histControls" hidden>
+        <label for="histsel">资料选择</label>
+        <select id="histsel"></select>
+        <button type="button" class="btn mini" id="histParse" disabled>执行解析</button>
+        <span class="hist-msg" id="histParseMsg"></span>
+      </div>
     </div>
     <div class="unparsed" id="unparsed" hidden>
       <div class="up-inner">

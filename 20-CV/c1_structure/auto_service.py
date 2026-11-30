@@ -111,27 +111,34 @@ def _rule_parts(item, index, doc_id, description, reference_doc_ids=None,
 
 def _extract_one(doc_id, doc, tpl, log):
     started = time.perf_counter()
-    result_id = catalog.ensure_extract_result(
-        doc_id, tpl['rule_id'], service._rule_snapshot(tpl), status='running')
-    log.info('extract', '开始规则抽取', event='rule_extract_start',
-             file_id=doc_id, rule_id=tpl['rule_id'],
-             extract_result_id=result_id)
-    recs = service.extract_records(doc, tpl)
-    spec = tpl.get('extraction_spec_json') or {}
-    if spec.get('spec_version') == 2:
-        from . import smart_extract
-        recs, fallback = smart_extract.build_row_fallback(doc, tpl, recs)
-        if fallback.get('attempted'):
-            log.info('extract', '逐行兜底：尝试{}行，补全{}个字段，失败{}行'.format(
-                fallback['attempted'], fallback['filled'], len(fallback['failed'])))
-    content_db.save_records(result_id, recs)
-    catalog.finish_extract_result(result_id, status='ready')
-    log.ok('extract', '规则抽取完成：{} 条记录'.format(len(recs)),
-           event='rule_extract_complete', file_id=doc_id,
-           rule_id=tpl['rule_id'], extract_result_id=result_id,
-           records=len(recs),
-           elapsed_ms=int((time.perf_counter() - started) * 1000))
-    return result_id, recs
+    result_id = None
+    try:
+        result_id = catalog.ensure_extract_result(
+            doc_id, tpl['rule_id'], service._rule_snapshot(tpl), status='running')
+        log.info('extract', '开始规则抽取', event='rule_extract_start',
+                 file_id=doc_id, rule_id=tpl['rule_id'],
+                 extract_result_id=result_id)
+        recs = service.extract_records(doc, tpl)
+        spec = tpl.get('extraction_spec_json') or {}
+        if spec.get('spec_version') == 2:
+            from . import smart_extract
+            recs, fallback = smart_extract.build_row_fallback(doc, tpl, recs)
+            if fallback.get('attempted'):
+                log.info('extract', '逐行兜底：尝试{}行，补全{}个字段，失败{}行'.format(
+                    fallback['attempted'], fallback['filled'], len(fallback['failed'])))
+        content_db.save_records(result_id, recs)
+        catalog.finish_extract_result(result_id, status='ready')
+        log.ok('extract', '规则抽取完成：{} 条记录'.format(len(recs)),
+               event='rule_extract_complete', file_id=doc_id,
+               rule_id=tpl['rule_id'], extract_result_id=result_id,
+               records=len(recs),
+               elapsed_ms=int((time.perf_counter() - started) * 1000))
+        return result_id, recs
+    except Exception as exc:
+        if result_id is not None:
+            catalog.finish_extract_result(result_id, status='failed',
+                                          error=str(exc))
+        raise
 
 
 def _intent_for_rule(intent, index):

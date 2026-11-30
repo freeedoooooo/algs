@@ -5,7 +5,7 @@ var pfResultId=null, pfResults=[], pfRules=null, pfRulesLoading=false, pfRulesEr
 var pfPending={}, pfCfgOpen=false, pfPreResult=null, pfPreError='', pfRuleDetail=null, pfRows=null;
 var pfFileNames={};
 var pfLineageOpen=true, pfLinRidByIndex={}, pfLinColumnFields={};
-var pfWizardLoading=null;
+var pfWizardLoading=null,pfLoadRequest=0,pfRowsRequest=0,pfReceiptRequest=0;
 var PF_NODES=[['parse','解析'],['extract','抽取'],['review','校验'],['load','入库']];
 var PF_TITLE={parse:'解析参数',extract:'抽取规则',review:'校验规则',load:'入库映射'};
 var PF_PRODUCT={parse:'解析报告',extract:'数据记录',review:'校验记录',load:'入库表'};
@@ -99,6 +99,7 @@ function pfInit(){
   pfLoad();
 }
 function pfLoad(){
+  var request=++pfLoadRequest;pfRowsRequest++;pfReceiptRequest++;
   pfPreResult=null; pfPreError=''; pfCfgOpen=false; pfRows=null; pfRecords=[];
   pfLinRidByIndex={}; pfLinColumnFields={};
   document.getElementById('procBody').innerHTML='<div class="empty">加载中…</div>';
@@ -108,6 +109,7 @@ function pfLoad(){
     pfApi('GET','/api/sources/'+pfId+'/extract-results'),
     pfApi('GET','/api/sources/state')
   ]).then(function(rs){
+    if(request!==pfLoadRequest)return;
     if(!(rs[0].s===200&&rs[0].j&&rs[0].j.ok))
       throw new Error((rs[0].j&&rs[0].j.error)||('HTTP '+rs[0].s));
     if(!(rs[1].s===200&&rs[1].j&&rs[1].j.ok))
@@ -139,6 +141,7 @@ function pfLoad(){
       extra=[pfApi('GET',base+'/staging'),pfApi('GET',base+'/record-ids')];
     }
     return Promise.all(extra).then(function(docs){
+      if(request!==pfLoadRequest)return;
       var doc=docs[0]&&docs[0].s===200?docs[0].j:{};
       pfRecords=(doc.records||((doc.files||[])[0]||{}).records||[]);
       ((docs[1]&&docs[1].j||{}).items||[]).forEach(function(x){
@@ -156,6 +159,7 @@ function pfLoad(){
       pfRender();
     });
   }).catch(function(e){
+    if(request!==pfLoadRequest)return;
     document.getElementById('procBody').innerHTML=
       '<div class="empty">读取失败：'+escHtml(String(e&&e.message||e))+
       '。<a href="/sources">返回资料台账</a></div>';
@@ -632,6 +636,7 @@ function pfRenderResult(){
     }
   }
   var linPanel=pfNode==='parse'||pfResultId==null?'':
+    '<div class="pane-resize" id="pfPaneResize" role="separator" aria-label="调整数据与源文件宽度" aria-orientation="vertical" aria-valuemin="25" aria-valuemax="75" aria-valuenow="50" title="拖动调整宽度；双击恢复等宽"></div>'+
     '<div class="proc-lineage" id="pfLineage"'+(pfLineageOpen?'':' hidden')+'>'+
       '<iframe id="pfLinFrame" title="血缘追溯" loading="lazy"></iframe></div>';
   box.innerHTML='<div class="proc-bar"><div class="proc-bar-l">'+
@@ -639,6 +644,8 @@ function pfRenderResult(){
     tools+pfActionHtml()+'</div></div><div class="proc-result-split">'+
     '<div class="proc-result-body">'+
     '<div class="msg" id="pfActMsg"></div>'+body+'</div>'+linPanel+'</div>';
+  if(window.bindPaneSplit)window.bindPaneSplit(document.getElementById('procResult').querySelector('.proc-result-split'),
+    document.getElementById('pfPaneResize'),'c1_process_pane_'+pfId);
   if(pfLineageOpen){
     var lf=document.getElementById('pfLinFrame');
     if(lf&&!lf.getAttribute('data-src')){
@@ -676,7 +683,9 @@ function pfLoadRows(){
   }
   var url='/api/load/datasources/'+l.datasource_id+'/rows?table='+
     encodeURIComponent(l.target_table)+'&page=1&per_page=20&file_id='+pfId;
+  var request=++pfRowsRequest;
   pfApi('GET',url).then(function(o){
+    if(request!==pfRowsRequest||!box.isConnected)return;
     if(!(o.s===200&&o.j&&o.j.ok)){
       box.innerHTML='<div class="msg err">'+
         escHtml((o.j&&o.j.error)||('读取失败 '+o.s))+'</div>';
@@ -684,6 +693,7 @@ function pfLoadRows(){
     }
     pfRows=o.j; box.innerHTML=pfRowsHtml(); pfBindLinCells();
   }).catch(function(e){
+    if(request!==pfRowsRequest||!box.isConnected)return;
     box.innerHTML='<div class="msg err">读取失败：'+escHtml(e&&e.message||e)+'</div>';
   });
 }
@@ -843,9 +853,11 @@ function pfOpenReceiptDrawer(){
   document.getElementById('rctitle').textContent='抽取结果 #'+resultId+' · 入库回执 / 隔离';
   document.getElementById('rcbody').innerHTML='<div class="empty">加载中…</div>';
   animDrawerOpen(drawer);
+  var request=++pfReceiptRequest;
   var base='/api/extract-results/'+encodeURIComponent(resultId);
   Promise.all([pfApi('GET',base+'/load-log'),pfApi('GET',base+'/quarantine')])
     .then(function(res){
+      if(request!==pfReceiptRequest||drawer.hidden)return;
       if(res[0].s!==200||res[1].s!==200) throw new Error('读取失败');
       var logs=res[0].j.items||[], qs=(res[1].j.items||[]).filter(function(q){
         return q.stage==='load';
@@ -871,6 +883,7 @@ function pfOpenReceiptDrawer(){
         }).join('')+'</tbody></table>':'<div class="empty">暂无隔离记录</div>';
       document.getElementById('rcbody').innerHTML=html;
     }).catch(function(){
+      if(request!==pfReceiptRequest||drawer.hidden)return;
       document.getElementById('rcbody').innerHTML=
         '<div class="empty">读取失败：平台库不可用或结果已变更</div>';
     });

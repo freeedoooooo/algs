@@ -19,7 +19,7 @@ var reviewView=new URLSearchParams(location.search).get('view')==='review';
 var fileDoc=null, records=[], keys=[], selIdx=-1, selKey=null, stateFilter='';
 var srcMap={};
 var pageMap={}, allAnchors=[], pagesPresent=[], curPage=null, curView=null, allOn=false;
-var mb=document.getElementById('modebanner');
+var mb=document.getElementById('modebanner'),stagingRequest=0;
 
 function showErr(t){
   var e=document.getElementById('err');
@@ -686,6 +686,12 @@ var stagingLb=bindStageLightbox({
   onBoxClick:function(b){ pinField(b.getAttribute('data-key'),+b.getAttribute('data-i')); }
 });
 closeLb=stagingLb.close;
+document.getElementById('lzoom').onclick=function(){
+  var image=visibleView()&&visibleView().querySelector('img');
+  if(image)stagingLb.open(image);else toast('当前页没有可放大的原图');
+};
+if(window.bindPaneSplit)window.bindPaneSplit(document.getElementById('lstage').parentNode.parentNode,
+  document.getElementById('paneResize'),'c1_preview_pane_'+file);
 /* 点图行为跟随光标：悬停命中内容→十字光标单击定位，Alt+单击/空白→放大 */
 var views=document.getElementById('views');
 views.addEventListener('mousemove',function(e){
@@ -747,6 +753,7 @@ function sourceMapOf(result){
 }
 /* ---- 加载 ---- */
 function loadStaging(){
+  var request=++stagingRequest,wantedResult=resultId,wantedFile=file;
   document.getElementById('err').hidden=true;
   var b=resultDoc&&(resultDoc.load_binding||resultDoc.binding),st=resultDoc&&resultDoc.status;
   if(b&&b.status==='running'){
@@ -765,18 +772,19 @@ function loadStaging(){
   updateLoadButtons();
   updateExButton();
   if(!resultId){showErr('缺少 result 参数');return;}
-  var u='/api/extract-results/'+encodeURIComponent(resultId)+'/staging';
-  var eu='/api/sources/'+encodeURIComponent(file)+'/parse';
+  var u='/api/extract-results/'+encodeURIComponent(wantedResult)+'/staging';
+  var eu='/api/sources/'+encodeURIComponent(wantedFile)+'/parse';
   Promise.all([
     fetch(u).then(function(r){
       if(!r.ok) return r.json().then(function(j){throw new Error(j.error||('HTTP '+r.status));});
       return r.json();
     }),
-    fetch('/api/extract-results/'+encodeURIComponent(resultId)).then(function(r){
+    fetch('/api/extract-results/'+encodeURIComponent(wantedResult)).then(function(r){
       if(!r.ok) throw new Error('抽取结果不存在');return r.json();
     }),
     fetch(eu).then(function(r){ return r.ok?r.json():null; }).catch(function(){return null;})
   ]).then(function(res){
+    if(request!==stagingRequest||wantedResult!==resultId||wantedFile!==file)return;
     var doc=res[0], ex=res[2], detail=res[1];
     resultDoc=detail.result||detail;
     resultDoc.load_binding=detail.load_binding||resultDoc.load_binding||null;
@@ -800,8 +808,8 @@ function loadStaging(){
     }
     renderTable(); buildAnchors(); initViewer();
     updateLoadButtons();updateExButton();
-    fetch('/api/extract-results/'+encodeURIComponent(resultId)+'/gate').then(function(r){return r.json();})
-      .then(function(g){gateCache=g;updateLoadButtons();}).catch(function(){});
+    fetch('/api/extract-results/'+encodeURIComponent(wantedResult)+'/gate').then(function(r){return r.json();})
+      .then(function(g){if(request===stagingRequest){gateCache=g;updateLoadButtons();}}).catch(function(){});
     var wantIndex=traceRecord;
     if(traceRecord){
       var ti=records.findIndex(function(r){return String(r.index)===String(traceRecord);});
@@ -837,6 +845,7 @@ function loadStaging(){
     document.getElementById('tplbadge').innerHTML=
       '<span class="badge blue">'+escHtml((resultDoc.rule_name||'抽取结果')+' · #'+resultId)+'</span>';
   }).catch(function(e){
+    if(request!==stagingRequest||wantedResult!==resultId||wantedFile!==file)return;
     records=[]; srcMap={}; renderTable(); buildAnchors(); initViewer();
     showErr('读取预览数据失败：'+e.message);
   });

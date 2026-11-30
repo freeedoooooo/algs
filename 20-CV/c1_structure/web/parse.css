@@ -124,7 +124,7 @@ body.picking .lbwrap img{cursor:crosshair}
 .pickbar button{font:inherit;font-size:var(--c1-font-size-meta);cursor:pointer;padding:4px 11px;
   border-radius:var(--c1-radius-sm);border:1px solid #46506a;background:#2a3245;color:#e8ecf4}
 .pickbar button:hover{background:#3a4560}
-.reportframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(--c1-surface)}
+.reportframe{position:absolute;top:38px;left:0;right:0;width:100%;height:calc(100% - 38px);border:0;background:var(--c1-surface)}
 .reportframe[hidden]{display:none}
 .reportempty{position:absolute;inset:0;display:flex;align-items:center;
   justify-content:center;padding:var(--c1-space-5)}
@@ -157,6 +157,9 @@ body.picking .lbwrap img{cursor:crosshair}
 .histbar label{color:var(--c1-text-muted);flex:none}
 .histbar select{font:inherit;font-size:var(--c1-font-size-meta);min-height:var(--c1-control-h-mini);padding:4px 8px;border:1px solid var(--c1-border-strong);
   border-radius:var(--c1-radius-sm);background:var(--c1-surface);color:var(--c1-text);flex:1;max-width:460px;min-width:0}
+#project{flex:0 0 240px;max-width:240px}
+.hist-controls{display:flex;align-items:center;gap:var(--c1-space-2);flex:1;min-width:0}
+.hist-controls[hidden]{display:none}
 .histbar .btn{flex:none}
 .hist-msg{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--c1-text-faint)}
 .hist-msg.err{color:var(--c1-danger)}

@@ -115,12 +115,14 @@ function renderCards(){
   setCard(2, v.toExtract.length, !v.toExtract.length);
   setCard(3, v.reviewTasks, !v.reviewFiles);
   setCard(4, v.loadTasks.length, !v.loadTasks.length);
-  /* H1：只有 1 个待入库 → 点卡直接弹向导 */
+  /* H1：只有 1 个待入库 → 点卡直达该结果的入库节点 */
   var l4=document.getElementById('l4');
   if(v.loadTasks.length===1){
-    l4.textContent='立即入库 #'+v.loadTasks[0].file_id+' →';
-    l4.onclick=function(e){ e.preventDefault(); startLoad(v.loadTasks[0].file_id); };
-  }else{ l4.textContent='前往入库 →'; l4.onclick=null; }
+    var task=v.loadTasks[0];
+    l4.textContent='立即入库 #'+task.file_id+' →';
+    l4.href='/process?file='+task.file_id+'&node=load'+(task.extract_result_id?'&result='+task.extract_result_id:'');
+    l4.onclick=null;
+  }else{ l4.textContent='前往入库 →'; l4.href='/rules'; l4.onclick=null; }
   return v;
 }
 
@@ -149,7 +151,7 @@ function renderTodo(v){
   });
   v.loadTasks.forEach(function(t){
     rows.push({id:t.file_id,name:t.name,what:'④ 校验完成，待入库',
-      act:'<button type="button" class="linkbtn" data-load="'+t.file_id+'">前往入库</button>',
+      act:'<a class="linkbtn" href="/process?file='+t.file_id+'&node=load'+(t.extract_result_id?'&result='+t.extract_result_id:'')+'">前往入库</a>',
       t:t.created_at});
   });
   v.busy.forEach(function(t){
@@ -174,17 +176,6 @@ function renderTodo(v){
   }).join('');
   pgTodo.render(info);
 }
-document.getElementById('todorows').addEventListener('click',function(e){
-  var b=e.target.closest?e.target.closest('[data-load]'):null;
-  if(b) startLoad(Number(b.getAttribute('data-load')));
-});
-
-/* ---- 去入库＝四步向导（wizard.js 全站挂载，红线：④前不落库） ---- */
-function startLoad(fileId){
-  openLoadWizard({fileId:fileId, ruleId:null,
-    onDone:function(){ refresh(); }});
-}
-
 /* ---- 拉数 + 轮询（仅页面可见时，5s） ---- */
 function render(){
   var v=renderCards();

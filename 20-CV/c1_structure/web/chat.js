@@ -8,6 +8,7 @@
   var historyItems=[],historyLimit=10,historyQuery='',historyRequest=0;
   var projectChoices=[],currentProjectId='',collapsedProjects={},threadId=null,currentThreadTitle='';
   var threadDocuments=[],docStates={},renameTarget=null,sidebarCollapsed=false,mobileSidebarOpen=false,docRequest=0;
+  var sidebarWidth=264,pollRequest=0;
   var sidebarFocusReturn=null;
   var allowedFile=/\.(png|jpe?g|bmp|webp|tiff?|pdf|csv|txt|md)$/i,maxFileSize=20*1024*1024;
   var $=function(id){return document.getElementById(id);};
@@ -16,13 +17,22 @@
     rule_empty:'规则生成失败',loaded:'入库完成',loading:'入库中',error:'处理失败'};
 
   function api(url,options){
-    options=options||{};
+    options=Object.assign({},options||{});
+    var longCall=/^\/api\/chat\/(message|interpret|execute)$/.test(url);
+    var launchCall=/^\/api\/(auto\/process|upload)$/.test(url);
+    var wait=options.timeout===undefined?(longCall?150000:launchCall?0:30000):Number(options.timeout);
+    var controller=new AbortController(),timeout=null;
+    if(wait>0){timeout=setTimeout(function(){controller.abort();},wait);if(timeout.unref)timeout.unref();}
+    options.signal=controller.signal;delete options.timeout;
     return fetch(url,options).then(function(r){
       return r.json().catch(function(){return {};}).then(function(j){
         if(!r.ok||j.ok===false) throw new Error(j.error||j.message||('HTTP '+r.status));
         return j;
       });
-    });
+    }).catch(function(err){
+      if(controller.signal.aborted)throw new Error('请求等待超时，请检查网络后重试');
+      throw err;
+    }).finally(function(){if(timeout)clearTimeout(timeout);});
   }
   function drawerButton(label,url,title){
     return '<button type="button" class="linkbtn" data-chat-drawer="'+escHtml(url)+
@@ -149,8 +159,6 @@
     $('newChatProject').hidden=!!threadId;
     $('chatProject').disabled=busy||!!threadId;
     $('commandSuggestions').hidden=!hasDoc||phase!=='idle';
-    $('renameThread').hidden=!threadId;$('deleteThread').hidden=!threadId;
-    $('renameThread').disabled=busy;$('deleteThread').disabled=busy;
     $('docSwitchControl').hidden=local||threadDocuments.length<2;
     $('docSwitcher').disabled=busy;
     if($('docSwitchControl').hidden)closeDocMenu(false);else renderDocMenu();
@@ -254,10 +262,21 @@
     var project=projectChoices.filter(function(p){return p.is_default;})[0]||projectChoices[0];
     return project?String(project.id):'';
   }
+  function fetchThreadHistory(){
+    var items=[],offset=0;
+    function nextPage(){
+      return api('/api/chat/threads?limit=200&offset='+offset).then(function(result){
+        var batch=result.items||[];items=items.concat(batch);offset+=batch.length;
+        return batch.length===200?nextPage():items;
+      });
+    }
+    return nextPage();
+  }
   function refreshRecentTasks(){
     var request=++historyRequest;
-    return api('/api/projects').then(function(data){
+    return Promise.all([api('/api/projects'),fetchThreadHistory()]).then(function(values){
       if(request!==historyRequest)return;
+      var data=values[0],threads=values[1];
       projectChoices=data.items||[];
       var select=$('chatProject');
       select.innerHTML='<option value="">请选择项目</option>';
@@ -267,10 +286,7 @@
       select.value=currentProjectId;
       select.disabled=busy||!!threadId;
       try{collapsedProjects=JSON.parse(localStorage.getItem('c1_collapsed_projects')||'{}')||{};}catch(_err){collapsedProjects={};}
-      return api('/api/chat/threads?size=200').then(function(result){
-        if(request!==historyRequest)return;
-        historyItems=result.items||[];renderRecentTasks();
-      });
+      historyItems=threads;renderRecentTasks();
     }).catch(function(){
       if(request!==historyRequest)return;
       $('recentTasks').innerHTML='<div class="side-empty">会话历史暂不可用</div>';
@@ -315,7 +331,7 @@
     $('historySearch').disabled=v;$('showMoreHistory').disabled=v;
     document.querySelectorAll('.recent-item').forEach(function(button){button.disabled=v;});
     document.querySelectorAll('.recent-manage button,.project-actions button').forEach(function(button){button.disabled=v||button.getAttribute('data-default')==='true';});
-    $('renameThread').disabled=v;$('deleteThread').disabled=v;$('docSwitcher').disabled=v;$('addExistingDoc').disabled=v;
+    $('docSwitcher').disabled=v;$('addExistingDoc').disabled=v;
     if(v)closeDocMenu(false);
     document.querySelectorAll('[data-command],[data-example]').forEach(function(button){button.disabled=v;});
   }
@@ -422,7 +438,9 @@
     stateBadge(statusNames[plan.status]||plan.status,plan.status==='ready'?'green':'yellow');
   }
   function loadSourceResults(showCards){
-    return api('/api/sources/'+fileId).then(function(detail){
+    var sourceFile=fileId,request=resultRequest;
+    return api('/api/sources/'+sourceFile).then(function(detail){
+      if(sourceFile!==fileId||request!==resultRequest)return detail;
       var f=detail.file||detail;currentFileName=f.name||currentFileName;
       renderResults(resultList(detail));renderTaskContext();
       if(showCards)renderStageResult('extract',{extract_results:results});
@@ -464,8 +482,9 @@
     if(!fileId)return Promise.resolve();
     if(stagePending[kind])return stagePending[kind];
     if(kind==='extract')return loadSourceResults(true);
-    stagePending[kind]=api('/api/sources/'+fileId+'/stage-results').then(function(result){
-      renderStageResult(kind,result.parse||result);
+    var sourceFile=fileId,request=docRequest;
+    stagePending[kind]=api('/api/sources/'+sourceFile+'/stage-results').then(function(result){
+      if(sourceFile===fileId&&request===docRequest)renderStageResult(kind,result.parse||result);
     }).catch(function(err){
       addMessage('assistant','<div class="result-box err">'+escHtml((kind==='parse'?'解析':'抽取')+'结果读取失败：'+err.message)+'</div>');
     }).finally(function(){stagePending[kind]=null;});
@@ -473,18 +492,30 @@
   }
   function poll(){
     clearTimeout(timer);
-    api('/api/status').then(function(status){
-      if(status.file_id!==fileId)return;
-      showProgress(status);
-      if(status.running){timer=setTimeout(poll,1200);return;}
-      stopProgress(status.error);
-      if(phase==='loading'){finishLoad(status);return;}
-      if(phase==='processing'){finishPlan(status);return;}
-    }).catch(function(err){
-      if(phase==='idle')return;
-      stopProgress(err.message);stateBadge('连接中断','red');phase='idle';setBusy(false);
-      addMessage('assistant','<div class="result-box err">'+escHtml(err.message)+'</div>');
-    });
+    var request=++pollRequest,expectedFile=fileId,expectedPhase=phase,misses=0;
+    function check(){
+      if(request!==pollRequest||phase!==expectedPhase||fileId!==expectedFile)return;
+      api('/api/status').then(function(status){
+        if(request!==pollRequest||phase!==expectedPhase||fileId!==expectedFile)return;
+        if(status.file_id!==expectedFile){
+          if(++misses<3){timer=setTimeout(check,1200);return;}
+          stopProgress('任务状态已被其他操作占用');phase='idle';setBusy(false);
+          stateBadge('任务状态已变更','red');
+          addMessage('assistant','<div class="result-box err">当前任务状态不可用，请打开资料处理页确认执行结果后重试。</div>');
+          return;
+        }
+        misses=0;showProgress(status);
+        if(status.running){timer=setTimeout(check,1200);return;}
+        stopProgress(status.error);
+        if(phase==='loading'){finishLoad(status);return;}
+        if(phase==='processing'){finishPlan(status);return;}
+      }).catch(function(err){
+        if(request!==pollRequest||phase!==expectedPhase||phase==='idle')return;
+        stopProgress(err.message);stateBadge('连接中断','red');phase='idle';setBusy(false);
+        addMessage('assistant','<div class="result-box err">'+escHtml(err.message)+'</div>');
+      });
+    }
+    check();
   }
   function finishPlan(status){
     phase='idle';
@@ -556,7 +587,7 @@
   }
   function sendCommand(){
     var message=$('prompt').value.trim();if(!message||!fileId||busy)return;
-    if(pendingAction&&/^(确认|确定|可以|执行)$/.test(message)){var action=pendingAction;addMessage('user',escHtml(message));$('prompt').value='';executeCommandAction(action,true);return;}
+    if(pendingAction&&/^(确认|确定|可以|执行)$/.test(message)){var action=pendingAction;addMessage('user',escHtml(message),null,false);$('prompt').value='';executeCommandAction(action,true);return;}
     if(pendingAction&&/^(取消|算了|不执行)$/.test(message)){
       addMessage('user',escHtml(message));
       pendingAction=null;$('prompt').value='';updateSend();stateBadge('已取消','green');
@@ -567,7 +598,7 @@
       pendingAction=null;
       document.querySelectorAll('.command-card').forEach(function(card){card.remove();});
     }
-    addMessage('user',escHtml(message));$('prompt').value='';updateSend();setBusy(true);stateBadge('正在理解操作','blue');
+    addMessage('user',escHtml(message),null,false);$('prompt').value='';updateSend();setBusy(true);stateBadge('正在理解操作','blue');
     api('/api/chat/interpret',{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({thread_id:threadId,file_id:Number(fileId),selected_result_id:selectedResultId,message:message})}).then(function(response){
       var action=response.action||{};
@@ -605,12 +636,12 @@
       if(!threadDocuments.some(function(doc){return Number(doc.doc_id)===Number(fileId);})){
         threadDocuments.push({doc_id:fileId,file_name:currentFileName,selected_result_id:null,result_count:0,is_active:true});
       }
-      persistMessage('user',userText,'text',null,fileId);saveThreadContext();renderTaskContext();
+      renderTaskContext();
       stateBadge('正在解析并生成多个抽取结果','blue');progressNode.body.querySelector('b').textContent='正在解析文档、生成规则并抽取多个独立结果';
       poll();
     }).catch(function(err){
-      stopProgress(err.message);phase='idle';setBusy(false);stateBadge('提交失败','red');
-      addMessage('assistant','<div class="result-box err">'+escHtml(err.message)+'</div>');
+      stopProgress(err.message);phase='idle';setBusy(false);stateBadge('提交结果待确认','yellow');
+      addMessage('assistant','<div class="result-box err">处理请求未收到成功回执，后台可能仍在运行。请先刷新资料列表确认，不要立即重复提交。<br>'+escHtml(err.message)+'</div>');
     });
   }
   function replan(patch,button){
@@ -865,14 +896,14 @@
     var request=++docRequest,doc=threadDocuments.filter(function(item){return Number(item.doc_id)===Number(id);})[0]||{};
     var cached=docStates[id]||{};clearDocTaskState();fileId=Number(id);currentFileName=doc.file_name||('资料 #'+id);
     phase='idle';if(!keepBusy)setBusy(true);stateBadge('正在读取资料上下文','blue');renderTaskContext();
-    return api('/api/chat/threads/'+threadId,{method:'PATCH',headers:{'Content-Type':'application/json'},
+    var saveContext=api('/api/chat/threads/'+threadId,{method:'PATCH',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({file_id:Number(id)})}).then(function(response){
       if(request!==docRequest)return;
       threadDocuments=response.thread.documents||threadDocuments;renderTaskContext();
-      return Promise.all([api('/api/sources/'+fileId+'/stage-results'),loadSourceResults(false)]);
-    }).then(function(values){
+    }).catch(function(){});
+    return Promise.all([saveContext,api('/api/sources/'+fileId+'/stage-results'),loadSourceResults(false)]).then(function(values){
       if(request!==docRequest)return;
-      if(values[0].parse)renderStageResult('parse',values[0].parse);
+      if(values[1].parse)renderStageResult('parse',values[1].parse);
       var resultId=cached.selectedResultId||doc.selected_result_id;
       if(resultId&&results.some(function(r){return Number(r.id)===Number(resultId);})){
         selectedResultId=Number(resultId);currentIntent=cached.currentIntent||{file_id:fileId};descriptionIntent=cached.descriptionIntent||currentIntent;
@@ -914,7 +945,7 @@
     }).catch(function(err){setBusy(false);stateBadge('选择资料失败','red');addMessage('assistant','<div class="result-box err">'+escHtml(err.message)+'</div>',null,false);});
   }
   function resetTaskState(){
-    docRequest++;clearTimeout(timer);timer=null;resultRequest++;
+    docRequest++;pollRequest++;clearTimeout(timer);timer=null;resultRequest++;
     fileId=null;threadId=null;threadDocuments=[];docStates={};currentFileName='';currentThreadTitle='';currentIntent=null;descriptionIntent=null;currentPlan=null;phase='idle';planNode=null;progressNode=null;pendingAction=null;
     stageNodes={};stagePending={};completedStages={};tableOptions=null;results=[];resultNode=null;selectedResultId=null;resultIntents={};
     setFiles(null);$('prompt').value='';$('messages').querySelectorAll('.msg').forEach(function(n){n.remove();});
@@ -1008,13 +1039,17 @@
     }).catch(function(err){alert(err.message||'删除项目失败');});
   }
   function setSidebarWidth(width){
-    var value=Math.max(220,Math.min(380,Number(width)||264));$('chatLayout').style.setProperty('--chat-side-width',value+'px');
-    $('sideResize').setAttribute('aria-valuenow',String(value));localStorage.setItem('c1_chat_side_width',String(value));
+    sidebarWidth=Math.max(220,Math.min(380,Number(width)||264));
+    var layout=$('chatLayout'),mobile=window.matchMedia('(max-width:900px)').matches;
+    if(sidebarCollapsed&&!mobile)layout.style.removeProperty('--chat-side-width');
+    else layout.style.setProperty('--chat-side-width',sidebarWidth+'px');
+    $('sideResize').setAttribute('aria-valuenow',String(sidebarWidth));localStorage.setItem('c1_chat_side_width',String(sidebarWidth));
   }
   function renderSidebar(){
     var layout=$('chatLayout'),mobile=window.matchMedia('(max-width:900px)').matches;
     layout.classList.toggle('side-collapsed',sidebarCollapsed&&!mobile);
     layout.classList.toggle('side-mobile-open',mobileSidebarOpen&&mobile);
+    setSidebarWidth(sidebarWidth);
     $('sideBackdrop').hidden=!mobile||!mobileSidebarOpen;
     $('mobileSidebarToggle').setAttribute('aria-expanded',mobileSidebarOpen&&mobile?'true':'false');
     $('sidebarCollapse').title='收起会话栏';
@@ -1051,7 +1086,7 @@
   $('sideResize').addEventListener('pointerdown',function(e){
     if(sidebarCollapsed||window.matchMedia('(max-width:900px)').matches)return;
     e.preventDefault();var startX=e.clientX,layout=$('chatLayout'),handle=$('sideResize');
-    var start=parseFloat(layout.style.getPropertyValue('--chat-side-width'))||264;
+    var start=sidebarWidth;
     layout.classList.add('side-resizing');
     function move(ev){setSidebarWidth(start+ev.clientX-startX);}
     function up(){
@@ -1069,7 +1104,7 @@
   });
   $('sideResize').addEventListener('keydown',function(e){
     if(sidebarCollapsed)return;
-    var current=parseFloat($('chatLayout').style.getPropertyValue('--chat-side-width'))||264;
+    var current=sidebarWidth;
     if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
       e.preventDefault();setSidebarWidth(current+(e.key==='ArrowRight'?12:-12));
     }else if(e.key==='Home'||e.key==='End'){
@@ -1080,8 +1115,6 @@
     if(!window.matchMedia('(max-width:900px)').matches)mobileSidebarOpen=false;
     renderSidebar();
   });
-  $('renameThread').onclick=function(){if(threadId)openRename('thread',{id:threadId,title:currentThreadTitle});};
-  $('deleteThread').onclick=function(){if(threadId)deleteThread({id:threadId,title:currentThreadTitle});};
   $('docSwitcher').onclick=openDocMenu;
   $('docSwitcherMenu').addEventListener('keydown',function(e){
     var buttons=Array.from($('docSwitcherMenu').querySelectorAll('button'));
@@ -1142,8 +1175,8 @@
   ['dragleave','drop'].forEach(function(ev){$('dropZone').addEventListener(ev,function(e){e.preventDefault();$('dropZone').classList.remove('on');});});
   $('dropZone').addEventListener('drop',function(e){var files=e.dataTransfer.files;if(files.length&&!busy)chooseFiles(files);});
   var params=new URLSearchParams(location.search),initialThread=params.get('thread'),initialSource=params.get('file');
-  sidebarCollapsed=localStorage.getItem('c1_chat_side_collapsed')==='true';renderSidebar();
-  setSidebarWidth(localStorage.getItem('c1_chat_side_width')||264);
+  sidebarCollapsed=localStorage.getItem('c1_chat_side_collapsed')==='true';
+  sidebarWidth=Number(localStorage.getItem('c1_chat_side_width'))||264;renderSidebar();
   refreshRecentTasks().then(function(){
     if(initialThread)openThread(Number(initialThread));
     else if(initialSource)openExistingSource(initialSource);

@@ -45,16 +45,19 @@ def _documents(cur, thread_ids):
     return grouped
 
 
-def list_threads(project_id=None):
+def list_threads(project_id=None, limit=200, offset=0):
     conn = db.connect()
     try:
         with conn.cursor() as cur:
             where = ' WHERE t.project_id=%s' if project_id is not None else ''
             params = (project_id,) if project_id is not None else ()
+            limit = max(1, min(200, int(limit)))
+            offset = max(0, int(offset))
             cur.execute(
                 'SELECT t.*, p.name AS project_name FROM c1_chat_thread t'
                 ' JOIN c1_project p ON p.id=t.project_id' + where +
-                ' ORDER BY t.updated_at DESC, t.id DESC', params)
+                ' ORDER BY t.updated_at DESC, t.id DESC LIMIT %s OFFSET %s',
+                params + (limit, offset))
             threads = [_thread(row) for row in _rows(cur)]
             grouped = _documents(cur, [item['id'] for item in threads])
             for item in threads:
@@ -122,7 +125,7 @@ def attach_document(thread_id, doc_id):
                     ' VALUES (%s,%s)', (thread_id, doc_id))
             _activate_document(cur, thread_id, doc_id)
             conn.commit()
-            return get_thread(thread_id)
+            return get_thread(thread_id, include_messages=False)
     finally:
         conn.close()
 
@@ -151,12 +154,12 @@ def create_thread(project_id, title='新对话', doc_id=None, selected_result_id
                     ' (thread_id, doc_id, selected_result_id, is_active)'
                     ' VALUES (%s,%s,%s,1)', (thread_id, doc_id, selected_result_id))
             conn.commit()
-            return get_thread(thread_id)
+            return get_thread(thread_id, include_messages=False)
     finally:
         conn.close()
 
 
-def get_thread(thread_id):
+def get_thread(thread_id, include_messages=True):
     conn = db.connect()
     try:
         with conn.cursor() as cur:
@@ -169,11 +172,13 @@ def get_thread(thread_id):
                 raise NotFound('会话不存在')
             thread['documents'] = _documents(cur, [thread_id]).get(thread_id, [])
             thread['document_count'] = len(thread['documents'])
-            cur.execute(
-                'SELECT id, thread_id, doc_id, role, content_text, kind,'
-                ' payload_json, created_at FROM c1_chat_message'
-                ' WHERE thread_id=%s ORDER BY id', (thread_id,))
-            thread['messages'] = [_message(row) for row in _rows(cur)]
+            thread['messages'] = []
+            if include_messages:
+                cur.execute(
+                    'SELECT id, thread_id, doc_id, role, content_text, kind,'
+                    ' payload_json, created_at FROM c1_chat_message'
+                    ' WHERE thread_id=%s ORDER BY id', (thread_id,))
+                thread['messages'] = [_message(row) for row in _rows(cur)]
             return thread
     finally:
         conn.close()
@@ -220,7 +225,7 @@ def update_thread(thread_id, doc_id=None, selected_result_id=None, title=None):
                 cur.execute('UPDATE c1_chat_thread SET title=%s WHERE id=%s',
                             (title, thread_id))
             conn.commit()
-            return get_thread(thread_id)
+            return get_thread(thread_id, include_messages=False)
     finally:
         conn.close()
 

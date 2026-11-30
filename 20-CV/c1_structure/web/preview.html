@@ -56,10 +56,12 @@
       </table>
       <div class="empty" id="empty" hidden><b>暂无解析记录</b>该文件未解析出表格数据。</div>
     </div>
+    <div class="pane-resize" id="paneResize" role="separator" aria-label="调整数据与源文件宽度" aria-orientation="vertical" aria-valuemin="25" aria-valuemax="75" aria-valuenow="50" title="拖动调整宽度；双击恢复等宽"></div>
     <aside class="panel lineage" id="lineage" hidden>
       <div class="lhead">
         <b id="ltitle">血缘追溯</b>
         <span class="lsub" id="lsub"></span>
+        <button type="button" class="btn ghost mini" id="lzoom" title="放大当前原图">放大原图</button>
         <button type="button" class="btn ghost mini ltoggle" id="ltoggle"
                 aria-expanded="true" title="收起血缘追溯">›</button>
       </div>
@@ -109,6 +111,7 @@
 <script src="/static/shell.js"></script>
 <script src="/static/wizard.js"></script>
 <script src="/static/stage.js"></script>
+<script src="/static/pane-split.js"></script>
 <script src="/static/preview.js"></script>
 </body>
 </html>
