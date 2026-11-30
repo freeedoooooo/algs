@@ -320,12 +320,12 @@ var reportLb=bindStageLightbox({
   }
 });
 document.querySelectorAll('.stage .imgwrap img').forEach(function(img){
+  var clickTimer=null;
   img.addEventListener('mousemove',function(e){
     var hit=hitCell(img,e);
-    var zoom=e.altKey||!hit;
-    img.style.cursor=zoom?'zoom-in':'crosshair';
+    img.style.cursor=hit?'crosshair':'default';
     var h=cursorHint();
-    h.textContent=e.altKey?'单击：放大（Alt）':(hit?'单击：定位\nAlt + 单击：放大':'单击：放大');
+    h.textContent=hit?'单击：定位\n双击：放大原图':'双击：放大原图';
     h.style.left=Math.min(e.clientX+14,window.innerWidth-h.offsetWidth-8)+'px';
     h.style.top=Math.min(e.clientY+18,window.innerHeight-h.offsetHeight-8)+'px';
     h.classList.add('on');
@@ -335,12 +335,19 @@ document.querySelectorAll('.stage .imgwrap img').forEach(function(img){
     img.style.cursor='';
   });
   img.addEventListener('click',function(e){
+    if(e.detail>1) return;
     e.stopPropagation();
     hideCursorHint();
-    if(e.altKey){reportLb.open(img);return;}
     var hit=hitCell(img,e);
-    if(hit){hit.dispatchEvent(new MouseEvent('click',{bubbles:true}));return;}
-    reportLb.open(img);
+    if(!hit) return;
+    clearTimeout(clickTimer);
+    clickTimer=setTimeout(function(){
+      hit.dispatchEvent(new MouseEvent('click',{bubbles:true}));
+    },220);
+  });
+  img.addEventListener('dblclick',function(e){
+    e.preventDefault();e.stopPropagation();clearTimeout(clickTimer);
+    hideCursorHint();reportLb.open(img);
   });
 });
 

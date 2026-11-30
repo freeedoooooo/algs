@@ -1,5 +1,6 @@
 /* web/dashboard.js — 数据看板：按资料文件筛选 + 分页查询业务表 + 点行看血缘 */
 var qs=new URLSearchParams(location.search);
+if(qs.get('embed')==='drawer')document.body.classList.add('embed-drawer');
 var ds=qs.get('ds')||'', table=qs.get('table')||'',
     fileId=qs.get('file')||'', lt=qs.get('lt')||'';
 var page=1, perPage=getListPer(), lastData=null, selRid=null, selCol=null,

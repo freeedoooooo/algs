@@ -621,6 +621,7 @@ def api_sources_pipeline(file_id: int):
         results.append({
             'extract_result_id': result['id'], 'rule_id': result['rule_id'],
             'rule_name': result['rule_name'], 'status': result['status'],
+            'rule_snapshot_json': result.get('rule_snapshot_json'),
             'record_count': result['record_count'], 'error': result['error'],
             'review_counts': {k: gate[k] for k in
                               ('confirmed', 'edited', 'rejected', 'pending')},

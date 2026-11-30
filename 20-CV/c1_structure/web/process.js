@@ -888,4 +888,18 @@ function pfOpenReceiptDrawer(){
         '<div class="empty">读取失败：平台库不可用或结果已变更</div>';
     });
 }
+document.addEventListener('click',function(e){
+  if(!document.body.classList.contains('embed-drawer'))return;
+  var a=e.target.closest?e.target.closest('a.proc-open'):null;
+  if(!a)return;
+  var url=new URL(a.getAttribute('href'),location.origin);
+  if(url.pathname!=='/preview'&&url.pathname!=='/dashboard')return;
+  e.preventDefault();
+  if(window.parent!==window&&typeof window.parent.openFrameDrawer==='function'){
+    url.searchParams.set('embed','drawer');
+    window.parent.openFrameDrawer((a.textContent||'详情').replace(/→\s*$/,''),url.pathname+url.search,{width:'xl'});
+  }else{
+    url.searchParams.set('embed','drawer');location.href=url.pathname+url.search;
+  }
+});
 pfInit();

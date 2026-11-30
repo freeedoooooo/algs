@@ -5,6 +5,31 @@ function escHtml(s){
     return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];
   });
 }
+var TOP_NAV=[
+  {href:'/chat',label:'智能文档助理',match:['/chat']},
+  {href:'/',label:'工作台',match:['/']},
+  {href:'/sources',label:'资料',match:['/sources','/process','/preview']},
+  {href:'/parse',label:'解析',match:['/parse']},
+  {href:'/extract',label:'抽取',match:['/extract']},
+  {href:'/review',label:'校验',match:['/review']},
+  {href:'/rules',label:'入库',match:['/rules']},
+  {href:'/dashboard',label:'数据看板',match:['/dashboard']},
+  {href:'/governance',label:'治理',match:['/governance']},
+  {href:'/compute',label:'计算',match:['/compute']}
+];
+function renderTopNav(){
+  var nav=document.querySelector('.topnav');
+  if(!nav) return;
+  var path=location.pathname.replace(/\/+$/,'')||'/';
+  var html='<a class="brand" href="/">结构化工具</a>';
+  TOP_NAV.forEach(function(item){
+    var on=item.match.indexOf(path)>=0;
+    html+='<a href="'+item.href+'"'+(on?' class="on" aria-current="page"':'')+'>'+item.label+'</a>';
+  });
+  html+='<span class="spacer"></span>';
+  nav.innerHTML=html;
+}
+renderTopNav();
 function fmtSize(n){
   n=Number(n)||0;
   if(n>=1024*1024) return (n/1024/1024).toFixed(1)+' MB';
@@ -239,6 +264,152 @@ function animDrawerClose(el){
   el.addEventListener('transitionend',onEnd);
   setTimeout(finish,260);                 /* 兜底：无过渡/被降帧时也能收起 */
 }
+var appDrawerState=null;
+function drawerEmbedUrl(url){
+  var u=new URL(url,location.origin);
+  if(!u.searchParams.has('embed')) u.searchParams.set('embed','drawer');
+  return u.pathname+u.search+u.hash;
+}
+function drawerStandaloneUrl(url){
+  var u=new URL(url,location.origin);
+  u.searchParams.delete('embed');
+  return u.pathname+u.search+u.hash;
+}
+function openFrameDrawer(title,url,options){
+  options=options||{};
+  if(!url||url.charAt(0)!=='/'||url.charAt(1)==='/') return null;
+  if(!appDrawerState){
+    var el=document.createElement('div');
+    el.className='drawer drawer-anim app-drawer';
+    el.hidden=true;
+    el.innerHTML='<div class="dpanel" role="dialog" aria-modal="true" aria-labelledby="appDrawerTitle">'+
+      '<div class="dhead"><div class="app-drawer-heading"><h2 id="appDrawerTitle"></h2>'+
+      '<span id="appDrawerSubtitle"></span></div><span class="spacer"></span>'+
+      '<a class="linkbtn" id="appDrawerOpen" target="_blank" rel="noopener">新窗口打开</a>'+
+      '<button type="button" class="dclose" id="appDrawerClose">关闭 (Esc)</button></div>'+
+      '<div class="dbody app-frame-body"><div class="drawer-loading" id="appDrawerLoading">正在加载…</div>'+
+      '<iframe id="appDrawerFrame" title="详情"></iframe></div></div>';
+    document.body.appendChild(el);
+    var frame=el.querySelector('iframe');
+    frame.addEventListener('load',function(){el.querySelector('#appDrawerLoading').hidden=true;});
+    el.querySelector('#appDrawerClose').onclick=closeFrameDrawer;
+    el.addEventListener('click',function(e){if(e.target===el)closeFrameDrawer();});
+    appDrawerState={el:el,frame:frame,returnFocus:document.activeElement};
+  }
+  var s=appDrawerState,width=['md','lg','xl'].indexOf(options.width)>=0?options.width:'lg';
+  s.el.classList.remove('drawer-md','drawer-lg','drawer-xl');
+  s.el.classList.add('drawer-'+width);
+  s.el.querySelector('#appDrawerTitle').textContent=title||'详情';
+  s.el.querySelector('#appDrawerSubtitle').textContent=options.subtitle||'';
+  s.el.querySelector('#appDrawerSubtitle').hidden=!options.subtitle;
+  s.el.querySelector('#appDrawerOpen').href=drawerStandaloneUrl(url);
+  s.el.querySelector('#appDrawerLoading').hidden=false;
+  s.frame.title=title||'详情';
+  s.frame.src=drawerEmbedUrl(url);
+  s.returnFocus=document.activeElement;
+  animDrawerOpen(s.el);
+  s.el.querySelector('#appDrawerClose').focus({preventScroll:true});
+  return s.el;
+}
+function closeFrameDrawer(){
+  if(!appDrawerState) return;
+  var s=appDrawerState;
+  animDrawerClose(s.el);
+  setTimeout(function(){
+    if(s.el.hidden){
+      s.frame.removeAttribute('src');
+      if(s.returnFocus&&s.returnFocus.isConnected)s.returnFocus.focus({preventScroll:true});
+    }
+  },260);
+}
+document.addEventListener('keydown',function(e){
+  if(e.key==='Escape'&&globalImageState&&!globalImageState.el.hidden)return;
+  if(e.key==='Escape'&&appDrawerState&&!appDrawerState.el.hidden)closeFrameDrawer();
+});
+var globalImageState=null;
+function openGlobalImageLightbox(data,source){
+  if(!globalImageState){
+    var el=document.createElement('div');
+    el.className='global-lightbox';el.hidden=true;
+    el.innerHTML='<div class="gl-bar"><div class="gl-heading"><b id="glTitle"></b>'+
+      '<span id="glSubtitle"></span></div><span class="spacer"></span>'+
+      '<button type="button" data-gl="out" title="缩小">−</button><span class="gl-scale" id="glScale">100%</span>'+
+      '<button type="button" data-gl="in" title="放大">＋</button>'+
+      '<button type="button" data-gl="fit">适应窗口</button><button type="button" data-gl="one">1:1</button>'+
+      '<button type="button" data-gl="boxes" id="glBoxes">隐藏叠加框</button>'+
+      '<a id="glOpen" target="_blank" rel="noopener">新窗口打开</a>'+
+      '<button type="button" data-gl="close">关闭 (Esc)</button></div>'+
+      '<div class="gl-stage" id="glStage"><div class="gl-content" id="glContent">'+
+      '<img id="glImage" alt="原图"><div id="glSvg"></div></div></div>'+
+      '<div class="gl-hint">滚轮缩放 · 按住拖拽平移 · 双击切换 1:1 / 适应窗口 · 单击叠加框定位记录</div>';
+    document.body.appendChild(el);
+    globalImageState={el:el,stage:el.querySelector('#glStage'),content:el.querySelector('#glContent'),
+      image:el.querySelector('#glImage'),svg:el.querySelector('#glSvg'),scaleEl:el.querySelector('#glScale'),
+      titleEl:el.querySelector('#glTitle'),subtitleEl:el.querySelector('#glSubtitle'),
+      boxesBtn:el.querySelector('#glBoxes'),openBtn:el.querySelector('#glOpen'),
+      scale:1,fit:1,tx:0,ty:0,drag:null,moved:false,source:null,width:0,height:0};
+    var s=globalImageState;
+    function apply(){s.content.style.transform='translate('+s.tx+'px,'+s.ty+'px) scale('+s.scale+')';s.scaleEl.textContent=Math.round(s.scale*100)+'%';}
+    function clamp(v){return Math.max(Math.min(s.fit*.2,.05),Math.min(12,v));}
+    function setScale(v){s.scale=clamp(v);apply();}
+    function fit(){var r=s.stage.getBoundingClientRect();s.fit=Math.min(r.width/s.width,r.height/s.height)*.94;if(!isFinite(s.fit)||s.fit<=0)s.fit=1;s.scale=s.fit;s.tx=0;s.ty=0;apply();}
+    s.apply=apply;s.setScale=setScale;s.fit=fit;
+    el.querySelectorAll('[data-gl]').forEach(function(btn){
+      btn.addEventListener('click',function(e){
+        e.stopPropagation();var a=btn.getAttribute('data-gl');
+        if(a==='close')closeGlobalImageLightbox();
+        else if(a==='fit')fit();
+        else if(a==='one'){s.scale=1;s.tx=0;s.ty=0;apply();}
+        else if(a==='in')setScale(s.scale*1.25);
+        else if(a==='out')setScale(s.scale/1.25);
+        else if(a==='boxes'){
+          var on=el.classList.contains('gl-noboxes');el.classList.toggle('gl-noboxes',!on);
+          s.boxesBtn.textContent=on?'隐藏叠加框':'显示叠加框';
+        }
+      });
+    });
+    s.stage.addEventListener('wheel',function(e){e.preventDefault();setScale(s.scale*(e.deltaY<0?1.15:1/1.15));},{passive:false});
+    s.stage.addEventListener('mousedown',function(e){if(e.button!==0)return;s.drag={x:e.clientX,y:e.clientY,tx:s.tx,ty:s.ty};s.moved=false;s.stage.classList.add('dragging');});
+    window.addEventListener('mousemove',function(e){if(!s.drag)return;if(Math.abs(e.clientX-s.drag.x)+Math.abs(e.clientY-s.drag.y)>4)s.moved=true;s.tx=s.drag.tx+e.clientX-s.drag.x;s.ty=s.drag.ty+e.clientY-s.drag.y;apply();});
+    window.addEventListener('mouseup',function(){s.drag=null;s.stage.classList.remove('dragging');});
+    s.stage.addEventListener('dblclick',function(e){e.preventDefault();if(Math.abs(s.scale-1)<.01)fit();else{s.scale=1;s.tx=0;s.ty=0;apply();}});
+    s.stage.addEventListener('click',function(e){
+      if(s.moved)return;
+      var box=e.target.closest?e.target.closest('.cellbox,.stitchbox,.box'):null;
+      if(!box||!s.source)return;
+      var attrs={};Array.prototype.forEach.call(box.attributes,function(a){attrs[a.name]=a.value;});
+      s.source.postMessage({c1LightboxBox:{className:box.getAttribute('class')||'',attrs:attrs}},'*');
+      closeGlobalImageLightbox();
+    });
+    document.addEventListener('keydown',function(e){
+      if(el.hidden)return;
+      if(e.key==='Escape')closeGlobalImageLightbox();
+      else if(e.key==='+'||e.key==='=')setScale(s.scale*1.25);
+      else if(e.key==='-')setScale(s.scale/1.25);
+      else if(e.key==='0')fit();
+    });
+  }
+  var s=globalImageState;
+  s.source=source;s.width=Number(data.width)||0;s.height=Number(data.height)||0;
+  s.titleEl.textContent=data.title||'原图查看';
+  s.subtitleEl.textContent=(s.width&&s.height)?(s.width+' × '+s.height+' px'):'';
+  s.openBtn.href=data.src;
+  s.svg.innerHTML=data.svg||'';
+  s.el.classList.toggle('gl-noboxes',!data.boxesOn);
+  s.boxesBtn.textContent=data.boxesOn?'隐藏叠加框':'显示叠加框';
+  s.image.onload=function(){s.width=s.image.naturalWidth||s.width;s.height=s.image.naturalHeight||s.height;s.image.style.width=s.width+'px';s.image.style.height=s.height+'px';s.content.style.width=s.width+'px';s.content.style.height=s.height+'px';s.fit();};
+  s.image.src=data.src;
+  s.el.hidden=false;document.body.style.overflow='hidden';
+  if(s.image.complete)s.image.onload();
+  return s.el;
+}
+function closeGlobalImageLightbox(){
+  if(!globalImageState)return;
+  globalImageState.el.hidden=true;document.body.style.overflow='';
+}
+window.addEventListener('message',function(e){
+  if(e.origin===location.origin&&e.data&&e.data.c1StageLightbox)openGlobalImageLightbox(e.data.c1StageLightbox,e.source);
+});
 /* 入库回执/隔离抽屉（资料清单/数据预览共用）：
    页面放 #receipt/#rctitle/#rcbody/#rcclose 即可复用。只读。 */
 function closeReceiptDrawer(){

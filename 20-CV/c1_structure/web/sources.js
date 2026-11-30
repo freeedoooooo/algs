@@ -26,7 +26,7 @@ function render(items){
       '<td class="num">'+fmtTime(r.created_at)+'</td>'+
       '<td class="col-act" style="white-space:nowrap">'+
         '<button type="button" class="btn mini" data-pipe="'+r.id+
-        '" data-name="'+escHtml(r.name)+'" title="查看解析、全部抽取结果与独立入库绑定">处理</button>'+
+        '" data-name="'+escHtml(r.name)+'" title="查看规则、抽取结果与入库目标">详情</button>'+
         '<button type="button" class="linkbtn danger" data-del="'+r.id+
         '" data-name="'+escHtml(r.name)+'">删除</button>'+
       '</td></tr>';
@@ -240,113 +240,103 @@ document.getElementById('picker').onchange=async function(){
   page=1; loadProjects();
 };
 
-/* ---- 资料处理：文档级解析 + 多结果抽取 + 逐结果校验/入库 ---- */
-var pipeData=null,pipeNode='parse',pipeRequest=0;
-var NODES=[['parse','解析'],['extract','抽取'],['review','校验'],['load','入库']];
-function nodeState(st,key){
-  st=String(st||'');
-  if(st==='failed')return 'fail';
-  var rank={pending:0,parsing:1,to_extract:2,to_review:3,to_load:4,loading:5,loaded:6}[st];
-  if(rank==null)return '';
-  if(st==='parsing'&&key==='parse'||st==='loading'&&key==='load')return 'doing';
-  return rank>={parse:1,extract:2,review:3,load:4}[key]?'done':'';
+/* ---- 资料详情：规则 → 抽取结果 → 入库目标 ---- */
+var pipeData=null,pipeRequest=0;
+function resultFields(r){
+  var snap=r.rule_snapshot_json||{};
+  var schema=snap.output_schema_json||snap.output_schema||snap;
+  return ((schema&&schema.fields)||[]).map(function(f){
+    return typeof f==='string'?f:(f.name||f.label||f.key||'');
+  }).filter(Boolean);
 }
-function resultList(p){return p.results||[];}
-function nodeDesc(key,p){
-  if(key==='parse')return (p.parse_artifacts||[]).indexOf('解析报告.html')>=0?'解析报告已生成':'尚未解析';
-  var list=resultList(p);
-  if(key==='extract')return list.length?list.length+' 个抽取结果':'未生成抽取结果';
-  if(key==='review'){
-    var total=list.reduce(function(n,r){return n+Number(r.record_count||0);},0);
-    var confirmed=list.reduce(function(n,r){return n+Number((r.review_counts||{}).confirmed||0);},0);
-    return total?total+' 条 · 已确认 '+confirmed:'暂无记录';
+function countTag(label,value,tone){
+  return '<span class="chain-count'+(tone?' '+tone:'')+'">'+label+' <b>'+escHtml(value||0)+'</b></span>';
+}
+function chainActions(url,title,width,label,ghost){
+  return '<button type="button" class="btn mini'+(ghost?' ghost':'')+'" data-drawer-url="'+escHtml(url)+
+    '" data-drawer-title="'+escHtml(title)+'" data-drawer-width="'+width+'">'+escHtml(label)+'</button>';
+}
+function renderChain(r,p){
+  var id=r.extract_result_id||r.id,fields=resultFields(r),load=r.load_binding,counts=r.review_counts||{};
+  var rule='<div class="chain-step chain-rule"><div class="chain-kicker">抽取规则</div>'+
+    '<div class="chain-title">'+escHtml(r.rule_name||'规则 #'+r.rule_id)+'</div>'+
+    '<div class="chain-meta">规则 #'+escHtml(r.rule_id)+'</div>'+
+    '<div class="chain-field-label">输出字段 · '+fields.length+'</div>'+
+    '<div class="chain-fields">'+(fields.length?fields.map(function(f){return '<span>'+escHtml(f)+'</span>';}).join(''):
+      '<span class="chain-muted">未定义输出字段</span>')+'</div>'+
+    '<div class="chain-actions">'+chainActions('/process?file='+p.file_id+'&node=extract&result='+id+'&embed=drawer','配置 / 重新抽取','lg','配置规则',true)+'</div></div>';
+  var result='<div class="chain-step chain-result"><div class="chain-kicker">抽取结果</div>'+
+    '<div class="chain-title">结果 #'+escHtml(id)+'</div>'+
+    '<div class="chain-meta">状态 '+escHtml(r.status||'—')+'</div>'+
+    '<div class="chain-record-count"><b>'+escHtml(r.record_count||0)+'</b><span>条记录</span></div>'+
+    '<div class="chain-counts">'+countTag('已确认',counts.confirmed,'ok')+countTag('已修改',counts.edited,'warn')+
+      countTag('已拒绝',counts.rejected,'bad')+countTag('待确认',counts.pending,'')+'</div>'+
+    (r.error?'<div class="chain-error">'+escHtml(r.error)+'</div>':'')+
+    '<div class="chain-actions">'+chainActions('/preview?file='+p.file_id+'&result='+id+'&embed=drawer','数据预览 · '+r.rule_name,'xl','查看数据')+
+      chainActions('/preview?file='+p.file_id+'&result='+id+'&view=review&embed=drawer','数据校验 · '+r.rule_name,'xl','开始校验',true)+'</div></div>';
+  var target;
+  if(!load){
+    target='<div class="chain-step chain-target is-empty"><div class="chain-kicker">入库目标</div>'+
+      '<div class="chain-title chain-muted">尚未配置</div><div class="chain-meta">该结果还没有绑定业务表</div>'+
+      '<div class="chain-actions">'+chainActions('/process?file='+p.file_id+'&node=load&result='+id+'&embed=drawer','配置入库 · '+r.rule_name,'lg','配置入库')+'</div></div>';
+  }else{
+    var map=load.field_map_json||load.field_map||{},pairs=Object.keys(map).slice(0,4);
+    target='<div class="chain-step chain-target"><div class="chain-kicker">入库目标</div>'+
+      '<div class="chain-title mono">'+escHtml(load.target_table||'—')+'</div>'+
+      '<div class="chain-meta">'+escHtml(load.datasource_name||load.datasource_code||'—')+' · '+escHtml(load.status||'—')+'</div>'+
+      '<div class="chain-map-label">字段映射 · '+Object.keys(map).length+'</div>'+
+      '<div class="chain-map">'+(pairs.length?pairs.map(function(f){return '<div><span>'+escHtml(f)+'</span><i>→</i><b>'+escHtml(map[f])+'</b></div>';}).join(''):
+        '<span class="chain-muted">未配置字段映射</span>')+'</div>'+
+      '<div class="chain-actions">'+chainActions('/process?file='+p.file_id+'&node=load&result='+id+'&embed=drawer','入库配置 · '+r.rule_name,'lg','入库配置',true)+
+      chainActions('/dashboard?ds='+encodeURIComponent(load.datasource_id||'')+'&table='+encodeURIComponent(load.target_table||'')+'&file='+p.file_id+'&result='+id+'&embed=drawer','数据看板 · '+load.target_table,'xl','数据看板')+'</div></div>';
   }
-  var loaded=list.filter(function(r){return r.load_binding;}).length;
-  return loaded?loaded+' 个结果已绑定':'未绑定入库目标';
-}
-function pipeItems(key,p){
-  if(key==='parse')return (p.parse_artifacts||[]).map(function(name){
-    return {label:name,kind:'artifact',url:'/files/'+p.file_id+'/'+encodeURIComponent(name)};
-  });
-  return resultList(p).filter(function(r){return key!=='load'||r.load_binding;}).map(function(r){
-    return {label:(r.rule_name||'规则 #'+r.rule_id)+' · 结果 #'+(r.extract_result_id||r.id),
-      kind:key==='load'?'table':'result',result:r,load:r.load_binding};
-  });
-}
-function pipeDetail(key,item,p){
-  var r=item.result,id=r.extract_result_id||r.id,h='<h4>'+escHtml(item.label)+'</h4>';
-  if(key==='parse')return h+'<a class="btn mini ghost" target="_blank" rel="noopener" href="'+escHtml(item.url)+'">打开产物 →</a>';
-  if(key==='extract'||key==='review'){
-    var counts=r.review_counts||{};
-    h+='<div class="kv"><b>抽取状态</b>'+escHtml(r.status||'—')+'</div>'+
-      '<div class="kv"><b>记录 / 已确认</b>'+escHtml(r.record_count||0)+' / '+escHtml(counts.confirmed||0)+'</div>';
-    if(key==='extract')h+='<a class="btn mini" href="/process?file='+p.file_id+'&node=extract&amp;result='+id+'">配置 / 重新抽取</a> ';
-    else h+='<a class="btn mini" href="/preview?file='+p.file_id+'&amp;result='+id+'&amp;view=review">开始校验</a> ';
-    return h+'<a class="linkbtn" href="/preview?file='+p.file_id+'&amp;result='+id+'">查看数据</a>';
-  }
-  var load=item.load;
-  h+='<div class="kv"><b>业务库</b>'+escHtml(load.datasource_code||load.datasource_name||'—')+'</div>'+
-    '<div class="kv"><b>目标表</b>'+escHtml(load.target_table||'—')+'</div>'+
-    '<div class="kv"><b>入库状态</b>'+escHtml(load.status||'—')+'</div>'+
-    '<a class="btn mini" href="/process?file='+p.file_id+'&node=load&amp;result='+id+'">查看 / 配置入库</a> '+
-    '<a class="linkbtn" href="/dashboard?ds='+encodeURIComponent(load.datasource_id||'')+
-    '&amp;table='+encodeURIComponent(load.target_table||'')+'&amp;file='+p.file_id+
-    '&amp;result='+id+'">查看数据看板</a>';
-  return h;
-}
-function nodeActionHtml(key,p){
-  var fid=p.file_id;
-  if(key==='parse'){
-    var busy=String(p.state||'')==='parsing';
-    return '<a class="btn mini ghost" href="/process?file='+fid+'&node=parse">解析参数</a>'+
-      '<button type="button" class="btn mini" id="actParse" data-fid="'+fid+'"'+(busy?' disabled':'')+'>'+(busy?'解析中…':'执行解析')+'</button>'+
-      '<span class="hint" tabindex="0" data-tip="'+escHtml(busy?'正在解析中，请稍候。':'重新解析会清除该资料的全部抽取结果；已写入业务数据库的数据不会回滚。')+'">?</span>';
-  }
-  return '<a class="btn mini ghost" href="/process?file='+fid+'&node='+key+'">打开完整处理页</a>'+
-    '<span class="muted">选择具体结果后执行；当前仅展示该资料的流程概览。</span>';
-}
-function bindNodeActions(p){
-  var fid=p&&p.file_id;
-  if(!fid)return;
-  var refresh=function(){load();openPipe(fid,pipeData.name||('资料 '+fid));};
-  var b=document.getElementById('actParse');
-  if(b)b.onclick=function(){
-    var btn=this;btn.disabled=true;
-    var test=String(p.state||'')==='loaded';
-    if(!confirm(test?'确认重新执行解析？仅生成 test/ 下的新产物；业务数据和已有结果全部保留。':'确认执行解析？将清空该资料已有抽取结果、暂存和回执。')){btn.disabled=false;return;}
-    api('POST','/api/sources/'+fid+'/reparse',test?{test_mode:true}:{}).then(function(o){
-      if(!(o.s===200&&o.j.ok)){alert('操作失败：'+((o.j&&o.j.error)||o.s));btn.disabled=false;return;}
-      refresh();
-    }).catch(function(){alert('操作失败：平台库不可用');btn.disabled=false;});
-  };
-}
-function renderPipeDetail(){
-  var p=pipeData||{},items=pipeItems(pipeNode,p);
-  var action='<div class="pipe-actions"><div>'+nodeActionHtml(pipeNode,p)+'</div></div>';
-  var cards=items.length?'<div class="parse-pair">'+items.map(function(it){
-    return '<div class="parse-card">'+pipeDetail(pipeNode,it,p)+'</div>';
-  }).join('')+'</div>':'<div class="empty">暂无内容</div>';
-  document.getElementById('pipeDetailBox').innerHTML='<div class="pipe-view">'+action+cards+'</div>';
-  bindNodeActions(p);
+  return '<article class="chain-card">'+rule+'<div class="chain-arrow" aria-hidden="true">→</div>'+result+
+    '<div class="chain-arrow" aria-hidden="true">→</div>'+target+'</article>';
 }
 function renderPipe(){
-  var p=pipeData||{};
-  document.getElementById('pipeFlow').innerHTML=NODES.map(function(n){
-    return '<button type="button" class="pipe-node '+nodeState(p.state,n[0])+(pipeNode===n[0]?' on':'')+
-      '" data-pn="'+n[0]+'" aria-pressed="'+(pipeNode===n[0]?'true':'false')+'">'+
-      '<div class="pn-t"><span class="dot"></span>'+n[1]+'</div>'+
-      '<div class="pn-d" title="'+escHtml(nodeDesc(n[0],p))+'">'+escHtml(nodeDesc(n[0],p))+'</div></button>';
-  }).join('');
-  document.getElementById('pipeFlow').onclick=function(e){
-    var b=e.target.closest?e.target.closest('[data-pn]'):null;
-    if(!b)return;
-    pipeNode=b.getAttribute('data-pn');renderPipe();
+  var p=pipeData||{},list=p.results||[];
+  var records=list.reduce(function(n,r){return n+Number(r.record_count||0);},0);
+  var bound=list.filter(function(r){return r.load_binding;}).length;
+  var confirmed=list.reduce(function(n,r){return n+Number((r.review_counts||{}).confirmed||0);},0);
+  var busy=String(p.state||'')==='parsing';
+  document.getElementById('pipeBody').innerHTML='<div class="pipe-overview">'+
+    '<div class="pipe-doc-icon" aria-hidden="true">DOC</div><div class="pipe-doc-copy"><div class="pipe-doc-name">'+escHtml(p.name||'资料')+'</div>'+
+    '<div class="pipe-doc-meta">资料 #'+escHtml(p.file_id)+' · '+stateBadge(p.state)+' · 上传后所有处理记录集中展示</div></div>'+
+    '<div class="pipe-metrics"><div><b>'+list.length+'</b><span>抽取规则</span></div><div><b>'+records+'</b><span>抽取记录</span></div>'+
+    '<div><b>'+confirmed+'</b><span>已确认</span></div><div><b>'+bound+'</b><span>已绑定表</span></div></div>'+
+    '<div class="pipe-overview-actions">'+chainActions('/process?file='+p.file_id+'&node=parse&embed=drawer','解析详情','lg','解析详情',true)+
+    '<button type="button" class="btn mini" id="actParse"'+(busy?' disabled':'')+'>'+(busy?'解析中…':'重新解析')+'</button></div></div>'+
+    '<div class="pipe-section-head"><div><b>规则到入库链路</b><span>按规则分别展示抽取结果和最终落表，点击操作可在右侧抽屉继续处理。</span></div></div>'+
+    (list.length?'<div class="chain-list">'+list.map(function(r){return renderChain(r,p);}).join('')+'</div>':
+      '<div class="pipe-empty"><b>还没有抽取结果</b><span>先完成解析，再在抽取页选择规则；结果会在这里形成完整链路。</span>'+
+      chainActions('/process?file='+p.file_id+'&node=extract&embed=drawer','前往抽取','lg','前往抽取')+'</div>');
+  bindPipeActions(p);
+}
+function bindPipeActions(p){
+  var body=document.getElementById('pipeBody');
+  body.onclick=function(e){
+    var b=e.target.closest?e.target.closest('[data-drawer-url]'):null;
+    if(b){
+      var url=b.getAttribute('data-drawer-url');
+      closePipe();
+      setTimeout(function(){openFrameDrawer(b.getAttribute('data-drawer-title'),url,{width:b.getAttribute('data-drawer-width')||'lg'});},30);
+      return;
+    }
+    if(e.target.closest&&e.target.closest('#actParse'))runParse(p);
   };
-  renderPipeDetail();
+}
+function runParse(p){
+  var test=String(p.state||'')==='loaded';
+  if(!confirm(test?'确认重新执行解析？仅生成 test/ 下的新产物；业务数据和已有结果全部保留。':'确认执行解析？将清空该资料已有抽取结果、暂存和回执。'))return;
+  var b=document.getElementById('actParse');if(b)b.disabled=true;
+  api('POST','/api/sources/'+p.file_id+'/reparse',test?{test_mode:true}:{}).then(function(o){
+    if(!(o.s===200&&o.j.ok)){alert('操作失败：'+((o.j&&o.j.error)||o.s));return;}
+    load();openPipe(p.file_id,p.name||('资料 '+p.file_id));
+  }).catch(function(){alert('操作失败：平台库不可用');if(b)b.disabled=false;});
 }
 function openPipe(fileId,name){
   var d=document.getElementById('pipe'),request=++pipeRequest;
-  document.getElementById('pipeTitle').textContent='处理 · '+name;
+  document.getElementById('pipeTitle').textContent='资料详情 · '+name;
   document.getElementById('pipeBody').innerHTML='<div class="empty">加载中…</div>';
   if(typeof animDrawerOpen==='function')animDrawerOpen(d);else d.hidden=false;
   fetch('/api/sources/'+fileId+'/pipeline').then(function(r){
@@ -354,10 +344,7 @@ function openPipe(fileId,name){
   }).then(function(o){
     if(request!==pipeRequest)return;
     if(!o.ok||!o.j.ok){document.getElementById('pipeBody').innerHTML='<div class="empty">读取失败：'+escHtml((o.j&&o.j.error)||'平台库不可用')+'</div>';return;}
-    pipeData=o.j.pipeline||{};pipeData.name=name;pipeNode='parse';
-    document.getElementById('pipeBody').innerHTML='<div class="msg" style="margin-bottom:10px">资料 #'+fileId+' · '+stateBadge(pipeData.state)+'</div>'+
-      '<div class="pipe-flow" id="pipeFlow"></div><div class="pipe-detail" id="pipeDetailBox"></div>';
-    renderPipe();
+    pipeData=o.j.pipeline||{};pipeData.name=name;renderPipe();
   }).catch(function(){
     if(request===pipeRequest)document.getElementById('pipeBody').innerHTML='<div class="empty">读取失败：平台库不可用</div>';
   });
@@ -368,7 +355,7 @@ function closePipe(){
 }
 document.getElementById('pipeClose').onclick=closePipe;
 document.getElementById('pipe').addEventListener('click',function(e){if(e.target===this)closePipe();});
-document.addEventListener('keydown',function(e){if(e.key==='Escape')closePipe();});
+document.addEventListener('keydown',function(e){if(e.key==='Escape'&&!document.getElementById('pipe').hidden)closePipe();});
 
 /* 深链 ?state= 过滤（工作台卡片跳转） */
 var qs=new URLSearchParams(location.search);

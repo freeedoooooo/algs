@@ -889,21 +889,15 @@ test('桌面侧栏可折叠、展开、拖宽并支持键盘和双击重置', as
   assert.equal(chat.context.localStorage.getItem('c1_chat_side_width'), '380');
 });
 
-test('移动端侧栏通过汉堡按钮和遮罩打开关闭，不受桌面折叠偏好影响', async () => {
-  const chat = createChat([], {mobile: true, storage: {c1_chat_side_collapsed: 'true'}});
-  for (let i = 0; i < 3; i++) await flush();
-  const document = chat.context.document;
-  const layout = document.getElementById('chatLayout');
-  assert.equal(layout.classList.contains('side-collapsed'), false);
-  assert.equal(layout.classList.contains('side-mobile-open'), false);
-  assert.equal(document.getElementById('sideBackdrop').hidden, true);
-  document.getElementById('mobileSidebarToggle').onclick();
-  assert.equal(layout.classList.contains('side-mobile-open'), true);
-  assert.equal(document.getElementById('sideBackdrop').hidden, false);
-  assert.equal(document.getElementById('mobileSidebarToggle').getAttribute('aria-expanded'), 'true');
-  document.getElementById('sideBackdrop').onclick();
-  assert.equal(layout.classList.contains('side-mobile-open'), false);
-  assert.equal(document.getElementById('sideBackdrop').hidden, true);
+test('聊天页仅保留 PC 侧栏交互并清理移动端控件', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'web', 'chat.html'), 'utf8');
+  const js = fs.readFileSync(path.join(__dirname, '..', 'web', 'chat.js'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, '..', 'web', 'chat.css'), 'utf8');
+  assert.doesNotMatch(html, /id="(?:sideBackdrop|mobileSidebarToggle)"/);
+  assert.doesNotMatch(js, /openMobileSidebar|closeMobileSidebar|side-mobile-open/);
+  assert.doesNotMatch(css, /side-backdrop|mobile-sidebar-toggle/);
+  assert.match(html, /id="sidebarCollapse"/);
+  assert.match(html, /id="sidebarExpand"/);
 });
 
 test('多资料会话使用自定义切换菜单并标记当前资料', async () => {
@@ -990,11 +984,13 @@ test('聊天页已清理重复说明并使用居中人物头像', () => {
   assert.match(html, /xiaowen-avatar-portrait-v3\.png/);
   assert.match(css, /--chat-side-width/);
   assert.match(css, /\.side-resize/);
-  assert.match(html, /描述需求，或直接上传文档。<br>解析和抽取交给我；确认字段映射后，才会写入业务库。/);
+  assert.match(html, /从一份文档开始/);
+  assert.match(html, /上传文件并告诉我需要哪些数据/);
+  assert.match(html, /id="welcomeDescribe"[^>]*>先描述需求<\/button>/);
   assert.doesNotMatch(html, /会话所属项目|我是小文|<select[^>]+id="docSwitcher"/);
   assert.match(html, /<label for="chatProject">所属项目<\/label>/);
   assert.match(html, /id="addExistingDoc"[^>]*>选择已传资料<\/button>/);
   assert.match(html, /id="docSwitcher"[\s\S]*?role="menu"/);
   assert.match(html, /id="sidebarExpand"/);
-  assert.match(html, /id="mobileSidebarToggle"/);
+  assert.doesNotMatch(html, /id="mobileSidebarToggle"/);
 });

@@ -168,7 +168,19 @@ function bindStageLightbox(opts){
     var view=img.closest('.view');
     var label=(view&&view.getAttribute('data-view')==='rect')?'矫正图':'原图';
     srcImg=img;
-    titleEl.textContent=opts.title(img,label);
+    var title=opts.title(img,label);
+    if(window.parent!==window){
+      var svg=wrap.querySelector('svg');
+      window.parent.postMessage({
+        c1StageLightbox:{
+          src:img.currentSrc||img.getAttribute('src'),title:title,
+          width:img.naturalWidth||0,height:img.naturalHeight||0,
+          svg:svg?svg.outerHTML:'',boxesOn:opts.boxesOnOpen(img)
+        }
+      },'*');
+      return;
+    }
+    titleEl.textContent=title;
     openBtn.href=img.getAttribute('src');
     var clone=wrap.cloneNode(true);
     clone.className='lb-content';clone.id='lbContent';
@@ -246,6 +258,16 @@ function bindStageLightbox(opts){
     else if(e.key==='+'||e.key==='=') setScale(scale*1.25);
     else if(e.key==='-') setScale(scale/1.25);
     else if(e.key==='0') fitWindow();
+  });
+  window.addEventListener('message',function(e){
+    if(e.origin!==location.origin||e.source!==window.parent) return;
+    var data=e.data&&e.data.c1LightboxBox;
+    if(!data||!srcImg) return;
+    var box=document.createElement('div');
+    box.className=data.className||'';
+    Object.keys(data.attrs||{}).forEach(function(k){box.setAttribute(k,data.attrs[k]);});
+    close();
+    if(opts.onBoxClick)opts.onBoxClick(box,srcImg);
   });
   return {open:open,close:close};
 }

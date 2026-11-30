@@ -692,21 +692,19 @@ document.getElementById('lzoom').onclick=function(){
 };
 if(window.bindPaneSplit)window.bindPaneSplit(document.getElementById('lstage').parentNode.parentNode,
   document.getElementById('paneResize'),'c1_preview_pane_'+file);
-/* 点图行为跟随光标：悬停命中内容→十字光标单击定位，Alt+单击/空白→放大 */
-var views=document.getElementById('views');
+/* 原图交互统一：单击定位，双击放大；空白处单击不触发任何动作。 */
+var views=document.getElementById('views'),viewClickTimer=null;
 views.addEventListener('mousemove',function(e){
   var img=e.target.closest?e.target.closest('img'):null; if(!img) return;
   var v=img.closest('.view');
   var hit=hitCell(img,e);
   var row=!!(!hit&&hitRow(v,e)>=0);
   var cross=!hit&&!row&&crossView(v);
-  var zoom=e.altKey||!(hit||row||cross);
-  img.style.cursor=zoom?'zoom-in':'crosshair';
+  img.style.cursor=(hit||row||cross)?'crosshair':'default';
   var h=cursorHint();
-  h.textContent=e.altKey?'单击：放大（Alt）':
-    (hit?'单击：定位\nAlt + 单击：放大':
-      (row?'单击：定位本行\nAlt + 单击：放大':
-        (cross?'单击：定位（自动切到有框视图）\nAlt + 单击：放大':'单击：放大')));
+  h.textContent=hit?'单击：定位字段\n双击：放大原图':
+    (row?'单击：定位本行\n双击：放大原图':
+      (cross?'单击：切换到有框视图\n双击：放大原图':'双击：放大原图'));
   h.style.left=Math.min(e.clientX+14,window.innerWidth-h.offsetWidth-8)+'px';
   h.style.top=Math.min(e.clientY+18,window.innerHeight-h.offsetHeight-8)+'px';
   h.classList.add('on');
@@ -716,28 +714,35 @@ views.addEventListener('mouseout',function(e){
   if(img){ hideCursorHint(); img.style.cursor=''; }
 });
 views.addEventListener('click',function(e){
+  clearTimeout(viewClickTimer);
+  if(e.detail>1) return;
   var img=e.target.closest?e.target.closest('img'):null; if(!img) return;
   e.stopPropagation(); hideCursorHint();
-  if(e.altKey){ stagingLb.open(img); return; }
   var v=img.closest('.view');
   var hit=hitCell(img,e);
-  if(hit){ pinField(hit.getAttribute('data-key'),+hit.getAttribute('data-i')); return; }
-  /* 映射转换后无框列/格间空白：行带兜底定位整行，回溯不再退化成纯放大 */
-  var ri=hitRow(v,e);
-  if(ri>=0){ selectRecord(ri); return; }
-  /* 本视图坐标在对侧图像空间（如矫正图）：切视图后按同一屏幕位置重试 */
-  if(crossView(v)){
-    var sp=v.getAttribute('data-space');
-    setView(wantViewOf(sp==='source'?'rectified':'source'));
-    var nv=visibleView(), nimg=nv&&nv.querySelector('img');
-    if(nimg){
-      hit=hitCell(nimg,e);
-      if(hit){ pinField(hit.getAttribute('data-key'),+hit.getAttribute('data-i')); return; }
-      ri=hitRow(nv,e);
-      if(ri>=0){ selectRecord(ri); return; }
-    }
-    return;
+  if(hit){
+    var key=hit.getAttribute('data-key'),index=+hit.getAttribute('data-i');
+    viewClickTimer=setTimeout(function(){pinField(key,index);},220);return;
   }
+  var ri=hitRow(v,e);
+  if(ri>=0){ var rowIndex=ri;viewClickTimer=setTimeout(function(){selectRecord(rowIndex);},220);return; }
+  if(crossView(v)){
+    var sp=v.getAttribute('data-space'),clientX=e.clientX,clientY=e.clientY;
+    viewClickTimer=setTimeout(function(){
+      setView(wantViewOf(sp==='source'?'rectified':'source'));
+      var nv=visibleView(),nimg=nv&&nv.querySelector('img');
+      if(!nimg)return;
+      var nextHit=hitCell(nimg,{clientX:clientX,clientY:clientY});
+      if(nextHit){pinField(nextHit.getAttribute('data-key'),+nextHit.getAttribute('data-i'));return;}
+      var nextRow=hitRow(nv,{clientX:clientX,clientY:clientY});
+      if(nextRow>=0)selectRecord(nextRow);
+    },220);
+  }
+});
+views.addEventListener('dblclick',function(e){
+  clearTimeout(viewClickTimer);
+  var img=e.target.closest?e.target.closest('img'):null; if(!img) return;
+  e.preventDefault();e.stopPropagation();hideCursorHint();
   stagingLb.open(img);
 });
 

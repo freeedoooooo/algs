@@ -13,6 +13,10 @@
 .dashlineage iframe { flex:1; width:100%; border:0; min-height:0; background:var(--c1-surface); }
 .dashlineage iframe[hidden] { display:none; }
 .linemsg { padding:var(--c1-space-4); font-size:var(--c1-font-size-secondary); color:var(--c1-text-muted); text-align:center; }
+body.embed-drawer .topnav,body.embed-drawer .pagehead,body.embed-drawer #hint{display:none}
+body.embed-drawer .pagebody{padding:10px}
+body.embed-drawer .dashlineage{height:calc(100vh - 100px)}
+body.embed-drawer .listwrap{max-height:calc(100vh - 150px)}
 
 .dashmain .toolbar { border-bottom:1px solid var(--c1-border-subtle); margin-bottom:0; padding:6px var(--c1-space-3); }
 .dashmain .toolbar .flab { margin:0; }

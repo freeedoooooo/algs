@@ -12,10 +12,14 @@
     if(r.pending_n+r.edited_n)return {label:'待校验',cls:'pending'};
     return {label:'已通过',cls:'ready'};
   }
+  function drawerButton(label,url,title,width,cls){
+    return '<button type="button" class="'+(cls||'linkbtn')+'" data-result-drawer="'+escHtml(url)+
+      '" data-result-title="'+escHtml(title||label)+'" data-result-width="'+width+'">'+escHtml(label)+'</button>';
+  }
   function actions(r){
-    var base='/preview?file='+r.doc_id+'&result='+r.extract_result_id;
-    if(kind==='extract')return '<a class="btn mini" href="/process?file='+r.doc_id+'&node=extract&amp;result='+r.extract_result_id+'">配置 / 重新抽取</a> <a class="linkbtn" href="'+base+'">查看数据</a>';
-    return '<a class="btn mini" href="'+base+'&amp;view=review">'+(statusOf(r).cls==='ready'?'查看校验':'继续校验')+'</a> <a class="linkbtn" href="'+base+'">查看数据</a>';
+    var base='/preview?file='+r.doc_id+'&result='+r.extract_result_id+'&embed=drawer';
+    if(kind==='extract')return drawerButton('配置 / 重新抽取','/process?file='+r.doc_id+'&node=extract&result='+r.extract_result_id+'&embed=drawer','配置 / 重新抽取','lg','btn mini')+' '+drawerButton('查看数据',base,'数据预览','xl');
+    return drawerButton(statusOf(r).cls==='ready'?'查看校验':'继续校验',base+'&view=review','数据校验','xl','btn mini')+' '+drawerButton('查看数据',base,'数据预览','xl');
   }
   function render(){
     var rows=items.slice().sort(function(a,b){return b.extract_result_id-a.extract_result_id;});
@@ -49,6 +53,11 @@
       document.getElementById('resultEmpty').innerHTML='<b>读取失败</b>'+escHtml(e.message||'平台库不可用');
     });
   }
+  document.getElementById('resultRows').addEventListener('click',function(e){
+    var b=e.target.closest?e.target.closest('[data-result-drawer]'):null;
+    if(!b)return;
+    openFrameDrawer(b.getAttribute('data-result-title'),b.getAttribute('data-result-drawer'),{width:b.getAttribute('data-result-width')||'lg'});
+  });
   document.getElementById('resultRefresh').onclick=load;
   load();
 })();

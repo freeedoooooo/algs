@@ -178,33 +178,35 @@ test('退出排序或开始搜索后隐藏移动控件', async () => {
   assert.doesNotMatch(elements.projectList.innerHTML, /project-count/);
 });
 
-test('list has no detail action and processing opens the pipeline drawer', async () => {
+test('资料详情展示规则、抽取结果和入库目标的完整链路', async () => {
   const {elements} = createSources([
     {ok: true, total: 1, items: [{id: 7, name: '设备台账.pdf', kind: 'pdf', size: 100,
       state: 'to_review', created_at: '2026-11-30', projects: [{id: 1, name: '巡检项目'}]}]},
     {ok: true, pipeline: {state: 'to_review', file_id: 7,
       parse_artifacts: ['解析报告.html'],
       results: [{id: 8, extract_result_id: 8, doc_id: 7, rule_id: 2, rule_name: '巡检抽取',
+        rule_snapshot_json: {output_schema: {fields: [{name: '设备名称'}, {name: '巡检日期'}]}},
         status: 'ready', record_count: 3, review_counts: {confirmed: 2, pending: 1},
         load_binding: {id: 9, extract_result_id: 8, datasource_code: 'biz',
-          target_table: 'inspection_record', status: 'confirmed'}}]}},
+          target_table: 'inspection_record', status: 'confirmed', field_map_json: {'设备名称': 'device_name'}}}]}},
   ]);
   await flush();
   await flush();
   assert.equal(elements.rows.innerHTML.includes('data-detail'), false);
   assert.match(elements.rows.innerHTML, /data-pipe="7"/);
+  assert.match(elements.rows.innerHTML, />详情<\/button>/);
   elements.rows.events.click({target: {closest: selector => selector === '[data-pipe]' ?
     {getAttribute: name => name === 'data-name' ? '设备台账.pdf' : '7'} : null}});
   await flush();
   assert.equal(elements.pipe.hidden, false);
-  assert.match(elements.pipeTitle.textContent, /处理 · 设备台账\.pdf/);
-  assert.match(elements.pipeFlow.innerHTML, /data-pn="extract"/);
-  elements.pipeFlow.onclick({target: {closest: () => ({getAttribute: () => 'extract'})}});
-  assert.match(elements.pipeDetailBox.innerHTML, /node=extract&amp;result=8/);
-  elements.pipeFlow.onclick({target: {closest: () => ({getAttribute: () => 'review'})}});
-  assert.match(elements.pipeDetailBox.innerHTML, /view=review/);
-  elements.pipeFlow.onclick({target: {closest: () => ({getAttribute: () => 'load'})}});
-  assert.match(elements.pipeDetailBox.innerHTML, /node=load&amp;result=8/);
+  assert.match(elements.pipeTitle.textContent, /资料详情 · 设备台账\.pdf/);
+  assert.match(elements.pipeBody.innerHTML, /巡检抽取/);
+  assert.match(elements.pipeBody.innerHTML, /设备名称/);
+  assert.match(elements.pipeBody.innerHTML, /结果 #8/);
+  assert.match(elements.pipeBody.innerHTML, /inspection_record/);
+  assert.match(elements.pipeBody.innerHTML, /device_name/);
+  assert.match(elements.pipeBody.innerHTML, /\/preview\?file=7&result=8&embed=drawer/);
+  assert.match(elements.pipeBody.innerHTML, /\/dashboard\?ds=&table=inspection_record&file=7&result=8&embed=drawer/);
   elements.pipeClose.onclick();
   assert.equal(elements.pipe.hidden, true);
 });
