@@ -246,6 +246,7 @@ function showOk(msg){
 function showErr(msg){
   var b=document.getElementById('err');
   b.textContent=msg; b.hidden=false;
+  document.getElementById('ok').hidden=true;
 }
 
 /* ---- 列表 ---- */

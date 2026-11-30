@@ -47,6 +47,7 @@ function createSources(responses = []) {
     addEventListener() {},
   };
   const requests = [];
+  const drawers = [];
   let projects = [
     {id: 1, name: '默认项目', doc_count: 12},
     {id: 2, name: '设备巡检', doc_count: 5},
@@ -67,6 +68,7 @@ function createSources(responses = []) {
     thumbHtml: () => '',
     KIND_LABEL: {pdf: 'PDF'},
     openPipe() {},
+    openFrameDrawer(title, url, options) { drawers.push({title, url, options}); },
     bindLightbox() {},
     prompt() { throw new Error('不应使用原生项目弹窗'); },
     alert() {},
@@ -97,7 +99,7 @@ function createSources(responses = []) {
     'globalThis.__sourceTest={renderProjects:renderProjects,getProjectId:function(){return projectId;}};' +
     source.slice(index);
   vm.runInNewContext(source, context, {filename: 'sources.js'});
-  return {elements, requests};
+  return {elements, requests, drawers};
 }
 
 function clickTarget(attribute, value) {
@@ -194,12 +196,13 @@ test('资料详情展示规则、抽取结果和入库目标的完整链路', as
   await flush();
   assert.equal(elements.rows.innerHTML.includes('data-detail'), false);
   assert.match(elements.rows.innerHTML, /data-pipe="7"/);
-  assert.match(elements.rows.innerHTML, />详情<\/button>/);
+  assert.match(elements.rows.innerHTML, />查看<\/button>/);
+  assert.match(elements.rows.innerHTML, /data-process="7"/);
   elements.rows.events.click({target: {closest: selector => selector === '[data-pipe]' ?
     {getAttribute: name => name === 'data-name' ? '设备台账.pdf' : '7'} : null}});
   await flush();
   assert.equal(elements.pipe.hidden, false);
-  assert.match(elements.pipeTitle.textContent, /资料详情 · 设备台账\.pdf/);
+  assert.match(elements.pipeTitle.textContent, /查看 · 设备台账\.pdf/);
   assert.match(elements.pipeBody.innerHTML, /巡检抽取/);
   assert.match(elements.pipeBody.innerHTML, /设备名称/);
   assert.match(elements.pipeBody.innerHTML, /结果 #8/);
@@ -209,4 +212,21 @@ test('资料详情展示规则、抽取结果和入库目标的完整链路', as
   assert.match(elements.pipeBody.innerHTML, /\/dashboard\?ds=&table=inspection_record&file=7&result=8&embed=drawer/);
   elements.pipeClose.onclick();
   assert.equal(elements.pipe.hidden, true);
+});
+
+test('资料处理入口在右侧抽屉打开原流程页', async () => {
+  const {elements, drawers} = createSources([
+    {ok: true, total: 1, items: [{id: 7, name: '设备台账.pdf', kind: 'pdf', size: 100,
+      state: 'to_review', created_at: '2026-11-30', projects: []}]},
+  ]);
+  await flush();
+  await flush();
+  elements.rows.events.click({target: {closest: selector => selector === '[data-process]' ?
+    {getAttribute: name => name === 'data-name' ? '设备台账.pdf' : '7'} : null}});
+  assert.equal(drawers.length, 1);
+  assert.equal(drawers[0].title, '处理 · 设备台账.pdf');
+  assert.equal(drawers[0].url, '/process?file=7&embed=drawer');
+  assert.equal(drawers[0].options.width, 'xl');
+  const html = fs.readFileSync(path.join(__dirname, '..', 'web', 'sources.html'), 'utf8');
+  assert.match(html, /id="pipeProcess"[^>]*>处理流程<\/button>/);
 });

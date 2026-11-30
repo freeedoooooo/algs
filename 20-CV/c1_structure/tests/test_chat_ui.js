@@ -550,6 +550,25 @@ test('新会话默认项目可在空白会话切换，已有会话锁定项目',
   assert.equal(project.value, '1');
 });
 
+test('空白会话选择项目后同步发送按钮状态', async () => {
+  const chat = createChat([], {search: ''});
+  await flush();
+  await flush();
+  const project = chat.context.document.getElementById('chatProject');
+  const prompt = chat.context.document.getElementById('prompt');
+  prompt.value = '提取设备名称';
+  prompt.oninput();
+  project.value = '';
+  project.onchange();
+  assert.equal(chat.context.document.getElementById('send').disabled, true);
+  project.value = '1';
+  project.onchange();
+  assert.equal(chat.context.document.getElementById('send').disabled, false);
+  project.value = '';
+  project.onchange();
+  assert.equal(chat.context.document.getElementById('send').disabled, true);
+});
+
 test('已有资料无需附件即可发送自然语言命令', async () => {
   const chat = createChat();
   await flush();
@@ -984,11 +1003,11 @@ test('聊天页已清理重复说明并使用居中人物头像', () => {
   assert.match(html, /xiaowen-avatar-portrait-v3\.png/);
   assert.match(css, /--chat-side-width/);
   assert.match(css, /\.side-resize/);
-  assert.match(html, /从一份文档开始/);
-  assert.match(html, /上传文件并告诉我需要哪些数据/);
-  assert.match(html, /id="welcomeDescribe"[^>]*>先描述需求<\/button>/);
-  assert.doesNotMatch(html, /会话所属项目|我是小文|<select[^>]+id="docSwitcher"/);
-  assert.match(html, /<label for="chatProject">所属项目<\/label>/);
+  assert.match(html, /需要处理什么文档？/);
+  assert.match(html, /上传文档，或直接描述需要抽取的数据。/);
+  assert.match(html, /id="welcomeDescribe"[^>]*>描述需求<\/button>/);
+  assert.doesNotMatch(html, /会话所属项目|我是小文|从一份文档开始|每一步都可确认|<select[^>]+id="docSwitcher"/);
+  assert.match(html, /<label for="chatProject">项目<\/label>/);
   assert.match(html, /id="addExistingDoc"[^>]*>选择已传资料<\/button>/);
   assert.match(html, /id="docSwitcher"[\s\S]*?role="menu"/);
   assert.match(html, /id="sidebarExpand"/);

@@ -13,6 +13,8 @@ var resultDoc=null;
 var traceRecord=new URLSearchParams(location.search).get('index')||'';
 var traceKey=new URLSearchParams(location.search).get('key')||'';
 var pendingTrace=null,pendingBatch=null,batchOn=false,batchItems=[];
+document.getElementById('previewTitle').textContent=reviewView?'数据校验':'数据预览';
+document.title=(reviewView?'数据校验':'数据预览')+' · 结构化工具';
 var embedMode=new URLSearchParams(location.search).get('embed')==='1';
 var drawerMode=new URLSearchParams(location.search).get('embed')==='drawer';
 var reviewView=new URLSearchParams(location.search).get('view')==='review';
@@ -531,7 +533,7 @@ document.getElementById('bulk-confirm').addEventListener('click',function(){
   if(!confirm('确认当前抽取结果全部待审记录（'+idxs.length+' 条）？\n含已修改但未确认的记录；其他结果不受影响。')) return;
   reviewRows(idxs,'confirmed');
 });
-/* 右侧图框：可见态（悬停/钉住/整表网格）才可交互；悬停同步高亮，点击定位左侧 */
+/* 右图叠加框只负责悬停高亮和开关；定位/放大由下方统一手势处理器承接。 */
 document.getElementById('views').addEventListener('mouseover',function(e){
   var rc=e.target.closest?e.target.closest('.cellbox'):null;
   if(rc) hoverCell(+rc.getAttribute('data-i'),rc.getAttribute('data-key'),true);
@@ -541,8 +543,6 @@ document.getElementById('views').addEventListener('mouseout',function(e){
   if(rc) hoverCell(+rc.getAttribute('data-i'),rc.getAttribute('data-key'),false);
 });
 document.getElementById('views').addEventListener('click',function(e){
-  var rc=e.target.closest?e.target.closest('.cellbox'):null;
-  if(rc){ e.stopPropagation(); pinField(rc.getAttribute('data-key'),+rc.getAttribute('data-i')); return; }
   var bt=e.target.closest?e.target.closest('.boxtoggle'):null;
   if(bt){ e.stopPropagation(); toggleBoxes(); }
 });
@@ -715,33 +715,44 @@ views.addEventListener('mouseout',function(e){
 });
 views.addEventListener('click',function(e){
   clearTimeout(viewClickTimer);
-  if(e.detail>1) return;
-  var img=e.target.closest?e.target.closest('img'):null; if(!img) return;
+  if(e.detail>1||(e.target.closest&&e.target.closest('.boxtoggle,[data-view]'))) return;
+  var box=e.target.closest?e.target.closest('.cellbox,.stitchbox'):null;
+  var img=box?box.closest('.view').querySelector('img'):(e.target.closest?e.target.closest('img'):null);
+  if(!img) return;
   e.stopPropagation(); hideCursorHint();
   var v=img.closest('.view');
-  var hit=hitCell(img,e);
+  var hit=box||hitCell(img,e);
   if(hit){
     var key=hit.getAttribute('data-key'),index=+hit.getAttribute('data-i');
-    viewClickTimer=setTimeout(function(){pinField(key,index);},220);return;
+    viewClickTimer=setTimeout(function(){pinField(key,index);},300);return;
   }
   var ri=hitRow(v,e);
-  if(ri>=0){ var rowIndex=ri;viewClickTimer=setTimeout(function(){selectRecord(rowIndex);},220);return; }
+  if(ri>=0){ var rowIndex=ri;viewClickTimer=setTimeout(function(){selectRecord(rowIndex);},300);return; }
   if(crossView(v)){
     var sp=v.getAttribute('data-space'),clientX=e.clientX,clientY=e.clientY;
+    var svg=v.querySelector('svg'),vb=svg&&svg.viewBox&&svg.viewBox.baseVal;
+    var sr=img.getBoundingClientRect(),px=0,py=0;
+    if(vb&&vb.width&&sr.width){px=(clientX-sr.left)/sr.width*vb.width;py=(clientY-sr.top)/sr.height*vb.height;}
     viewClickTimer=setTimeout(function(){
       setView(wantViewOf(sp==='source'?'rectified':'source'));
       var nv=visibleView(),nimg=nv&&nv.querySelector('img');
       if(!nimg)return;
-      var nextHit=hitCell(nimg,{clientX:clientX,clientY:clientY});
+      var nsvg=nv.querySelector('svg'),nvb=nsvg&&nsvg.viewBox&&nsvg.viewBox.baseVal;
+      var nr=nimg.getBoundingClientRect(),nx=clientX,ny=clientY;
+      if(nvb&&nvb.width&&nr.width){nx=nr.left+px/nvb.width*nr.width;ny=nr.top+py/nvb.height*nr.height;}
+      var nextHit=hitCell(nimg,{clientX:nx,clientY:ny});
       if(nextHit){pinField(nextHit.getAttribute('data-key'),+nextHit.getAttribute('data-i'));return;}
-      var nextRow=hitRow(nv,{clientX:clientX,clientY:clientY});
+      var nextRow=hitRow(nv,{clientX:nx,clientY:ny});
       if(nextRow>=0)selectRecord(nextRow);
-    },220);
+    },300);
   }
 });
 views.addEventListener('dblclick',function(e){
   clearTimeout(viewClickTimer);
-  var img=e.target.closest?e.target.closest('img'):null; if(!img) return;
+  if(e.target.closest&&e.target.closest('.boxtoggle,[data-view]')) return;
+  var box=e.target.closest?e.target.closest('.cellbox,.stitchbox'):null;
+  var img=box?box.closest('.view').querySelector('img'):(e.target.closest?e.target.closest('img'):null);
+  if(!img) return;
   e.preventDefault();e.stopPropagation();hideCursorHint();
   stagingLb.open(img);
 });
@@ -986,6 +997,8 @@ window.addEventListener('message',function(e){
   });
   if(ti>=0) pinField(e.data.c1TraceKey.key,ti);
 });
+if((embedMode||drawerMode)&&window.parent!==window)
+  window.parent.postMessage({c1LineageReady:true},'*');
 if(embedMode&&!file){
   document.getElementById('err').hidden=false;
   document.getElementById('err').textContent='缺少 file 参数';

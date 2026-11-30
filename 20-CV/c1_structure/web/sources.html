@@ -46,7 +46,7 @@
   <div class="sources-layout">
     <aside class="panel project-sidebar" aria-label="项目导航">
       <div class="project-side-head">
-        <div><b>项目</b><small>按项目整理资料</small></div>
+        <div><b>项目</b></div>
         <button type="button" class="project-add" id="projectAdd" aria-label="新建项目" title="新建项目">＋</button>
       </div>
       <form class="project-create" id="projectCreate" hidden>
@@ -86,8 +86,7 @@
     </table>
     </div>
     <div class="empty" id="empty" hidden>
-      <b>暂无已登记的文件</b>
-      可点击右上角「上传登记」，或在解析页上传文件，系统将自动登记到这里。
+      <b>暂无资料</b>
     </div>
     <div class="pager" id="pager" hidden>
       <span class="pginfo"></span>
@@ -104,9 +103,13 @@
 <div class="drawer drawer-anim" id="pipe" hidden>
   <div class="dpanel pipe-panel">
     <div class="dhead">
-      <h2 id="pipeTitle">处理资料</h2>
+      <div class="drawer-title-block">
+        <span>资料链路</span>
+        <h2 id="pipeTitle">查看资料</h2>
+      </div>
       <span class="spacer"></span>
-      <button type="button" class="dclose" id="pipeClose">关闭 (Esc)</button>
+      <button type="button" class="btn mini" id="pipeProcess">处理流程</button>
+      <button type="button" class="dclose" id="pipeClose" aria-label="关闭">关闭</button>
     </div>
     <div class="dbody" id="pipeBody"></div>
   </div>

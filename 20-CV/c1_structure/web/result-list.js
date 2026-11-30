@@ -45,7 +45,7 @@
       if(current!==request)return;
       if(j.ok===false)throw new Error(j.error||j.message||'读取失败');
       items=j.items||[];page=1;
-      document.getElementById('resultEmpty').innerHTML=kind==='extract'?'<b>暂无抽取结果</b>完成解析并执行抽取后，结果会自动出现在这里。':'<b>暂无校验结果</b>抽取结果会在这里显示逐条校验进度。';
+      document.getElementById('resultEmpty').innerHTML='<b>暂无结果</b>';
       render();
     }).catch(function(e){
       if(current!==request)return;

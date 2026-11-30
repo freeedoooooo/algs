@@ -11,9 +11,8 @@ var TOP_NAV=[
   {href:'/sources',label:'资料',match:['/sources','/process','/preview']},
   {href:'/parse',label:'解析',match:['/parse']},
   {href:'/extract',label:'抽取',match:['/extract']},
-  {href:'/review',label:'校验',match:['/review']},
-  {href:'/rules',label:'入库',match:['/rules']},
-  {href:'/dashboard',label:'数据看板',match:['/dashboard']},
+  {href:'/review',label:'校验',match:['/review','/review_home']},
+  {href:'/rules',label:'入库',match:['/rules','/dashboard']},
   {href:'/governance',label:'治理',match:['/governance']},
   {href:'/compute',label:'计算',match:['/compute']}
 ];

@@ -4,15 +4,15 @@ var pfId=null, pfName='', pfNode='parse', pfData=null, pfCfg=null, pfRecords=[];
 var pfResultId=null, pfResults=[], pfRules=null, pfRulesLoading=false, pfRulesError='';
 var pfPending={}, pfCfgOpen=false, pfPreResult=null, pfPreError='', pfRuleDetail=null, pfRows=null;
 var pfFileNames={};
-var pfLineageOpen=true, pfLinRidByIndex={}, pfLinColumnFields={};
+var pfLineageOpen=true, pfLinRidByIndex={}, pfLinColumnFields={}, pfLinPending=null;
 var pfWizardLoading=null,pfLoadRequest=0,pfRowsRequest=0,pfReceiptRequest=0;
 var PF_NODES=[['parse','解析'],['extract','抽取'],['review','校验'],['load','入库']];
-var PF_TITLE={parse:'解析参数',extract:'抽取规则',review:'校验规则',load:'入库映射'};
+var PF_TITLE={parse:'解析参数',extract:'抽取规则',review:'记录校验',load:'入库映射'};
 var PF_PRODUCT={parse:'解析报告',extract:'数据记录',review:'校验记录',load:'入库表'};
 var PF_CFG_TIP={
   parse:'仅对本次资料的解析生效；保存后需显式点击「执行解析」才重放。',
   extract:'选择单行规则后显式执行抽取；同资料同规则覆盖自己的结果，其他结果不受影响。',
-  review:'当前校验为逐条人工改值 / 确认 / 拒绝，暂无可调参数；自动化校验规则待实现。',
+  review:'逐条确认、修改或拒绝记录。',
   load:'入库映射按抽取结果独立绑定；配置、预检与执行均不会影响其他结果。'
 };
 var PF_RES_TIP={
@@ -265,8 +265,7 @@ function pfRenderConfig(){
       '<div class="proc-ruledetail" id="pfRuleDetail">'+
       (pfRules?'选择规则查看定义':(pfRulesError||'加载规则详情…'))+'</div>';
   }else if(pfNode==='review'){
-    fields=pfResultPicker()+
-      '<div class="msg">逐条人工改值 / 确认 / 拒绝；批量确认仅作用于所选抽取结果。</div>';
+    fields=pfResultPicker();
   }else{
     var binding=pfCurrentBinding(), result=pfCurrentResult();
     fields=pfResultPicker();
@@ -293,7 +292,7 @@ function pfRenderConfig(){
   }
   box.innerHTML='<div class="proc-bar">'+
     '<div class="proc-bar-l">'+
-      '<b>配置</b>'+pfTip(PF_CFG_TIP[pfNode])+
+      '<b>'+(pfNode==='review'?'结果':'配置')+'</b>'+pfTip(PF_CFG_TIP[pfNode])+
       '<span class="msg" id="pfCfgMsg"></span>'+
     '</div><div class="proc-bar-r">'+
       '<button type="button" class="proc-toggle" id="pfCfgToggle" '+
@@ -491,10 +490,12 @@ function pfLinSelect(key,index,rid,col){
     /* 首次展开：iframe 刚创建，直接带定位参数加载，不能发空窗口消息 */
     frame.src=first;
   }else if(frame.getAttribute('data-src')===base){
-    if(frame.contentWindow) frame.contentWindow.postMessage(
-      {c1TraceKey:{key:key,index:index,extract_result_id:pfResultId}},'*');
+    pfLinPending={key:key,index:index,extract_result_id:pfResultId};
+    if(frame.getAttribute('data-ready')==='true'&&frame.contentWindow)
+      frame.contentWindow.postMessage({c1TraceKey:pfLinPending},'*');
   }else{
     frame.setAttribute('data-src',base);
+    frame.removeAttribute('data-ready');
     frame.src=first;
   }
   pfLinHighlight(key,index,rid,col);
@@ -521,7 +522,16 @@ function pfBindLinCells(){
   });
 }
 function pfOnLinMessage(e){
-  if(!e.data) return;
+  if(e.origin!==location.origin||!e.data) return;
+  if(e.data.c1LineageReady){
+    var readyFrame=document.getElementById('pfLinFrame');
+    if(readyFrame&&e.source===readyFrame.contentWindow){
+      readyFrame.setAttribute('data-ready','true');
+      if(pfLinPending&&readyFrame.contentWindow)
+        readyFrame.contentWindow.postMessage({c1TraceKey:pfLinPending},'*');
+    }
+    return;
+  }
   if(typeof e.data.c1LineageCollapsed==='boolean'){
     var panel=document.getElementById('pfLineage');
     if(panel) panel.classList.toggle('collapsed',e.data.c1LineageCollapsed);
@@ -542,15 +552,16 @@ function pfRecordsHtml(){
     if(pend.length) recs=pend;
   }
   if(!recs.length) return '<div class="empty">暂无记录</div>';
-  recs=recs.slice(0,20);
-  var keys=[];
+  var total=recs.length,allKeys=[];
   recs.forEach(function(r){
-    Object.keys(r.values||{}).forEach(function(k){
-      if(keys.indexOf(k)<0&&keys.length<8) keys.push(k);
-    });
+    Object.keys(r.values||{}).forEach(function(k){if(allKeys.indexOf(k)<0)allKeys.push(k);});
   });
+  recs=recs.slice(0,20);
+  var keys=allKeys.slice(0,8);
   var withState=pfNode==='review';
-  var h='<table class="list proc-records"><thead><tr><th class="seq">#</th>'+
+  var sample=(total>recs.length||allKeys.length>keys.length)?
+    '<div class="proc-sample-note">样本 '+recs.length+' / '+total+' 条 · 显示 '+keys.length+' / '+allKeys.length+' 字段</div>':'';
+  var h=sample+'<table class="list proc-records"><thead><tr><th class="seq">#</th>'+
     (withState?'<th>状态</th>':'')+
     keys.map(function(k){ return '<th>'+escHtml(k)+'</th>'; }).join('')+'</tr></thead><tbody>';
   recs.forEach(function(r){

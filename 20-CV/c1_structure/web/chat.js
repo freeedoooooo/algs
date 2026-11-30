@@ -285,11 +285,11 @@
       select.value=currentProjectId;
       select.disabled=busy||!!threadId;
       try{collapsedProjects=JSON.parse(localStorage.getItem('c1_collapsed_projects')||'{}')||{};}catch(_err){collapsedProjects={};}
-      historyItems=threads;renderRecentTasks();
+      historyItems=threads;renderRecentTasks();updateSend();
     }).catch(function(){
       if(request!==historyRequest)return;
       $('recentTasks').innerHTML='<div class="side-empty">会话历史暂不可用</div>';
-      $('showMoreHistory').hidden=true;
+      $('showMoreHistory').hidden=true;updateSend();
     });
   }
   function setFiles(list){
@@ -1139,7 +1139,7 @@
       localStorage.setItem('c1_project_id',String(result.id));refreshRecentTasks();
     }).catch(function(err){alert(err.message||'创建项目失败');});
   };
-  $('chatProject').onchange=function(){if(!busy&&!threadId){currentProjectId=this.value;localStorage.setItem('c1_project_id',currentProjectId);}};
+  $('chatProject').onchange=function(){if(!busy&&!threadId){currentProjectId=this.value;localStorage.setItem('c1_project_id',currentProjectId);updateSend();}};
   $('historySearch').oninput=function(){historyQuery=this.value.trim().toLowerCase();historyLimit=10;renderRecentTasks();};
   $('showMoreHistory').onclick=function(){if(!busy){historyLimit+=10;renderRecentTasks();}};
   $('prompt').oninput=updateSend;

@@ -13,17 +13,13 @@
 <body>
 <nav class="topnav" aria-label="全局导航"></nav>
 <div class="pagebody">
-  <div class="pagehead"><h1>入库</h1>
-    <span class="hint" tabindex="0" data-tip="入库目标维护可复用的业务库与业务表；入库结果按抽取结果独立配置与执行。&#10;只有向导最后明确确认后才会写入业务数据库。">?</span>
-  </div>
-  <div class="stage-tabs" data-stage-tabs role="tablist" aria-label="入库阶段">
-    <button type="button" data-stage-tab="target" role="tab" aria-controls="loadTargetPanel" aria-selected="true">入库目标</button>
+  <div class="stage-tabs" data-stage-tabs role="tablist" aria-label="入库">
+    <button type="button" data-stage-tab="target" role="tab" aria-controls="loadTargetPanel" aria-selected="true">入库目标<span class="hint" tabindex="0" data-tip="维护业务库与已有业务表元数据，不创建或删除业务表。">?</span></button>
     <button type="button" data-stage-tab="results" role="tab" aria-controls="loadResultsPanel" aria-selected="false">入库结果</button>
   </div>
   <div class="banner err" id="err" hidden></div>
   <div class="banner info" id="ok" hidden></div>
   <section class="panel" id="loadTargetPanel" data-stage-panel="target" role="tabpanel">
-    <div class="section-head"><b>目标配置</b><span class="muted">仅维护业务库坐标与已有物理表元数据，不创建或删除业务表</span></div>
     <div class="loadwrap">
       <div class="panel dspanel">
         <div class="dshead"><b>业务库</b><span class="spacer"></span>
@@ -38,22 +34,21 @@
             <th>列数</th><th>绑定引用</th><th>操作</th></tr></thead>
           <tbody id="maprows"></tbody>
         </table>
-        <div class="empty" id="mapempty" hidden><b>该业务库还没有业务表</b>选择已有物理表并读取列元数据；这里不会创建或删除物理表。</div>
-        <div class="empty" id="mapnone"><b>请先在左侧选择一个业务库</b>点击业务库，查看其下可复用的目标表。</div>
+        <div class="empty" id="mapempty" hidden><b>暂无业务表</b></div>
+        <div class="empty" id="mapnone"><b>请选择业务库</b></div>
         <div class="pager" id="mappager" hidden><span class="pginfo"></span>
           <button type="button" class="pgprev">上一页</button><button type="button" class="pgnext">下一页</button></div>
       </div>
     </div>
   </section>
   <section class="panel workpanel" id="loadResultsPanel" data-stage-panel="results" role="tabpanel" hidden>
-    <div class="dshead"><b>入库结果</b><span class="flow">校验 → 配置映射 → 预检 → 确认写入</span><span class="spacer"></span>
-      <span class="muted">记录与门禁实时取自校验台账</span></div>
+    <div class="dshead"><b>入库结果</b><span class="flow">校验 → 映射 → 预检 → 写入</span><span class="spacer"></span></div>
     <table class="list" id="worktable" hidden>
       <thead><tr><th class="seq">序号</th><th>抽取结果</th><th>所属资料</th><th>记录 / 门禁</th>
         <th>目标表</th><th>写入 / 去重</th><th>状态</th><th>下一步</th></tr></thead>
       <tbody id="workrows"></tbody>
     </table>
-    <div class="empty" id="workempty" hidden><b>暂无可入库的抽取结果</b>完成抽取与校验后，结果会自动出现在这里。</div>
+    <div class="empty" id="workempty" hidden><b>暂无可入库结果</b></div>
     <div class="pager" id="workpager" hidden><span class="pginfo"></span>
       <button type="button" class="pgprev">上一页</button><button type="button" class="pgnext">下一页</button></div>
   </section>

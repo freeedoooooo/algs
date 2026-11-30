@@ -8,12 +8,14 @@
 <link rel="stylesheet" href="/static/stage.css">
 <link rel="stylesheet" href="/static/preview.css">
 <link rel="stylesheet" href="/static/wizard.css">
+<link rel="stylesheet" href="/static/hint.css">
 </head>
 <body>
 <nav class="topnav" aria-label="全局导航"></nav>
 <div class="pagebody wide">
   <div class="pagehead">
-    <h1>数据预览</h1>
+    <h1 id="previewTitle">数据预览</h1>
+    <span class="hint" tabindex="0" data-tip="双击单元格修改；✓ 确认、✗ 拒绝。单击或悬停查看血缘，双击原图放大。">?</span>
     <span class="mono" id="filetag"></span>
     <span id="tplbadge"></span>
     <span class="spacer"></span>
@@ -26,8 +28,7 @@
     <button type="button" class="btn ghost mini" id="rcbtn" hidden>回执 / 隔离</button>
     <a class="btn ghost mini" id="filelink" href="/sources">返回</a>
   </div>
-  <div class="banner info" id="modebanner">双击单元格修改取值，记录自动转为「已修改」；✓ 确认 · ✗ 拒绝
-单击或悬停查看血缘追溯；悬停列名 / 数据格 / 回溯框查看字段映射</div>
+  <div class="banner info" id="modebanner" hidden></div>
   <div class="banner err" id="err" hidden></div>
   <div class="filetabs" id="filetabs" hidden></div>
   <div class="reviewbar" id="reviewbar" hidden>
@@ -41,7 +42,7 @@
         <thead id="rechead"></thead>
         <tbody id="recrows"></tbody>
       </table>
-      <div class="empty" id="empty" hidden><b>暂无解析记录</b>该文件未解析出表格数据。</div>
+      <div class="empty" id="empty" hidden><b>暂无记录</b></div>
     </div>
     <div class="pane-resize" id="paneResize" role="separator" aria-label="调整数据与源文件宽度" aria-orientation="vertical" aria-valuemin="25" aria-valuemax="75" aria-valuenow="50" title="拖动调整宽度；双击恢复等宽"></div>
     <aside class="panel lineage" id="lineage" hidden>
@@ -96,6 +97,7 @@
   </div>
 </div>
 <script src="/static/shell.js"></script>
+<script src="/static/hint.js"></script>
 <script src="/static/wizard.js"></script>
 <script src="/static/stage.js"></script>
 <script src="/static/pane-split.js"></script>

@@ -45,7 +45,7 @@ header .sub{color:#6b7688;font-size:12px;display:flex;align-items:center;gap:6px
   border:1px solid #d8e0ed;background:#fff;color:#1f2738}
 .ctab.on{background:#2563eb;border-color:#2563eb;color:#fff}
 .tabpanel[hidden]{display:none}
-.stage:not(.noboxes) .box{pointer-events:all;cursor:crosshair}
+.stage:not(.noboxes) .box{pointer-events:none}
 /* 统一页签面板：可收起 details + 对齐标题栏 + 滚动盒；辅助内容走弹窗不占版面 */
 .tabpanel>.panel{margin:0}
 .panel{border:1px solid #e2e7f0;border-radius:8px;background:#fff}

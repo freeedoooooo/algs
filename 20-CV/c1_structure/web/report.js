@@ -200,7 +200,22 @@ document.querySelectorAll('td.cell,th.cell').forEach(function(el){
   });
 });
 
-/* 反向定位：图上单元格框 → 表格单元格。悬停临时高亮，点击切表格 tab/子页签 + 滚动钉住。
+function bindBoxGesture(el,locate){
+  var timer=null;
+  el.addEventListener('click',function(e){
+    e.stopPropagation();
+    clearTimeout(timer);
+    if(e.detail>1) return;
+    timer=setTimeout(locate,300);
+  });
+  el.addEventListener('dblclick',function(e){
+    e.preventDefault();e.stopPropagation();clearTimeout(timer);hideCursorHint();
+    var img=el.closest('.view').querySelector('img');
+    if(img)reportLb.open(img);
+  });
+}
+
+/* 反向定位：图上单元格框 → 表格单元格。悬停临时高亮，单击切表格 tab/子页签 + 滚动钉住。
    框默认隐藏，可见态（整表网格/钉住）才可交互；隐藏态的反向定位走图片点击命中测试 hitCell。 */
 document.querySelectorAll('.cellbox').forEach(function(r){
   r.addEventListener('mouseenter',function(){
@@ -211,8 +226,7 @@ document.querySelectorAll('.cellbox').forEach(function(r){
     matchingCells(card,r).forEach(function(x){x.classList.add('hv');});
   });
   r.addEventListener('mouseleave',function(){clearHover(cardOf(r));});
-  r.addEventListener('click',function(e){
-    e.stopPropagation();
+  bindBoxGesture(r,function(){
     var card=cardOf(r),was=r.classList.contains('pin');
     clearPin(card);clearHover(card);
     if(was) return;
@@ -238,8 +252,7 @@ document.querySelectorAll('.stitchbox').forEach(function(r){
     scells().forEach(function(x){x.classList.add('hv');});
   });
   r.addEventListener('mouseleave',function(){clearScellHover(fileCardOf(r));});
-  r.addEventListener('click',function(e){
-    e.stopPropagation();
+  bindBoxGesture(r,function(){
     var card=cardOf(r),fc=fileCardOf(r),was=r.classList.contains('pin');
     clearPin(fc);clearScellHover(fc);
     if(was) return;
@@ -343,7 +356,7 @@ document.querySelectorAll('.stage .imgwrap img').forEach(function(img){
     clearTimeout(clickTimer);
     clickTimer=setTimeout(function(){
       hit.dispatchEvent(new MouseEvent('click',{bubbles:true}));
-    },220);
+    },300);
   });
   img.addEventListener('dblclick',function(e){
     e.preventDefault();e.stopPropagation();clearTimeout(clickTimer);

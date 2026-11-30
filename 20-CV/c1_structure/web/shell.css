@@ -94,6 +94,8 @@ textarea:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--c1-prima
 .stage-tabs [data-stage-tab]:hover{color:var(--c1-primary);background:var(--c1-surface-hover)}
 .stage-tabs [data-stage-tab].on{color:var(--c1-primary);font-weight:600}
 .stage-tabs [data-stage-tab].on::after{content:"";position:absolute;left:10px;right:10px;bottom:-1px;height:2px;background:var(--c1-primary)}
+.stage-tabs [data-stage-tab]{display:inline-flex;align-items:center;gap:6px}
+.stage-tabs [data-stage-tab] .hint{position:static;margin-left:0}
 [data-stage-panel][hidden]{display:none!important}
 .cellsub{font-size:11px;color:var(--c1-text-muted);margin-top:3px}
 .muted{color:var(--c1-text-faint);font-size:var(--c1-font-size-meta);font-weight:400}

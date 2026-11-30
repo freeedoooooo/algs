@@ -1,5 +1,1 @@
-/* web/review.css — 校验占位页：只优化排版，内容保持简洁 */
-.review-intro .msg{margin:0;padding:var(--c1-space-3) var(--c1-space-4) var(--c1-space-4);line-height:1.8;
-  font-size:var(--c1-font-size-secondary)}
-.review-intro .msg b{color:var(--c1-text);font-weight:600}
-.review-intro .msg .linkbtn{font-size:var(--c1-font-size-secondary);padding:0 3px;vertical-align:baseline}
+/* web/review.css — 校验结果页私有样式 */

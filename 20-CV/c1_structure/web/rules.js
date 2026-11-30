@@ -14,7 +14,7 @@ function api(method,url,body){
   });});
 }
 function showOk(msg){var b=document.getElementById('ok');b.textContent=msg;b.hidden=false;document.getElementById('err').hidden=true;}
-function showErr(msg){var b=document.getElementById('err');b.textContent=msg;b.hidden=false;}
+function showErr(msg){var b=document.getElementById('err');b.textContent=msg;b.hidden=false;document.getElementById('ok').hidden=true;}
 function dsById(id){return dss.filter(function(d){return d.id===id;})[0]||null;}
 function ltById(id){return maps.filter(function(t){return t.id===id;})[0]||null;}
 function bindingOf(resultId){return bindings.filter(function(b){return b.extract_result_id===resultId;})[0]||null;}
@@ -36,7 +36,7 @@ function workActions(r,b){
   if(status==='failed')
     return '<button type="button" class="btn mini" data-retry="'+rid+'">重新规划</button> <button type="button" class="linkbtn" data-receipt="'+rid+'">先看回执</button>';
   if(!gatePassed(r))
-    return '<a class="btn mini" href="'+resultUrl(r,'preview')+'">去校验</a> <a class="linkbtn" href="'+resultUrl(r,'preview')+'">查看结果</a>';
+    return '<a class="btn mini" href="'+resultUrl(r,'preview')+'&view=review">去校验</a> <a class="linkbtn" href="'+resultUrl(r,'preview')+'">查看结果</a>';
   return '<button type="button" class="btn mini" data-configure="'+rid+'">'+(b?'继续配置':'配置入库')+'</button> <a class="linkbtn" href="'+resultUrl(r,'preview')+'">查看结果</a>';
 }
 function renderWork(){

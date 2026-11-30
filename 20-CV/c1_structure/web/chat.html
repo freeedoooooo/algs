@@ -87,30 +87,24 @@
       <div class="welcome" id="welcome">
         <section class="welcome-card" aria-labelledby="welcomeTitle">
           <div class="welcome-main">
-            <div class="welcome-icon"><img src="/static/assets/xiaowen-avatar-portrait-v3.png" alt="" width="64" height="64"></div>
-            <span class="welcome-kicker">小文 · 智能文档助理</span>
-            <h2 id="welcomeTitle">从一份文档开始</h2>
-            <p>上传文件并告诉我需要哪些数据，我会完成解析、抽取和字段核对。<br>你确认入库目标后，数据才会写入业务库。</p>
+            <div class="welcome-icon"><img src="/static/assets/xiaowen-avatar-portrait-v3.png" alt="" width="56" height="56"></div>
+            <h2 id="welcomeTitle">需要处理什么文档？</h2>
+            <p>上传文档，或直接描述需要抽取的数据。</p>
             <div class="welcome-actions">
               <button type="button" class="btn welcome-upload" id="welcomeUpload">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4m-4 4 4-4 4 4M5 15v4h14v-4"/></svg>
                 上传文档
               </button>
-              <button type="button" class="btn ghost" id="welcomeDescribe">先描述需求</button>
+              <button type="button" class="btn ghost" id="welcomeDescribe">描述需求</button>
             </div>
           </div>
           <div class="welcome-project" id="newChatProject">
-            <div><label for="chatProject">所属项目</label><small>创建后不可更改</small></div>
+            <label for="chatProject">项目</label>
             <select id="chatProject" required aria-label="所属项目">
               <option value="">请选择项目</option>
             </select>
           </div>
-          <div class="welcome-assurance">
-            <span class="assurance-icon" aria-hidden="true">✓</span>
-            <span><b>每一步都可确认</b><small>解析与抽取结果会先展示，入库前需要你确认字段映射。</small></span>
-          </div>
         </section>
-        <div class="welcome-capabilities"><span>多格式文档</span><span>多规则抽取</span><span>确认后入库</span></div>
       </div>
     </div>
     <div class="composer-wrap" id="composerWrap">

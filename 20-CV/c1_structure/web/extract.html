@@ -11,18 +11,14 @@
 <body data-result-kind="extract">
 <nav class="topnav" aria-label="全局导航"></nav>
 <div class="pagebody">
-  <div class="pagehead">
-    <h1>抽取规则</h1>
-    <span class="hint" tabindex="0" data-tip="抽取规则只描述文档读取方式，产出中文逻辑字段，不关联数据库表或物理列。">?</span>
-  </div>
-  <div class="stage-tabs" data-stage-tabs role="tablist" aria-label="抽取阶段">
-    <button type="button" data-stage-tab="rules" role="tab" aria-controls="extractRulesPanel" aria-selected="true">抽取规则</button>
-    <button type="button" data-stage-tab="results" role="tab" aria-controls="extractResultsPanel" aria-selected="false">抽取结果</button>
+  <div class="stage-tabs" data-stage-tabs role="tablist" aria-label="抽取">
+    <button type="button" data-stage-tab="rules" role="tab" aria-controls="extractRulesPanel" aria-selected="true">规则<span class="hint" tabindex="0" data-tip="定义文档读取方式与中文逻辑字段，不关联业务表。">?</span></button>
+    <button type="button" data-stage-tab="results" role="tab" aria-controls="extractResultsPanel" aria-selected="false">结果</button>
   </div>
   <div class="banner err" id="err" hidden></div>
   <div class="banner info" id="ok" hidden></div>
   <section class="panel" id="extractRulesPanel" data-stage-panel="rules" role="tabpanel">
-    <div class="section-head"><b>规则列表</b><span class="spacer"></span><div class="toolbar">
+    <div class="section-head"><span class="spacer"></span><div class="toolbar">
       <input type="search" id="q" placeholder="搜索规则名 / 说明…">
       <button type="button" class="btn" id="newbtn">新建规则</button>
     </div></div>
@@ -40,13 +36,13 @@
     </div>
   </section>
   <section class="panel" id="extractResultsPanel" data-stage-panel="results" role="tabpanel" hidden>
-    <div class="section-head"><b>抽取结果</b><span class="muted">按资料与规则汇总每次抽取</span><span class="spacer"></span>
+    <div class="section-head"><span class="spacer"></span>
       <button type="button" class="btn mini ghost" id="resultRefresh">刷新</button></div>
     <table class="list" id="resultTable" hidden>
       <thead><tr><th class="seq">序号</th><th>抽取结果</th><th>所属资料</th><th>规则</th><th>记录</th><th>状态</th><th>操作</th></tr></thead>
       <tbody id="resultRows"></tbody>
     </table>
-    <div class="empty" id="resultEmpty" hidden><b>暂无抽取结果</b>完成解析并执行抽取后，结果会自动出现在这里。</div>
+    <div class="empty" id="resultEmpty" hidden><b>暂无结果</b></div>
     <div class="pager" id="resultPager" hidden><span class="pginfo"></span>
       <button type="button" class="pgprev">上一页</button><button type="button" class="pgnext">下一页</button></div>
   </section>

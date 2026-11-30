@@ -89,7 +89,7 @@ test('extraction result list shows empty and failed results with correct actions
   ]);
   await new Promise(resolve => setTimeout(resolve, 0));
   assert.match(elements.resultRows.innerHTML, /抽取失败/);
-  assert.match(elements.resultRows.innerHTML, /node=extract&amp;result=2/);
+  assert.match(elements.resultRows.innerHTML, /data-result-drawer="\/process\?file=5&node=extract&result=2&embed=drawer"/);
   assert.doesNotMatch(elements.resultRows.innerHTML, /查看校验/);
   assert.equal(elements.resultEmpty.hidden, true);
 });
@@ -109,10 +109,19 @@ test('review result list distinguishes empty, rejected and pending results', asy
   assert.match(elements.resultRows.innerHTML, /view=review/);
 });
 
+test('空结果列表保持简洁，不注入长说明', async () => {
+  for (const kind of ['extract', 'review']) {
+    const elements = resultContext(kind, []);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.equal(elements.resultEmpty.innerHTML, '<b>暂无结果</b>');
+    assert.equal(elements.resultEmpty.hidden, false);
+  }
+});
+
 test('all stage pages load tab scripts and preserve tab state in HTML', () => {
   const expectations = {
     'extract.html': ['data-stage-panel="rules"', 'data-stage-panel="results"', 'stage-tabs.js', 'result-list.js'],
-    'review_home.html': ['data-stage-panel="rules"', 'data-stage-panel="results"', 'stage-tabs.js', 'result-list.js'],
+    'review_home.html': ['data-stage-panel="results"', 'result-list.js', 'hint.js'],
     'rules.html': ['data-stage-panel="target"', 'data-stage-panel="results"', 'stage-tabs.js'],
   };
   for (const [file, needles] of Object.entries(expectations)) {
