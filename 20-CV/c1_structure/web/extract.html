@@ -22,13 +22,14 @@
       <input type="search" id="q" placeholder="搜索规则名 / 说明…">
       <button type="button" class="btn" id="newbtn">新建规则</button>
     </div></div>
-    <table class="list">
+    <table class="list" id="rulesTable">
       <thead><tr>
         <th class="seq">序号</th><th>规则ID</th><th>规则名</th><th>说明</th><th>字段数</th>
-        <th>更新时间</th><th>操作</th>
+        <th>更新时间</th><th class="col-act">操作</th>
       </tr></thead>
       <tbody id="rows"></tbody>
     </table>
+    <div class="empty" id="ruleEmpty" hidden><b>暂无规则</b></div>
     <div class="pager" id="pager" hidden>
       <span class="pginfo"></span>
       <button type="button" class="pgprev">上一页</button>
@@ -39,7 +40,7 @@
     <div class="section-head"><span class="spacer"></span>
       <button type="button" class="btn mini ghost" id="resultRefresh">刷新</button></div>
     <table class="list" id="resultTable" hidden>
-      <thead><tr><th class="seq">序号</th><th>抽取结果</th><th>所属资料</th><th>规则</th><th>记录</th><th>状态</th><th>操作</th></tr></thead>
+      <thead><tr><th class="seq">序号</th><th>所属资料</th><th>抽取规则</th><th>抽取结果</th><th>记录</th><th>状态</th><th>操作</th></tr></thead>
       <tbody id="resultRows"></tbody>
     </table>
     <div class="empty" id="resultEmpty" hidden><b>暂无结果</b></div>

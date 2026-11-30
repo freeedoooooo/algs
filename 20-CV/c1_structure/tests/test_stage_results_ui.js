@@ -100,6 +100,21 @@ test('extraction result list shows empty and failed results with correct actions
   assert.equal(elements.resultEmpty.hidden, true);
 });
 
+test('抽取与校验结果均按资料、抽取规则、结果排列', async () => {
+  const item = {extract_result_id: 2, doc_id: 5, name: '银行流水', status: 'ready',
+    records_n: 1, confirmed_n: 1, pending_n: 0, edited_n: 0, rejected_n: 0,
+    rule_id: 8, rule: {name: '流水规则'}};
+  for (const kind of ['extract', 'review']) {
+    const elements = resultContext(kind, [item]);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    const html = elements.resultRows.innerHTML;
+    assert.ok(html.indexOf('银行流水') < html.indexOf('流水规则'));
+    assert.ok(html.indexOf('流水规则') < html.indexOf('抽取结果 #2'));
+  }
+  assert.ok(read('extract.html').includes('<th>所属资料</th><th>抽取规则</th><th>抽取结果</th>'));
+  assert.ok(read('review_home.html').includes('<th>所属资料</th><th>抽取规则</th><th>抽取结果</th>'));
+});
+
 test('review result list distinguishes empty, rejected and pending results', async () => {
   const elements = resultContext('review', [
     {extract_result_id: 1, doc_id: 5, records_n: 0, status: 'ready'},
@@ -188,4 +203,34 @@ test('处理节点把当前待处理环节标蓝，已完成标绿，未来环�
   }
   assert.match(read('process.js'), /dis=busy\|\|st==='loaded'/);
   assert.match(read('home.css'), /#todorows \.desc\{[^}]*white-space:nowrap/);
+});
+
+test('追溯定位激活资料卡时自动滚入可见区', () => {
+  const source = read('compute.js');
+  const start = source.indexOf('function setActiveLineageCard(');
+  const end = source.indexOf('\n  function findRelatedLineageCard(', start);
+  const calls = [];
+  const previous = {classList: {remove: name => calls.push(['remove', name])}};
+  const card = {
+    classList: {add: name => calls.push(['add', name])},
+    scrollIntoView: options => calls.push(['scroll', options]),
+  };
+  const context = {
+    lineageState: {activeCard: previous},
+    document: {querySelectorAll: selector => {
+      assert.equal(selector, '#lineage-upstream .lineage-upstream-card.is-active');
+      return [previous];
+    }},
+  };
+  vm.runInNewContext(source.slice(start, end), context);
+  context.setActiveLineageCard(card);
+  assert.equal(context.lineageState.activeCard, card);
+  assert.deepEqual(calls.map(call => call[0]), ['remove', 'add', 'scroll']);
+  assert.equal(calls[0][1], 'is-active');
+  assert.equal(calls[1][1], 'is-active');
+  assert.equal(calls[2][1].block, 'nearest');
+  assert.equal(calls[2][1].inline, 'nearest');
+  context.setActiveLineageCard(null);
+  assert.equal(context.lineageState.activeCard, null);
+  assert.equal(calls.filter(call => call[0] === 'scroll').length, 1);
 });

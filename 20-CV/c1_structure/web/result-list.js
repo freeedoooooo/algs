@@ -35,10 +35,12 @@
     document.getElementById('resultEmpty').hidden=!!rows.length;
     document.getElementById('resultRows').innerHTML=info.rows.map(function(r,i){
       var st=statusOf(r),counts=r.pending_n+r.edited_n;
-      return '<tr><td class="seq">'+seqNo(info,i)+'</td><td><b>抽取结果 #'+r.extract_result_id+'</b>'+
-        '<span class="cell-meta"> · '+escHtml(r.created_at||'—')+'</span></td>'+
-        '<td class="left"><a class="linkbtn" href="/sources?focus='+encodeURIComponent(r.doc_id)+'">#'+r.doc_id+' · '+escHtml(r.name||'—')+'</a></td>'+
-        '<td class="left"><a class="linkbtn" href="/extract?rule='+encodeURIComponent(r.rule_id)+'">'+escHtml((r.rule&&r.rule.name)||('规则 #'+r.rule_id))+'</a></td>'+
+      var result='<td><b>抽取结果 #'+r.extract_result_id+'</b>'+
+        '<span class="cell-meta"> · '+escHtml(r.created_at||'—')+'</span></td>';
+      var source='<td class="left"><a class="linkbtn" href="/sources?focus='+encodeURIComponent(r.doc_id)+'">#'+r.doc_id+' · '+escHtml(r.name||'—')+'</a></td>';
+      var rule='<td class="left"><a class="linkbtn" href="/extract?rule='+encodeURIComponent(r.rule_id)+'">'+escHtml((r.rule&&r.rule.name)||('抽取规则 #'+r.rule_id))+'</a></td>';
+      var lead=source+rule+result;
+      return '<tr><td class="seq">'+seqNo(info,i)+'</td>'+lead+
         '<td class="num">'+r.records_n+'<span class="cell-meta">'+(r.records_n?(' · 已确认 '+r.confirmed_n+(counts?' · 待审 '+counts:'')+(r.rejected_n?' · 拒绝 '+r.rejected_n:'')):'')+'</span></td>'+
         '<td><span class="wstatus '+st.cls+'">'+escHtml(st.label)+'</span></td>'+
         '<td>'+actions(r)+'</td></tr>';

@@ -27,8 +27,8 @@
   border-bottom:1px solid var(--c1-border-subtle)}
 .vrow:last-child{border-bottom:0}
 .vrow .spacer{flex:1}
-.desc{color:var(--c1-text-muted);display:inline-block;max-width:320px;overflow:hidden;
-  text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}
+#rows .desc{display:block;max-width:100%;min-width:0;color:var(--c1-text-muted);
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle}
 #emsg{color:var(--c1-danger)}
 .modetabs{display:flex;gap:0;border-bottom:1px solid var(--c1-border);margin-bottom:var(--c1-space-3);
   overflow-x:auto}

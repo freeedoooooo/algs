@@ -921,7 +921,10 @@
     Array.prototype.forEach.call(document.querySelectorAll('#lineage-upstream .lineage-upstream-card.is-active'),function(el){
       el.classList.remove('is-active');
     });
-    if(card)card.classList.add('is-active');
+    if(card){
+      card.classList.add('is-active');
+      card.scrollIntoView({block:'nearest',inline:'nearest'});
+    }
     if(lineageState)lineageState.activeCard=card||null;
   }
   function findRelatedLineageCard(scope,id){

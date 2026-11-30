@@ -257,6 +257,10 @@ function render(){
   });
   var info=pageSlice(list,page,size);
   page=info.page;
+  document.getElementById('rulesTable').hidden=!list.length;
+  var empty=document.getElementById('ruleEmpty');
+  empty.hidden=!!list.length;
+  empty.innerHTML='<b>'+(q?'未找到匹配规则':'暂无规则')+'</b>';
   rows.innerHTML=info.rows.map(function(r,i){
     return '<tr>'+
       '<td class="seq">'+seqNo(info,i)+'</td>'+
@@ -266,8 +270,8 @@ function render(){
         escHtml(r.description||'—')+'</span></td>'+
       '<td class="num">'+(((r.output_schema_json||{}).fields||[]).length)+'</td>'+
       '<td class="num">'+fmtTime(r.updated_at)+'</td>'+
-      '<td><div class="ledger-actions">'+
-        '<button type="button" class="linkbtn" data-edit="'+r.id+'">编辑</button>'+
+      '<td class="col-act"><div class="ledger-actions">'+
+        '<button type="button" class="btn mini" data-edit="'+r.id+'">编辑</button>'+
         '<button type="button" class="linkbtn danger" data-del="'+r.id+
         '" data-name="'+escHtml(r.name)+'">删除</button>'+
       '</div></td></tr>';
