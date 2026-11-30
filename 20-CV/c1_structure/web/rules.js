@@ -42,8 +42,8 @@ function workActions(r,b){
   if(status==='failed')
     return workButton('重试','重新规划入库 · 结果 #'+rid,'data-retry="'+rid+'"',true)+workButton('回执','入库回执与隔离记录','data-receipt="'+rid+'"');
   if(!gatePassed(r))
-    return workLink('查看','查看抽取数据 · 结果 #'+rid,resultUrl(r,'preview'),false)+workLink('校验','校验抽取数据 · 结果 #'+rid,resultUrl(r,'preview')+'&view=review',true);
-  return workLink('查看','查看抽取数据 · 结果 #'+rid,resultUrl(r,'preview'),false)+workButton(b?'继续':'配置',(b?'继续配置入库':'配置入库')+' · 结果 #'+rid,'data-configure="'+rid+'"',true);
+    return workLink('查看','查看抽取数据 · 结果 #'+rid,resultUrl(r,'preview'),true)+workLink('校验','校验抽取数据 · 结果 #'+rid,resultUrl(r,'preview')+'&view=review',true);
+  return workLink('查看','查看抽取数据 · 结果 #'+rid,resultUrl(r,'preview'),true)+workButton(b?'继续':'配置',(b?'继续配置入库':'配置入库')+' · 结果 #'+rid,'data-configure="'+rid+'"',true);
 }
 function renderWork(){
   var rows=ledger.slice().sort(function(a,b){return b.extract_result_id-a.extract_result_id;});
@@ -107,8 +107,9 @@ function renderMaps(){
   document.getElementById('mapnone').hidden=!!d;document.getElementById('maptable').hidden=!d||!list.length;
   document.getElementById('mapempty').hidden=!d||list.length>0;
   document.getElementById('maprows').innerHTML=info.rows.map(function(m,i){
+    var dashboard='/dashboard?ds='+encodeURIComponent(m.datasource_id)+'&table='+encodeURIComponent(m.target_table)+'&lt='+encodeURIComponent(m.code)+'&embed=drawer';
     return '<tr><td class="seq">'+seqNo(info,i)+'</td><td class="mono">'+m.id+'</td>'+
-      '<td class="left"><button type="button" class="linkbtn" data-viewmap="'+m.id+'">'+escHtml(m.target_table)+'</button></td>'+
+      '<td class="left"><button type="button" class="linkbtn" data-dashboard="'+escHtml(dashboard)+'" data-dashboard-title="'+escHtml(m.target_table)+'">'+escHtml(m.target_table)+'</button></td>'+
       '<td class="left mono">'+escHtml(m.code)+'</td>'+
       '<td class="num">'+(m.fields||[]).length+'</td><td class="num">'+bindings.filter(function(b){return b.table_code===m.code;}).length+'</td>'+
       '<td class="col-act"><div class="ledger-actions"><button type="button" class="btn mini" data-viewmap="'+m.id+'">查看</button>'+
@@ -198,6 +199,8 @@ function saveMap(){
     .catch(function(e){msg.textContent=e.message;btn.disabled=false;});
 }
 document.getElementById('maprows').addEventListener('click',function(e){
+  var dashboard=e.target.closest?e.target.closest('[data-dashboard]'):null;
+  if(dashboard){openFrameDrawer('数据看板 · '+dashboard.getAttribute('data-dashboard-title'),dashboard.getAttribute('data-dashboard'),{width:'xl'});return;}
   var view=e.target.closest?e.target.closest('[data-viewmap]'):null;
   if(view){openMap(ltById(Number(view.getAttribute('data-viewmap'))));return;}
   var del=e.target.closest?e.target.closest('[data-delmap]'):null;if(!del)return;

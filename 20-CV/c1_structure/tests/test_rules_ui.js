@@ -155,7 +155,7 @@ test('查看按钮在各状态下固定为第一个操作，已入库只打开�
   const rows = elements.workrows.innerHTML.split('</tr>');
   for (const id of ['7', '8']) {
     const row = rows.find(item => item.includes('<td class="mono">' + id + '</td>'));
-    assert.match(row, /<div class="ledger-actions"><a[^>]*>查看<\/a>/);
+    assert.match(row, /<div class="ledger-actions"><a class="btn mini"[^>]*>查看<\/a>/);
   }
   const row = rows.find(item => item.includes('<td class="mono">7</td>'));
   assert.match(row, /<a class="btn mini"[^>]*data-drawer-title="查看抽取数据 · 结果 #7"/);
@@ -165,19 +165,35 @@ test('查看按钮在各状态下固定为第一个操作，已入库只打开�
   assert.doesNotMatch(row, /node=load/);
 });
 
-test('业务表操作改为只读查看，不再提供映射编辑抽屉', async () => {
-  const {elements, requests} = createRules();
+test('业务表表名打开数据看板抽屉，查看按钮打开只读元数据', async () => {
+  const {elements, requests, calls} = createRules();
   await flush();
+  assert.match(elements.maprows.innerHTML, /<button type="button" class="linkbtn" data-dashboard="\/dashboard\?ds=1&table=records&lt=biz\.records&embed=drawer" data-dashboard-title="records">records<\/button>/);
   assert.match(elements.maprows.innerHTML, />查看<\/button>/);
   assert.match(elements.maprows.innerHTML, /<button type="button" class="btn mini" data-viewmap="3">查看<\/button>/);
   assert.match(elements.maprows.innerHTML, /<button type="button" class="linkbtn danger" data-delmap="3"/);
   assert.match(elements.maprows.innerHTML, /<td class="col-act"><div class="ledger-actions">/);
   assert.doesNotMatch(elements.maprows.innerHTML, /编辑元数据/);
+  const dashboardUrl = '/dashboard?ds=1&table=records&lt=biz.records&embed=drawer';
+  elements.dmap.hidden = true;
+  elements.maprows.events.click({target: {closest(selector) {
+    return selector === '[data-dashboard]' ? {getAttribute(name) {
+      return name === 'data-dashboard' ? dashboardUrl : 'records';
+    }} : null;
+  }}});
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].type, 'drawer');
+  assert.equal(calls[0].title, '数据看板 · records');
+  assert.equal(calls[0].url, dashboardUrl);
+  assert.equal(calls[0].options.width, 'xl');
+  assert.equal(elements.dmap.hidden, true);
   elements.maprows.events.click({target: click('data-viewmap', 3)});
   await flush();
+  assert.equal(elements.dmap.hidden, false);
   assert.equal(elements.mptitle.textContent, '查看业务表');
   assert.equal(elements.mpfoot.hidden, true);
   assert.ok(requests.some(item => item.url.includes('/columns?table=records')));
+  assert.equal(calls.length, 1);
   const html = fs.readFileSync(path.join(__dirname, '..', 'web', 'rules.html'), 'utf8');
   assert.doesNotMatch(html, /id="bdrawer"|id="newbinding"/);
   assert.match(html, /wizard\.js/);
