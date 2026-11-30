@@ -27,10 +27,14 @@ def generation_schema(multiple_rules=False):
     spec = {
         'extraction_mode': 'complex',
         'tables': [{'ref': 't0', 'role': 'record_source',
-                    'index': 0,
-                    'region': '可选：{page: 1, rect: [x0,y0,x1,y1]}'}],
+                    'unique': '可选：true 时选择器必须唯一命中一张表',
+                    'selector': 'index/header_contains/region 或 match；match 支持 '
+                                'header_contains/title_contains/context_contains/'
+                                'first_column_contains/row_contains 及 *_regex，可用 all/any 组合'}],
         'records': {'strategy': 'row | key_value | group_by | one_per_page',
-                    'source_ref': '记录驱动表 ref，必须指向 role=record_source'},
+                    'source_ref': '记录驱动表 ref，必须指向 role=record_source',
+                    'row_filter': '可选：{kind: period_block, period:{start,end}, '
+                                  'label_column:{index}} 或 start/end/where 条件'},
         'fields': [FIELD_SCHEMA],
     }
     if not multiple_rules:

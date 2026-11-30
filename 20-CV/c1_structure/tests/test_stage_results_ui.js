@@ -234,3 +234,79 @@ test('追溯定位激活资料卡时自动滚入可见区', () => {
   assert.equal(context.lineageState.activeCard, null);
   assert.equal(calls.filter(call => call[0] === 'scroll').length, 1);
 });
+
+test('批量追溯按资料与抽取结果分组，避免同序号记录串线', () => {
+  const source = read('compute.js');
+  const start = source.indexOf('function traceGroups(');
+  const end = source.indexOf('\n  function dispatchTraceGroups(', start);
+  const context = {};
+  vm.runInNewContext(source.slice(start, end), context);
+  const rows = [
+    {file_id: 34, extract_result_id: 59, record_index: 1,
+      fields: {名称: {traceable: true, field: '名称'}}},
+    {file_id: 34, extract_result_id: 60, record_index: 1,
+      fields: {名称: {traceable: true, field: '名称'}}},
+  ];
+  const groups = context.traceGroups(rows, ['名称']);
+  assert.equal(Object.keys(groups).length, 2);
+  assert.equal(groups['34:59'].items[0].extract_result_id, 59);
+  assert.equal(groups['34:60'].items[0].extract_result_id, 60);
+});
+
+test('血缘预览 iframe 与追踪消息保留抽取结果标识', () => {
+  const source = read('compute.js');
+  const frameStart = source.indexOf('function documentFrameSrc(');
+  const frameEnd = source.indexOf('\n  function lineageFrameByWindow(', frameStart);
+  const frameContext = {};
+  vm.runInNewContext(source.slice(frameStart, frameEnd), frameContext);
+  const attributes = {};
+  const frame = {
+    dataset: {ready: '1'},
+    setAttribute(name, value) { attributes[name] = value; },
+    getAttribute(name) { return attributes[name] ?? null; },
+  };
+  frameContext.ensureLineageDocumentFrame(frame, 34, 59);
+  assert.equal(frame.src, '/preview?embed=1&file=34&result=59');
+  frameContext.ensureLineageDocumentFrame(frame, 34, 60);
+  assert.equal(frame.src, '/preview?embed=1&file=34&result=60');
+  assert.equal(frame.dataset.ready, '0');
+
+  const traceStart = source.indexOf('function traceDocumentFrame(');
+  const traceEnd = source.indexOf('\n  function loadLineageRecordMap(', traceStart);
+  const messages = [];
+  const traceContext = {
+    ensureLineageDocumentFrame() {},
+    sendLineageTrace(target, message) { messages.push(message); },
+  };
+  vm.runInNewContext(source.slice(traceStart, traceEnd), traceContext);
+  frameContext.ensureLineageDocumentFrame(frame, 34, 59);
+  frame.dataset.ready = '1';
+  frame.contentWindow = {};
+  traceContext.traceDocumentFrame(frame, 34, 3, '名称', 59);
+  assert.equal(messages[0].extract_result_id, 59);
+  assert.equal(messages[0].index, 3);
+});
+
+test('原图反向定位按抽取结果缓存记录映射，互不覆盖', async () => {
+  const source = read('compute.js');
+  const start = source.indexOf('function loadLineageRecordMap(');
+  const end = source.indexOf('\n  function handleTableCellClick(', start);
+  const calls = [];
+  const context = {
+    lineageRecordMaps: {},
+    api: async url => {
+      calls.push(url);
+      return {items: [{index: 1, record_id: url.includes('/59/') ? 101 : 202}]};
+    },
+  };
+  vm.runInNewContext(source.slice(start, end), context);
+  const [first, second] = await Promise.all([
+    context.loadLineageRecordMap(59), context.loadLineageRecordMap(60),
+  ]);
+  assert.deepEqual(calls.sort(), [
+    '/api/extract-results/59/record-ids',
+    '/api/extract-results/60/record-ids',
+  ]);
+  assert.equal(first[1], 101);
+  assert.equal(second[1], 202);
+});

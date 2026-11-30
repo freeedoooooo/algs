@@ -31,6 +31,10 @@ _EXTRA_RULES = '''
 12. 参考附件仅用于理解字段语义、版式和取值方式；最终 spec 的表 ref、页码和区域必须来自主文档，
     不得把参考附件中的 ref 混入规则，也不得为参考附件生成抽取结果。
 13. 规则不包含版本号、数据库表名、物理列映射或入库绑定；只描述中文逻辑字段与 extraction_spec_json。
+14. tables[].match 支持 header_contains/title_contains/context_contains/first_column_contains/row_contains
+    及对应 *_regex，可用 {all:[...]} 组合；不要保存仅对本次文档有效的表序号。
+15. records.row_filter 支持 {kind: period_block, period:{start,end}, label_column:{index}}
+    或 start/end/where 条件；期间必须取用户明确要求的完整区间，不能只按单个年份截断。
 '''.strip()
 
 _MULTIPLE_RULES = '''
@@ -43,7 +47,7 @@ _MULTIPLE_RULES = '''
 
 
 def render(ctx, user_prompt, refs=None, reference_docs=None,
-           multiple_rules=False):
+           multiple_rules=False, semantic_plan=None):
     """ctx=doc_to_context；user_prompt=用户需求；reference_docs=参考附件。"""
     from ..context import render_context, render_reference_docs
     if not str(user_prompt or '').strip():
@@ -58,8 +62,13 @@ def render(ctx, user_prompt, refs=None, reference_docs=None,
     system = _SYSTEM_RULES.format(version=PROMPT_VERSION) + '\n\n' + _EXTRA_RULES
     if multiple_rules:
         system += '\n\n' + _MULTIPLE_RULES
-    return ('{}\n\n用户需求：\n{}\n{}\n\n主文档解析上下文：\n{}\n{}\n\n'
+    plan_text = ''
+    if semantic_plan:
+        from ..semantic import render_plan
+        plan_text = ('\n\n已确认的语义计划（执行时会强制校验，不得改选表或扩到其他期间）：\n'
+                     + render_plan(semantic_plan))
+    return ('{}\n\n用户需求：\n{}\n{}\n\n主文档解析上下文：\n{}{}\n{}\n\n'
             '返回 JSON 结构：\n{}\n').format(
                 system, str(user_prompt).strip(), ref_line,
-                render_context(ctx), reference_text,
+                render_context(ctx), reference_text, plan_text,
                 schema_text(multiple_rules=multiple_rules))

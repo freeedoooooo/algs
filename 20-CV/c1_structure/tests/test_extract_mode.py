@@ -47,6 +47,20 @@ class ExtractModeTest(unittest.TestCase):
             _extraction_spec(legacy)
         self.assertEqual(legacy, json.loads(_extraction_spec(legacy, allow_legacy=True)))
 
+    def test_legacy_v2_v3_updates_are_canonicalized(self):
+        cases = [
+            ({'spec_version': 2, 'origin': 'simple', 'fields': []},
+             {'extraction_mode': 'simple', 'fields': []}),
+            ({'spec_version': 2, 'fields': []},
+             {'extraction_mode': 'complex', 'fields': []}),
+            ({'spec_version': 3, 'fields': []},
+             {'extraction_mode': 'intelligent', 'fields': []}),
+        ]
+        for legacy, expected in cases:
+            with self.subTest(legacy=legacy):
+                self.assertEqual(expected, json.loads(
+                    _extraction_spec(legacy, allow_legacy=True)))
+
     def test_invalid_mode_and_legacy_create_are_rejected(self):
         for value in ({'extraction_mode': 'smart'}, {'fields': []}):
             with self.subTest(value=value), self.assertRaises(BadRequest):

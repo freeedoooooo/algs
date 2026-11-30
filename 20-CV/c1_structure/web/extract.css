@@ -95,6 +95,8 @@
 .aigen-metric b{display:block;font-size:16px;font-weight:600;color:var(--c1-text-strong);margin-top:2px}
 .aigen-metric span{font-size:11px;color:var(--c1-text-muted)}
 .aigen-diff{font-size:var(--c1-font-size-meta);color:var(--c1-danger);margin-top:6px;line-height:1.6}
+.aigen-candidate{display:block;width:100%;margin-top:6px;padding:7px 10px;text-align:left;font:inherit;color:var(--c1-text);background:var(--c1-surface);border:1px solid var(--c1-border-strong);border-radius:var(--c1-radius-sm);cursor:pointer}
+.aigen-candidate:hover,.aigen-candidate:focus-visible{border-color:var(--c1-primary);outline:none}
 .aigen-note{font-size:var(--c1-font-size-meta);color:var(--c1-text-muted);line-height:1.6}
 .aigen[hidden]{display:none}
 @media(max-width:520px){

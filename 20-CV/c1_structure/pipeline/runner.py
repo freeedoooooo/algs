@@ -72,6 +72,8 @@ def _pp_route_page(page, img_path, case_abs, params, use_unwarp, log, emit,
     if res['rect_size'] and use_unwarp:
         page['rectified'] = 'pages/' + rect_name
     raw = _maybe_resplit(res['raw'], img_path, params, use_unwarp, log)
+    for table in raw:
+        table['page'] = page.get('page', 1)
     page['table_route'] = 'ppstruct' if raw else 'skipped'
     if not emit:
         for n in res['notes']:
@@ -95,6 +97,7 @@ def _parse_page_plain(src_path, case_abs, ext, log):
     log('info', 'table', '纯文本按 {} 解码直读，不跑 OCR，解出 {} 张表'
         .format(enc, len(raw)))
     page['structured_tables'] = struct_mod.structure_all(raw)
+    struct_mod.refine_from_texts(page['structured_tables'], page.get('texts'))
     return page, enc
 
 
@@ -110,6 +113,7 @@ def _parse_page_image(src_path, case_abs, ext, params, use_unwarp, log, emit):
     raw = _pp_route_page(page, img_path, case_abs, params, use_unwarp,
                          log, emit, config.RECTIFIED_NAME)
     page['structured_tables'] = struct_mod.structure_all(raw)
+    struct_mod.refine_from_texts(page['structured_tables'], page.get('texts'))
     return page
 
 
@@ -164,6 +168,7 @@ def _parse_page_pdf(src_path, case_abs, pno, npages, params, dpi,
     if limited:
         page['notes'].append('PDF 有 CropBox 裁剪，预览图已按 MediaBox 整页渲染')
     page['structured_tables'] = struct_mod.structure_all(raw)
+    struct_mod.refine_from_texts(page['structured_tables'], page.get('texts'))
     return page
 
 

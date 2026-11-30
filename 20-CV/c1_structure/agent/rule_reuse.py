@@ -9,6 +9,7 @@ import re
 import time
 
 from .. import collect
+from ..collect_logic.selection import select_candidates
 from . import validate
 from ..logging_config import emit_event
 
@@ -110,8 +111,10 @@ def _headers(table):
     return [str(header or '') for header in table.get('headers') or []]
 
 
-def _selected_tables(selector, candidates):
-    """与抽取引擎一致的 index/header_contains/scope=all/region 选择优先级。"""
+def _selected_tables(selector, candidates, doc=None):
+    """与抽取引擎一致的选表语义。"""
+    if doc is not None:
+        return select_candidates(doc, selector)
     index = selector.get('index')
     if isinstance(index, int) and not isinstance(index, bool):
         return [candidates[index]] if 0 <= index < len(candidates) else []
@@ -167,7 +170,7 @@ def _spec_matches_doc(spec, doc):
     for selector in selectors:
         if not isinstance(selector, dict):
             return False
-        picked = _selected_tables(selector, candidates)
+        picked = _selected_tables(selector, candidates, doc)
         if not picked:
             return False
         # index 与表头条件同时给出时，不能只满足索引而忽略表头契约。
@@ -206,6 +209,19 @@ def best_candidate(description, rules, doc=None, *, output_fields=None,
     if doc is None:
         raise ValueError('规则复用需要当前文档 doc 以执行干跑')
 
+    from . import semantic
+    requested_requirement = semantic.parse_requirement(description)
+    matched = semantic.match_tables(doc, requested_requirement)
+    profiles = semantic.profile_tables(doc)
+    has_evidence = bool(requested_requirement.get('period') or any(
+        item.get('title') or item.get('context') or
+        item.get('scope_label') not in (None, '范围未注明') for item in profiles))
+    if matched.get('needs_clarification') and len(profiles) > 1 and has_evidence:
+        emit_event('warn', 'rule', 'rule_reuse_clarification',
+                   '目标表范围需要澄清，暂停规则复用',
+                   candidates=len(matched.get('candidates') or []))
+        return None
+
     started = time.perf_counter()
     prepared = []
     for rule in rules or []:
@@ -234,6 +250,16 @@ def best_candidate(description, rules, doc=None, *, output_fields=None,
     for rule, (schema, spec, names) in prepared:
         if names != requested or not _spec_matches_doc(spec, doc):
             continue
+        if requested_requirement:
+            wanted_period = requested_requirement.get('period')
+            rule_period = semantic.spec_period(spec)
+            if wanted_period and (not rule_period or
+                                  rule_period.get('start') != wanted_period.get('start') or
+                                  rule_period.get('end') != wanted_period.get('end')):
+                continue
+            wanted_scope = requested_requirement.get('scope')
+            if wanted_scope and semantic.spec_scope(spec, doc) != wanted_scope:
+                continue
         score = similarity(description, rule.get('description'))
         if score >= threshold:
             ranked.append((score, str(rule.get('updated_at') or ''), rule,

@@ -20,9 +20,12 @@
 `c1_load_table_field.table_code` → `c1_load_binding.table_code`。存量库依次执行
 `python -m c1_structure.store.migrations.009_load_metadata_codes --confirm`、
 `python -m c1_structure.store.migrations.010_binding_table_code --confirm` 和
-`python -m c1_structure.store.migrations.011_rename_parse_report --confirm` 和
-`python -m c1_structure.store.migrations.012_project --confirm`
+`python -m c1_structure.store.migrations.011_rename_parse_report --confirm`、
+`python -m c1_structure.store.migrations.012_project --confirm` 和
+`python -m c1_structure.store.migrations.017_extraction_mode --confirm`
 （从 `20-CV` 目录，默认只读预演，确认前自动全库备份；迁移后重启服务）。
+抽取模式保存在 `c1_extract_rule.extraction_spec_json.extraction_mode`，不单独建列；
+`017` 将存量活跃规则从 V2/V3 标记规范化为显式模式，历史结果快照保持原样。
 
 ## 启动
 

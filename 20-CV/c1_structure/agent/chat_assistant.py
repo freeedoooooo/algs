@@ -53,6 +53,19 @@ def _prompt(message, messages, project_name):
     )
 
 
+def _stream_prompt(message, messages, project_name):
+    return (
+        '你是企业级 IDP 智能文档助理“小文”。当前会话还没有关联任何文档。'
+        '请用简洁、专业、亲切的中文直接回答用户，帮助澄清文档处理需求或说明产品用法。'
+        '不要声称已经读取、解析、抽取、映射或写入了任何文档；不要编造文档内容、表名、字段或执行结果。'
+        '涉及具体文档处理时，明确提示用户上传附件；不要自动创建业务表。'
+        '直接输出回复正文，不要输出 Markdown 代码块，也不要解释你的内部过程。\n'
+        '当前项目：' + str(project_name or '未命名项目') + '\n'
+        '近期对话：' + json.dumps(_history(messages), ensure_ascii=False) + '\n'
+        '用户最新消息：' + message
+    )
+
+
 def _fallback(message):
     if re.search(r'(你好|您好|在吗|hello|hi)', message, re.I):
         return '你好，我是小文。你可以直接描述想处理的文档和要提取的信息；需要读取文档时再添加附件即可。'
@@ -86,3 +99,32 @@ def reply(message, messages=None, project_name='', *, use_model=True):
             logger.warning('event=chat_assistant_fallback error_type=%s',
                            type(exc).__name__)
     return {'mode': 'general_chat', 'reply': _fallback(message)}
+
+
+def reply_stream(message, messages=None, project_name='', *, use_model=True):
+    message = str(message or '').strip()
+    if not message:
+        raise ValueError('消息不能为空')
+    if len(message) > _MAX_MESSAGE:
+        raise ValueError('消息过长，请精简到 4000 字以内')
+    if _DOCUMENT_COMMAND.search(message):
+        yield '当前会话还没有关联文档，暂时不能执行这个操作。请先点击“添加附件”上传文档，再继续处理。'
+        return
+    emitted = False
+    if use_model and not config.SMART_STUB:
+        try:
+            for chunk in llm.stream_text(
+                    _stream_prompt(message, messages, project_name),
+                    spec={'prompt_version': 'chat_assistant_stream_v1'}):
+                if chunk:
+                    emitted = True
+                    yield chunk
+            if emitted:
+                return
+        except llm.LLLError as exc:
+            logger.warning('event=chat_assistant_stream_fallback error_type=%s emitted=%s',
+                           type(exc).__name__, emitted)
+    if emitted:
+        yield '\n\n（模型连接中断，以上为已收到的部分回复。）'
+        return
+    yield _fallback(message)

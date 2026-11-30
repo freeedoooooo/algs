@@ -3,6 +3,7 @@
 只读、不写 DB；干跑调 collect.build_logic（纯函数），绝不调 service.run_extract
 （后者 _purge 先删后插会抹掉中间层人工成果）。
 """
+import datetime as dt
 import json
 from decimal import Decimal, InvalidOperation
 
@@ -12,6 +13,65 @@ from ..collect_logic.registry import OPS
 from ..collect_logic.spatial import normalize_rect
 
 REQUIRED_TOP = ('extraction_mode', 'fields')
+_ROW_OPS = {'eq', 'neq', 'contains', 'not_contains', 'empty', 'not_empty',
+            'regex', 'date_between', 'date_overlaps', 'gt', 'gte', 'lt', 'lte'}
+
+
+def _iso_date(value):
+    try:
+        return dt.date.fromisoformat(str(value))
+    except (TypeError, ValueError):
+        return None
+
+
+def _condition_issues(cond, where):
+    if not isinstance(cond, dict) or not cond:
+        return ['{} 须为非空对象'.format(where)]
+    issues = []
+    if cond.get('op') not in _ROW_OPS:
+        issues.append('{}.op 不支持'.format(where))
+    if cond.get('column') is not None and not isinstance(cond.get('column'), dict):
+        issues.append('{}.column 须为对象'.format(where))
+    if cond.get('op') in ('date_between', 'date_overlaps'):
+        start = _iso_date(cond.get('start'))
+        end = _iso_date(cond.get('end') or cond.get('start'))
+        if start is None or end is None:
+            issues.append('{}.start/end 须为 YYYY-MM-DD'.format(where))
+        elif start > end:
+            issues.append('{}.start 不能晚于 end'.format(where))
+    return issues
+
+
+def _row_filter_issues(row_filter):
+    if not isinstance(row_filter, dict):
+        return ['records.row_filter 须为对象']
+    issues = []
+    if row_filter.get('kind') not in (None, 'period_block', 'range', 'where'):
+        issues.append('records.row_filter.kind 不支持')
+    period = row_filter.get('period')
+    if period is not None:
+        if not isinstance(period, dict) or not period.get('start'):
+            issues.append('records.row_filter.period 须包含 start')
+        else:
+            start = _iso_date(period.get('start'))
+            end = _iso_date(period.get('end') or period.get('start'))
+            if start is None or end is None:
+                issues.append('records.row_filter.period 须为 YYYY-MM-DD')
+            elif start > end:
+                issues.append('records.row_filter.period.start 不能晚于 end')
+    for key in ('start', 'end'):
+        if row_filter.get(key) is not None:
+            issues.extend(_condition_issues(row_filter[key],
+                                            'records.row_filter.{}'.format(key)))
+    where = row_filter.get('where')
+    if where is not None:
+        if not isinstance(where, list):
+            issues.append('records.row_filter.where 须为数组')
+        else:
+            for i, cond in enumerate(where):
+                issues.extend(_condition_issues(
+                    cond, 'records.row_filter.where[{}]'.format(i)))
+    return issues
 
 
 def _region_issues(region, where):
@@ -62,12 +122,22 @@ def validate_spec(spec):
             table_refs.add(ref)
             if sel.get('role') == 'record_source':
                 record_sources.append(ref)
+            if sel.get('match') is not None and not isinstance(sel.get('match'), dict):
+                issues.append('tables[{}].match 须为对象'.format(i))
+            if sel.get('unique') is not None and not isinstance(sel.get('unique'), bool):
+                issues.append('tables[{}].unique 须为布尔值'.format(i))
             issues.extend(_region_issues(
                 sel.get('region'), 'tables[{}].region'.format(i)))
     records = spec.get('records') or {}
-    source_ref = records.get('source_ref') if isinstance(records, dict) else None
+    if not isinstance(records, dict):
+        issues.append('records 须为对象')
+        records = {}
+    source_ref = records.get('source_ref')
     if source_ref and source_ref not in table_refs:
         issues.append('records.source_ref 未在 tables 中声明: {}'.format(source_ref))
+    row_filter = records.get('row_filter')
+    if row_filter is not None:
+        issues.extend(_row_filter_issues(row_filter))
     if record_sources and not source_ref:
         issues.append('record_source 必须通过 records.source_ref 指定')
     if len(record_sources) > 1:
@@ -107,13 +177,15 @@ def validate_spec(spec):
 
 
 def dry_run(spec, doc):
-    """在内存里用生成规则跑 doc，返回字段命中/锚点诊断（不写库）。"""
+    """在内存里用生成规则跑 doc，返回字段命中/锚点/行筛选诊断（不写库）。"""
     tpl = {'extraction_spec_json': spec}
+    execution = {}
     try:
-        recs = build_logic(doc, tpl)
+        recs = build_logic(doc, tpl, diagnostics=execution)
     except Exception as exc:
         return {'error': '{}: {}'.format(type(exc).__name__, exc),
-                'records': [], 'field_hits': {}, 'anchor_coverage': 0.0}
+                'records': [], 'field_hits': {}, 'anchor_coverage': 0.0,
+                'row_selection': execution.get('row_selection') or []}
     fields = [str(f.get('target')) for f in spec.get('fields') or []
               if isinstance(f, dict) and f.get('target')]
     hits = {k: 0 for k in fields}
@@ -130,7 +202,8 @@ def dry_run(spec, doc):
                 if n and fields else 0.0)
     return {'records': recs, 'records_n': n, 'field_hits': hits,
             'anchor_coverage': round(coverage, 4),
-            'empty_fields': [k for k, c in hits.items() if c == 0]}
+            'empty_fields': [k for k, c in hits.items() if c == 0],
+            'row_selection': execution.get('row_selection') or []}
 
 
 def _values_equal(actual, expect):

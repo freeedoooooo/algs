@@ -43,8 +43,8 @@ class GenerateRuleApiTests(unittest.TestCase):
         with patch.object(app, '_load', side_effect=modules.__getitem__):
             out = asyncio.run(app.api_agent_generate_rule(Request({
                 'file_id': 1, 'reference_doc_ids': [2, 3, 2],
-                'prompt': '提取金额', 'sample_extract_result_id': 9,
-                'multiple_rules': False})))
+                'prompt': '提取金额', 'selected_ref': 't1',
+                'sample_extract_result_id': 9, 'multiple_rules': False})))
         args, kwargs = generator.call_args
         self.assertIs(args[0], docs[1])
         self.assertEqual({'file_id': 1, 'reference_doc_ids': [1, 2, 3]},
@@ -52,6 +52,7 @@ class GenerateRuleApiTests(unittest.TestCase):
         self.assertEqual([2, 3], [r['file_id'] for r in
                                   kwargs['reference_docs']])
         self.assertEqual(9, kwargs['sample_extract_result_id'])
+        self.assertEqual('t1', kwargs['selected_ref'])
         self.assertFalse(kwargs['multiple_rules'])
         self.assertNotIn('content', kwargs)
         self.assertNotIn('sample_file_id', kwargs)
@@ -69,6 +70,21 @@ class GenerateRuleApiTests(unittest.TestCase):
                 asyncio.run(app.api_agent_generate_rule(Request({
                     'file_id': 1, 'prompt': '提取金额'})))
         generator.assert_not_called()
+
+    def test_selected_ref_requires_a_natural_language_prompt(self):
+        bodies = [
+            {'file_id': 1, 'fields': [{'target': '金额'}], 'selected_ref': 't1'},
+            {'file_id': 1, 'prompt': '提取金额', 'selected_ref': ''},
+            {'file_id': 1, 'prompt': '提取金额', 'selected_ref': True},
+            {'file_id': 1, 'prompt': '提取金额', 'selected_ref': 1},
+        ]
+        for body in bodies:
+            with self.subTest(body=body), \
+                    patch.object(app, '_json_body', return_value=body), \
+                    patch('fastapi.concurrency.run_in_threadpool') as run:
+                with self.assertRaises(BadRequest):
+                    asyncio.run(app.api_agent_generate_rule(object()))
+                run.assert_not_called()
 
     def test_invalid_reference_ids_are_rejected(self):
         for value in (True, 0, -1, '2'):

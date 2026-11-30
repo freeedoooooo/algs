@@ -33,6 +33,11 @@ class _ToolUseBlock:
     pass
 
 
+class _StreamEvent:
+    def __init__(self, event):
+        self.event = event
+
+
 class _AssistantMessage:
     def __init__(self, content):
         self.content = content
@@ -67,6 +72,9 @@ class _HTTPResponse:
     def read(self):
         return self.content
 
+    def __iter__(self):
+        return iter(self.content.splitlines(keepends=True))
+
 
 def _model_response(text):
     payload = {'choices': [{'message': {'content': text}}]}
@@ -90,6 +98,7 @@ def _fake_sdk(batches):
         AssistantMessage=_AssistantMessage,
         TextBlock=_TextBlock,
         ToolUseBlock=_ToolUseBlock,
+        StreamEvent=_StreamEvent,
         ResultMessage=_ResultMessage,
         QoderAgentOptions=_Options,
         access_token=lambda token: ('token', token),
@@ -97,6 +106,40 @@ def _fake_sdk(batches):
 
 
 class LLMTest(unittest.TestCase):
+    def test_openai_stream_returns_incremental_text(self):
+        payload = ''.join([
+            'data: '+json.dumps({'choices': [{'delta': {'content': '你'}}]})+'\n',
+            'data: '+json.dumps({'choices': [{'delta': {'content': '好'}}]})+'\n',
+            'data: [DONE]\n',
+        ]).encode('utf-8')
+        with mock.patch.multiple(
+                llm.config, QODER_PERSONAL_ACCESS_TOKEN='',
+                LLM_BASE_URL='https://llm.example/v1', LLM_API_KEY='test-key',
+                LLM_MODEL='test-model', LLM_TIMEOUT=2), \
+                mock.patch.object(llm.urllib.request, 'urlopen',
+                                  return_value=_HTTPResponse(payload)) as urlopen:
+            chunks = list(llm.stream_text('你好'))
+        self.assertEqual(['你', '好'], chunks)
+        self.assertTrue(json.loads(urlopen.call_args.args[0].data.decode('utf-8'))['stream'])
+
+    def test_qoder_stream_returns_incremental_text(self):
+        sdk, calls = _fake_sdk([[
+            _StreamEvent({'type': 'content_block_delta',
+                          'delta': {'type': 'text_delta', 'text': '你'}}),
+            _StreamEvent({'type': 'content_block_delta',
+                          'delta': {'type': 'text_delta', 'text': '好'}}),
+            _AssistantMessage([_TextBlock('你好')]),
+            _ResultMessage('你好'),
+        ]])
+        with mock.patch.object(llm, '_load_qoder_sdk', return_value=sdk), \
+                mock.patch.multiple(
+                    llm.config, QODER_PERSONAL_ACCESS_TOKEN='pt-test',
+                    QODER_REGION='global', QODER_MODEL='', QODER_CLI_PATH='',
+                    QODER_TIMEOUT=2):
+            chunks = list(llm.stream_text('你好'))
+        self.assertEqual(['你', '好'], chunks)
+        self.assertTrue(calls[0][1].kwargs['include_partial_messages'])
+
     def test_injected_llm_no_network(self):
         obj, meta = llm.call_json(
             'p', {}, llm=lambda p, s: {'extraction_mode': 'complex'})
@@ -441,6 +484,20 @@ class DocumentMapTest(unittest.TestCase):
         self.assertEqual(page['regions'][0]['ref'], 'p1.b0')
         self.assertEqual(page['regions'][1]['ref'], 'p1.t0')
         self.assertIn('文档地图', context.render_context(ctx))
+
+    def test_table_role_layout_block_is_not_extraction_table(self):
+        doc = self._spatial_doc()
+        doc['pages'][0]['blocks'].extend([
+            {'role': 'text', 'bbox': [100, 110, 800, 130], 'text': '正文'},
+            {'role': 'table', 'bbox': [100, 150, 800, 180],
+             'text': '<html><body><table><tr><td>版面表格块</td></tr></table></body></html>'}])
+        ctx = context.doc_to_context(doc)
+        regions = {r['ref']: r for r in
+                   ctx['document_map']['pages'][0]['regions']}
+        self.assertEqual('block', regions['p1.b2']['kind'])
+        self.assertEqual('table', regions['p1.b2']['role'])
+        self.assertEqual(['p1.t0'], [t['id'] for t in ctx['tables']])
+        self.assertEqual('p1.b2', ctx['tables'][0]['neighbors']['above'])
 
     def test_representative_first_middle_last_rows(self):
         ctx = context.doc_to_context(self._spatial_doc())

@@ -115,6 +115,26 @@ class AutoServiceTests(unittest.TestCase):
         auto_service.catalog.create_binding.assert_not_called()
         self.assertEqual('results_ready', auto_service._finish.call_args.args[0])
 
+    def test_existing_parse_artifact_skips_reparse(self):
+        patches = self._patches({'status': 'waiting_target', 'message': 'choose table'})
+        for p in patches:
+            p.start()
+        try:
+            auto_service.catalog.get_file.return_value = {
+                'id': 1, 'state': 'to_review', 'name': 'a.pdf'}
+            with patch.object(auto_service, '_find_reusable_rule',
+                              return_value=self.tpl):
+                auto_service._run([], {}, self.log, self.task_ctx,
+                                  self.intent, None, parsed=True)
+            auto_service.service.task_batch.assert_not_called()
+            auto_service.service.extract_records.assert_called_once_with(
+                self.doc, self.tpl)
+            self.assertTrue(any(c.kwargs.get('event') == 'parse_reused'
+                                for c in self.log.info.call_args_list))
+        finally:
+            for p in reversed(patches):
+                p.stop()
+
     def test_rule_reuse_rejects_candidate_without_resolving(self):
         with patch('c1_structure.agent.rule_reuse.best_candidate', return_value=None), \
                 patch.object(auto_service.catalog, 'list_rules', return_value=[]), \

@@ -108,8 +108,9 @@ def _texts(pg):
 def _table(t):
     """领域表 → c1-structure 表：语义保留，来源中性化，coord.origin 剥掉。"""
     out = {k: t.get(k) for k in (
-        'page', 'title', 'headers', 'rows', 'cells',
-        'n_rows', 'n_cols', 'fill_ratio', 'low_confidence', 'csv_file')}
+        'page', 'title', 'headers', 'header_rows', 'header_chain', 'col_edges',
+        'rows', 'cells', 'n_rows', 'n_cols', 'fill_ratio', 'low_confidence',
+        'csv_file')}
     coord = dict(t.get('coord') or {})
     coord.pop('origin', None)
     if coord.get('note'):

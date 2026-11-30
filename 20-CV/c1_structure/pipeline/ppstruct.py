@@ -17,6 +17,7 @@ off 时矫正图与原图逐像素一致 → text_space='source'。与 cell_grid
 """
 import os
 import re
+import statistics
 import time
 from html.parser import HTMLParser
 
@@ -159,6 +160,186 @@ def _cell_boxes(res):
         return []
 
 
+def _box4(value):
+    if not isinstance(value, (list, tuple)) or len(value) < 4:
+        return None
+    if all(isinstance(v, (int, float)) for v in value[:4]):
+        x0, y0, x1, y1 = value[:4]
+    elif all(isinstance(p, (list, tuple)) and len(p) >= 2 for p in value[:4]):
+        xs = [float(p[0]) for p in value[:4]]
+        ys = [float(p[1]) for p in value[:4]]
+        x0, y0, x1, y1 = min(xs), min(ys), max(xs), max(ys)
+    else:
+        return None
+    return [min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1)]
+
+
+def _ocr_items(parsing):
+    ocr = parsing.get('overall_ocr_res') or {}
+    items = []
+    for text, poly in zip(ocr.get('rec_texts') or [], ocr.get('dt_polys') or []):
+        box = _box4(poly)
+        text = str(text or '').strip()
+        if not box or not text:
+            continue
+        items.append({'text': text, 'box': box,
+                      'cx': (box[0] + box[2]) / 2,
+                      'cy': (box[1] + box[3]) / 2})
+    return items
+
+
+def _cluster_lines(items, tolerance):
+    lines = []
+    for item in sorted(items, key=lambda value: value['cy']):
+        if not lines or item['cy'] - statistics.median(
+                value['cy'] for value in lines[-1]) > tolerance:
+            lines.append([])
+        lines[-1].append(item)
+    return lines
+
+
+def _is_number_text(text):
+    return bool(re.search(r'\d', text) and re.fullmatch(
+        r'[\s\-—–=+\d,./()（）]+', text))
+
+
+def _header_norm(text):
+    return re.sub(r'[\s/]+', '', str(text or '')).casefold()
+
+
+def _union_box(boxes):
+    boxes = [box for box in boxes if box]
+    if not boxes:
+        return None
+    return [min(box[0] for box in boxes), min(box[1] for box in boxes),
+            max(box[2] for box in boxes), max(box[3] for box in boxes)]
+
+
+def _rebuild_from_ocr(rows, brows, cell_boxes, ocr_items):
+    """按 OCR 几何重建可视行列，避开模型 HTML 的列序与合并格错误。"""
+    boxes = [_box4(box) for box in cell_boxes]
+    boxes = [box for box in boxes if box]
+    if not rows or not brows or len(boxes) < 4 or not ocr_items:
+        return None
+    x0 = min(box[0] for box in boxes)
+    x1 = max(box[2] for box in boxes)
+    y0 = min(box[1] for box in boxes)
+    y1 = max(box[3] for box in boxes)
+    items = [item for item in ocr_items
+             if x0 - 4 <= item['cx'] <= x1 + 4 and y0 - 4 <= item['cy'] <= y1 + 4]
+    if not items:
+        return None
+    heights = [item['box'][3] - item['box'][1] for item in items]
+    line_tolerance = max(4, min(10, statistics.median(heights) * 0.55))
+    lines = _cluster_lines(items, line_tolerance)
+
+    header_boxes = [boxes[index] for index in brows[0]
+                    if isinstance(index, int) and 0 <= index < len(boxes)]
+    if header_boxes:
+        header_top = min(box[1] for box in header_boxes)
+        header_bottom = max(box[3] for box in header_boxes)
+    else:
+        first_data = next((i for i, line in enumerate(lines)
+                           if sum(_is_number_text(item['text']) for item in line) >= 2
+                           and (sum(bool(re.search(r'(?:19|20)\d{2}\s*[年./-]',
+                                                   item['text'])) for item in line)
+                                or sum(_is_number_text(item['text'])
+                                       for item in line) >= 3)), None)
+        if first_data is None:
+            return None
+        header_top = min(item['cy'] for line in lines[:first_data] for item in line)
+        header_bottom = max(item['cy'] for line in lines[:first_data] for item in line)
+
+    header_items = [item for item in items
+                    if header_top - 4 <= item['cy'] <= header_bottom + 4]
+    data_lines = [line for line in lines
+                  if statistics.median(item['cy'] for item in line) > header_bottom + 2]
+    data_boxes = [box for box in boxes
+                  if (box[1] + box[3]) / 2 > header_bottom + 2]
+    if not header_items or not data_lines or not data_boxes:
+        return None
+    widths = [box[2] - box[0] for box in data_boxes if box[2] > box[0]]
+    median_width = statistics.median(widths) if widths else 20
+    support_tolerance = max(10, median_width * 0.32)
+    data_centers = sorted((box[0] + box[2]) / 2 for box in data_boxes)
+
+    candidates = []
+    for item in header_items:
+        if _is_number_text(item['text']):
+            continue
+        support = sum(abs(center - item['cx']) <= support_tolerance
+                      for center in data_centers)
+        if support >= 2:
+            candidates.append((item, support))
+    if not candidates:
+        return None
+    min_support = max(2, max(support for _item, support in candidates) * 0.25)
+    candidates = [(item, support) for item, support in candidates
+                  if support >= min_support]
+    candidates.sort(key=lambda value: value[0]['cx'])
+    groups = []
+    for candidate in candidates:
+        if not groups or candidate[0]['cx'] - statistics.median(
+                value[0]['cx'] for value in groups[-1]) > support_tolerance:
+            groups.append([])
+        groups[-1].append(candidate)
+
+    columns, headers, header_grid = [], [], []
+    for group in groups:
+        group.sort(key=lambda value: value[0]['cy'])
+        center = statistics.median(item['cx'] for item, _support in group)
+        nearby = [value for value in data_centers
+                  if abs(value - center) <= support_tolerance]
+        columns.append(statistics.median(nearby) if nearby else center)
+        headers.append('/'.join(dict.fromkeys(item['text'] for item, _support in group)))
+        header_grid.append(_union_box([item['box'] for item, _support in group]))
+    if len(columns) < 2:
+        return None
+    order = sorted(range(len(columns)), key=lambda index: columns[index])
+    columns = [columns[index] for index in order]
+    headers = [headers[index] for index in order]
+    header_grid = [header_grid[index] for index in order]
+
+    for ci, box_index in enumerate(brows[0]):
+        if ci >= len(rows[0]) or not isinstance(box_index, int) \
+                or not 0 <= box_index < len(boxes):
+            continue
+        text = str(rows[0][ci] or '').strip()
+        box = boxes[box_index]
+        if not text:
+            continue
+        center = (box[0] + box[2]) / 2
+        target = min(range(len(columns)), key=lambda index: abs(columns[index] - center))
+        if abs(columns[target] - center) > support_tolerance:
+            continue
+        current = _header_norm(headers[target])
+        html_text = _header_norm(text)
+        if not current or len(current) <= 1 or current in html_text:
+            headers[target] = text
+            header_grid[target] = box
+
+    rebuilt_rows, rebuilt_grid = [], []
+    for line in data_lines:
+        row = [''] * len(columns)
+        grid = [None] * len(columns)
+        for item in sorted(line, key=lambda value: value['cx']):
+            target = min(range(len(columns)),
+                         key=lambda index: abs(columns[index] - item['cx']))
+            if item['box'][0] <= columns[0] + support_tolerance \
+                    and item['box'][2] - item['box'][0] > median_width * 1.6:
+                target = 0
+            row[target] += item['text']
+            grid[target] = _union_box([grid[target], item['box']])
+        if any(row):
+            rebuilt_rows.append(row)
+            rebuilt_grid.append(grid)
+    if not rebuilt_rows or len(rebuilt_rows) < max(1, int(len(rows) * 0.55)):
+        return None
+    if len(columns) > max(2, len(rows[0]) + 2):
+        return None
+    return [headers] + rebuilt_rows, [header_grid] + rebuilt_grid
+
+
 def _save_rectified(res, case_abs, rect_name):
     try:
         out = res['doc_preprocessor_res']['output_img']   # ndarray, BGR
@@ -215,6 +396,7 @@ def extract(img_path, case_abs, use_unwarp=True, params=None, emit=None,
 
         htmls = _html_blocks(res)
         boxes_by_table = _cell_boxes(res)
+        ocr_items = _ocr_items(parsing)
         parsed = []
         for ti, html_text in enumerate(htmls):
             tables_html, box_tables = parse_table_html_with_boxes(html_text)
@@ -235,16 +417,23 @@ def extract(img_path, case_abs, use_unwarp=True, params=None, emit=None,
                  '坐标 1:1 精确'.format(pno))
         coord = _coord(use_unwarp, rect_size, rect_name)
         for rows, brows, tb in parsed:
-            grid = [[
-                [round(float(v), 1) for v in list(tb[bi])[:4]]
-                if bi is not None and bi < len(tb) and len(tb[bi]) >= 4
-                else None for bi in br
-            ] for br in brows]
-            raw.append({
+            rebuilt = _rebuild_from_ocr(rows, brows, tb, ocr_items)
+            if rebuilt:
+                rows, grid = rebuilt
+            else:
+                grid = [[
+                    [round(float(v), 1) for v in list(tb[bi])[:4]]
+                    if bi is not None and bi < len(tb) and len(tb[bi]) >= 4
+                    else None for bi in br
+                ] for br in brows]
+            item = {
                 'page': pno, 'rows': rows, 'cell_grid': grid,
                 'strategy': 'ppstruct', 'source': 'PPStructureV3',
                 'coord': coord,
-            })
+            }
+            if rebuilt:
+                item['header_count'] = 1
+            raw.append(item)
     if not raw:
         note('warn', '表格模型未还原出表格（parsing_res_list 无 table 块）')
     else:

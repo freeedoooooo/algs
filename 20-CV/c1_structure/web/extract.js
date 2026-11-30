@@ -730,7 +730,20 @@ function aiTargets(){
 function aiMetric(label,val){
   return '<div class="aigen-metric"><span>'+escHtml(label)+'</span><b>'+escHtml(val)+'</b></div>';
 }
-aiGenBtn.onclick=function(){
+function aiRenderClarification(d){
+  aiDiff.innerHTML='';
+  (d.candidates||[]).forEach(function(c){
+    var page=c.page==null?'未知页':c.page;
+    var label='第 '+page+' 页 · '+(c.scope_label||'范围未注明')+
+      ' · '+(c.title||c.id)+' · 匹配 '+Math.round((c.score||0)*100)+'%';
+    var btn=document.createElement('button');
+    btn.type='button'; btn.className='aigen-candidate';
+    btn.textContent='选择'+label;
+    btn.onclick=function(){aiGenerate(c.ref,label);};
+    aiDiff.appendChild(btn);
+  });
+}
+function aiGenerate(selectedRef,selectedLabel){
   emsg.textContent='';
   var referenceIds=selectedRefs();
   var fid=referenceIds[0];
@@ -744,16 +757,32 @@ aiGenBtn.onclick=function(){
   aiFields.innerHTML=isNatural
     ? '<span class="aigen-chip">'+escHtml(promptText)+'</span>'
     : fields.map(function(f){return '<span class="aigen-chip">'+escHtml(f.target)+'</span>';}).join('');
+  if(selectedLabel) aiFields.innerHTML+='<span class="aigen-chip">已选：'+escHtml(selectedLabel)+'</span>';
   aiLog.textContent='正在生成规则草稿…';
   aiMetrics.innerHTML='';aiDiff.textContent='';
   aiGenBtn.disabled=true;
   var payload={file_id:fid,reference_doc_ids:referenceIds.slice(1)};
   if(isNatural) payload.prompt=promptText; else payload.fields=fields;
+  if(selectedRef) payload.selected_ref=selectedRef;
   api('POST','/api/agent/generate-rule',payload).then(function(j){
     var d=j.diagnostics||{}, cmp=d.compare||{};
+    if(d.needs_clarification){
+      aiLog.textContent='需要澄清：'+(d.question||'请确认目标表范围');
+      aiMetrics.innerHTML='';
+      aiRenderClarification(d);
+      showOk('已停止生成，未保存规则；请选择候选表或补充报表范围后重试。');
+      return;
+    }
     var lines=[];
     lines.push('静态校验：通过');
     lines.push('内存干跑：'+(d.records_n||0)+' 条记录');
+    if(d.semantic_plan&&d.semantic_plan.selected){
+      var sp=d.semantic_plan.selected;
+      lines.push('选中表：第 '+sp.page+' 页 · '+(sp.scope_label||sp.title||sp.id));
+    }
+    (d.row_selection||[]).forEach(function(rs){
+      lines.push('行筛选：'+rs.original_rows+' → '+rs.selected_rows+' 行（排除 '+rs.excluded_rows+' 行）');
+    });
     if(j._agent_meta&&j._agent_meta.stub) lines.push('Stub 占位：pipeline 为空，仅联调');
     if(j._agent_meta&&j._agent_meta.repairs) lines.push('JSON 修复：'+j._agent_meta.repairs+' 次');
     aiLog.textContent=lines.join('\n');
@@ -777,7 +806,8 @@ aiGenBtn.onclick=function(){
     aiLog.textContent='生成失败：'+e.message;
     emsg.textContent=e.message;
   }).then(function(){aiGenBtn.disabled=false;});
-};
+}
+aiGenBtn.onclick=function(){aiGenerate('');};
 
 load();
 /* 深链 ?rule=<id>：从资料处理页跳来时直接打开右侧编辑栏 */

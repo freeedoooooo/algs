@@ -7,7 +7,7 @@ from . import llm
 ACTIONS = {
     'show_results', 'show_parse', 'open_preview', 'select_result', 'reparse',
     'reextract', 'plan', 'set_target', 'update_mapping', 'preview', 'load',
-    'show_receipts', 'clarify',
+    'show_receipts', 'extract_natural', 'clarify',
 }
 DANGEROUS = {'reparse', 'reextract', 'load'}
 WRITE_MODES = {'insert', 'update', 'upsert'}
@@ -145,6 +145,8 @@ def _deterministic(message, context):
                 _action('clarify', message=error))
     if re.search(r'(查看|显示|有哪些).*(结果|规则)|抽取结果', text):
         return _action('show_results')
+    if re.search(r'(抽取|提取)', text):
+        return _action('extract_natural', prompt=text)
     return None
 
 
@@ -167,7 +169,7 @@ def _prompt(message, context):
         '你是文档处理助手的命令解析器。只返回一个 JSON 对象，不要解释。'
         '可用 action: ' + ','.join(sorted(ACTIONS - {'clarify'})) + '。'
         '参数: result_id(整数), target_table(现有表名), field_map(中文字段到数据库列的对象), '
-        'write_mode(insert/update/upsert), test_mode(布尔)。'
+        'write_mode(insert/update/upsert), test_mode(布尔), prompt(自然语言抽取需求)。'
         '无法确定时返回 {"action":"clarify","message":"需要用户补充的问题"}。'
         '不要生成 confirmed，不要执行操作，不要猜测不存在的 result_id。\n'
         '上下文: ' + json.dumps(safe_context, ensure_ascii=False) + '\n用户: ' + message
@@ -185,6 +187,9 @@ def _validate_model_action(value, context):
         return _action('reparse', test_mode=value.get('test_mode') is True)
     if name in ('show_results', 'show_parse', 'open_preview'):
         return _action(name)
+    if name == 'extract_natural':
+        prompt = str(value.get('prompt') or '').strip()
+        return _action(name, prompt=prompt[:1000]) if prompt else None
     if name == 'show_receipts':
         return _action('show_receipts')
     result_id = value.get('result_id')

@@ -13,7 +13,9 @@ live 时优先走 QoderCN / Qoder Agent SDK，未配置 PAT 时复用 C1_LLM_* O
 import asyncio
 import json
 import logging
+import queue
 import re
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -154,14 +156,13 @@ def raw_call(prompt, spec=None):
     return result
 
 
-def _qoder_call(prompt, spec):
+def _qoder_options(spec, system_prompt):
     token = config.QODER_PERSONAL_ACCESS_TOKEN
     sdk = _load_qoder_sdk()
     model = spec.get('model') or config.QODER_MODEL or None
     options = {
         'auth': sdk.access_token(token),
-        'system_prompt': ('你是规则生成器。只根据用户提示返回一个合法 JSON '
-                          '对象，不要解释，不要调用工具。'),
+        'system_prompt': system_prompt,
         'tools': [],
         'allowed_tools': [],
         'permission_mode': 'dontAsk',
@@ -181,6 +182,14 @@ def _qoder_call(prompt, spec):
     if config.QODER_TMP_DIR:
         options['env'] = {'TEMP': config.QODER_TMP_DIR,
                           'TMP': config.QODER_TMP_DIR}
+    return sdk, options
+
+
+def _qoder_call(prompt, spec):
+    model = spec.get('model') or config.QODER_MODEL or None
+    sdk, options = _qoder_options(
+        spec, '你是规则生成器。只根据用户提示返回一个合法 JSON '
+        '对象，不要解释，不要调用工具。')
 
     async def consume():
         stream = sdk.query(prompt=prompt,
@@ -304,6 +313,184 @@ def _openai_call(prompt, spec):
         return json.loads(_strip_fence(content))
     except ValueError:
         raise LLMBadJSON('OpenAI 兼容模型返回的不是合法 JSON')
+
+
+def stream_text(prompt, spec=None):
+    """流式返回模型文本；传输层只负责增量，不解析 JSON。"""
+    spec = spec or {}
+    provider, model = _provider(spec)
+    if provider not in ('qoder_agent_sdk', 'qodercn_agent_sdk',
+                        'openai_compatible'):
+        raise LLMUnconfigured(
+            'Agent 模型未配置：需设置 QODERCN_PERSONAL_ACCESS_TOKEN '
+            '（或 QODER_PERSONAL_ACCESS_TOKEN），'
+            '或完整配置 C1_LLM_BASE_URL / C1_LLM_API_KEY / C1_LLM_MODEL')
+    started = time.monotonic()
+    logger.info('event=llm_stream_start provider=%s model=%s prompt_version=%s prompt_%s',
+                provider, model, spec.get('prompt_version'),
+                text_fingerprint(prompt))
+    emit_event('info', 'llm', 'llm_stream_start', '开始流式调用模型',
+               provider=provider, model=model,
+               prompt_version=spec.get('prompt_version'))
+    chunks = 0
+    try:
+        source = (_qoder_stream_text(prompt, spec)
+                  if provider in ('qoder_agent_sdk', 'qodercn_agent_sdk')
+                  else _openai_stream_text(prompt, spec))
+        for chunk in source:
+            if chunk:
+                chunks += 1
+                yield chunk
+        if not chunks:
+            raise LLLError('模型未返回文本结果')
+    except Exception as exc:
+        logger.error('event=llm_stream_failed provider=%s model=%s chunks=%s error_type=%s elapsed_ms=%d',
+                     provider, model, chunks, type(exc).__name__,
+                     int((time.monotonic() - started) * 1000))
+        emit_event('error', 'llm', 'llm_stream_failed', '流式模型调用失败',
+                   provider=provider, model=model, chunks=chunks,
+                   error_type=type(exc).__name__)
+        raise
+    logger.info('event=llm_stream_complete provider=%s model=%s chunks=%s elapsed_ms=%d',
+                provider, model, chunks,
+                int((time.monotonic() - started) * 1000))
+    emit_event('info', 'llm', 'llm_stream_complete', '流式模型回复完成',
+               provider=provider, model=model, chunks=chunks)
+
+
+def _qoder_stream_text(prompt, spec):
+    sdk, options = _qoder_options(
+        spec, spec.get('system_prompt') or
+        '你是企业级 IDP 智能文档助理“小文”。请用简洁、专业、亲切的中文直接回答用户，'
+        '不要调用工具，不要声称已经执行用户没有确认的操作。')
+    options['include_partial_messages'] = True
+    events = queue.Queue()
+    stream_event_type = getattr(sdk, 'StreamEvent', ())
+
+    async def consume():
+        stream = sdk.query(prompt=prompt,
+                           options=sdk.QoderAgentOptions(**options))
+        result_seen = False
+        seen_text = False
+        streamed_text = ''
+        final_text = ''
+        try:
+            async for message in stream:
+                if isinstance(message, sdk.AssistantMessage):
+                    for block in message.content:
+                        if isinstance(block, sdk.TextBlock) and block.text:
+                            if not seen_text:
+                                events.put(block.text)
+                                streamed_text += block.text
+                            seen_text = True
+                        elif isinstance(block, sdk.ToolUseBlock):
+                            raise LLLError('聊天模型尝试调用工具，已阻止')
+                elif isinstance(message, stream_event_type):
+                    event = message.event or {}
+                    if event.get('type') == 'content_block_delta':
+                        text = (event.get('delta') or {}).get('text')
+                        if text:
+                            seen_text = True
+                            streamed_text += text
+                            events.put(text)
+                elif isinstance(message, sdk.ResultMessage):
+                    result_seen = True
+                    if message.subtype != 'success' or message.is_error:
+                        code = getattr(message, 'error_code', None)
+                        terminal = getattr(message, 'terminal_reason', '') or ''
+                        if code == 105 or terminal in (
+                                'auth_payload_invalid', 'access_token_invalid'):
+                            raise LLMUnconfigured(
+                                'Qoder Agent 凭据已过期、无效或运行时不可用')
+                        if code == 10408:
+                            raise LLMTimeout('Qoder Agent 生成超时')
+                        raise LLLError(
+                            'Qoder Agent 生成失败（subtype={}, reason={}）'.format(
+                                message.subtype, terminal or code))
+                    final_text = message.result or ''
+                    if final_text and not seen_text:
+                        events.put(final_text)
+                    elif final_text and final_text.startswith(streamed_text):
+                        suffix = final_text[len(streamed_text):]
+                        if suffix:
+                            events.put(suffix)
+            if not result_seen:
+                raise LLLError('Qoder Agent 消息流结束但未返回结果')
+        finally:
+            close = getattr(stream, 'aclose', None)
+            if close is not None:
+                await close()
+
+    def produce():
+        try:
+            asyncio.run(asyncio.wait_for(
+                consume(), timeout=config.QODER_TIMEOUT))
+        except BaseException as exc:
+            events.put(exc)
+        finally:
+            events.put(None)
+
+    threading.Thread(target=produce, daemon=True).start()
+    while True:
+        item = events.get()
+        if item is None:
+            return
+        if isinstance(item, BaseException):
+            if isinstance(item, LLLError):
+                raise item
+            _sdk_failure(item)
+        yield item
+
+
+def _openai_stream_text(prompt, spec):
+    base = config.LLM_BASE_URL.rstrip('/')
+    model = spec.get('model') or config.LLM_MODEL
+    body = {
+        'model': model,
+        'messages': [
+            {'role': 'system', 'content': spec.get('system_prompt') or
+             '你是企业级 IDP 智能文档助理“小文”。请用简洁、专业、亲切的中文直接回答用户。'},
+            {'role': 'user', 'content': prompt},
+        ],
+        'temperature': spec.get('temperature', config.LLM_TEMPERATURE),
+        'stream': True,
+    }
+    req = urllib.request.Request(
+        base + '/chat/completions',
+        data=json.dumps(body, ensure_ascii=False).encode('utf-8'),
+        headers={'Content-Type': 'application/json',
+                 'Authorization': 'Bearer ' + config.LLM_API_KEY},
+        method='POST')
+    try:
+        with urllib.request.urlopen(req, timeout=config.LLM_TIMEOUT) as resp:
+            for raw in resp:
+                line = raw.decode('utf-8').strip()
+                if not line.startswith('data:'):
+                    continue
+                data = line[5:].strip()
+                if data == '[DONE]':
+                    break
+                try:
+                    payload = json.loads(data)
+                    content = payload['choices'][0]['delta'].get('content')
+                except (ValueError, KeyError, IndexError, TypeError):
+                    continue
+                if content:
+                    yield content
+    except urllib.error.HTTPError as exc:
+        if exc.code in (401, 403):
+            raise LLMUnconfigured(
+                'OpenAI 兼容模型凭据无效或无权访问（HTTP {}）'.format(exc.code))
+        raise LLLError('OpenAI 兼容模型调用失败（HTTP {}）'.format(exc.code))
+    except (TimeoutError, urllib.error.URLError) as exc:
+        reason = getattr(exc, 'reason', exc)
+        if isinstance(reason, TimeoutError):
+            raise LLMTimeout('OpenAI 兼容模型调用超时') from exc
+        raise LLLError('OpenAI 兼容模型网络调用失败（{}）'.format(
+            type(reason).__name__))
+    except (ValueError, OSError) as exc:
+        raise LLLError('OpenAI 兼容模型响应读取失败（{}）'.format(
+            type(exc).__name__))
 
 
 def call_json(prompt, schema, *, llm=None, max_repair=2, spec=None,

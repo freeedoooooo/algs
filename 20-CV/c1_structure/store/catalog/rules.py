@@ -7,7 +7,7 @@ import json
 
 from .. import db
 from ..errors import BadRequest, Conflict, NotFound
-from ...extract_mode import EXTRACTION_MODES
+from ...extract_mode import EXTRACTION_MODES, extraction_mode
 from ._common import _j, _rows
 
 _COLS = ('id, name, description, output_schema_json, extraction_spec_json,'
@@ -47,7 +47,11 @@ def _extraction_spec(value, *, allow_legacy=False):
             raise BadRequest('抽取模式须为 simple、complex 或 intelligent')
         spec.pop('spec_version', None)
         spec.pop('origin', None)
-    elif allow_legacy and spec.get('spec_version') in (1, 2, 3):
+    elif allow_legacy and spec.get('spec_version') in (2, 3):
+        spec['extraction_mode'] = extraction_mode(spec)
+        spec.pop('spec_version', None)
+        spec.pop('origin', None)
+    elif allow_legacy and spec.get('spec_version') == 1:
         return json.dumps(spec, ensure_ascii=False)
     else:
         raise BadRequest('请指定抽取模式：simple、complex 或 intelligent')

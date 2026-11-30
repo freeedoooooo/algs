@@ -317,6 +317,19 @@ class RegionSelectionTest(unittest.TestCase):
         self.assertEqual([r['values']['内容'] for r in records],
                          ['第一页', '第二页'])
 
+    def test_unique_selector_rejects_multiple_matching_tables(self):
+        doc = _table_doc()
+        doc['pages'][0]['tables'].append({
+            'headers': ['名称', '金额'], 'rows': [['丙', '3']],
+            'cells': [], 'coord': {'space': 'source'}})
+        spec = {'spec_version': 2,
+                'tables': [{'ref': 'main', 'unique': True,
+                            'header_contains': '名称'}],
+                'fields': [{'target': '名称', 'pipeline': [
+                    {'op': 'cell', 'column': {'name': '名称'}}]}]}
+        with self.assertRaisesRegex(ValueError, '实际 2 张'):
+            build_logic(doc, {'extraction_spec_json': spec})
+
     def test_invalid_region_rejected(self):
         from c1_structure.agent import validate
         spec = {'spec_version': 2, 'fields': [{'target': '金额', 'pipeline': [

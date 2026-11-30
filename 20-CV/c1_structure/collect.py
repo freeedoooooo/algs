@@ -29,7 +29,7 @@ def _anchor(scope, t, ti, cells, r, c, value, page_default):
         cell = cells[r + 1][c]
     if scope == 'page':
         bbox = cell if isinstance(cell, list) else None
-        page = t.get('page', page_default)
+        page = page_default
         space = (t.get('coord') or {}).get('space')
     else:
         cell = cell or {}

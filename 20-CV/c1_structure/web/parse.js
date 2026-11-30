@@ -282,7 +282,17 @@ function progress(s){
   document.getElementById('runfill').style.width=pct+'%';
   document.getElementById('runpct').textContent=pct+'%';
   document.getElementById('runstage').textContent=
-    (s.stage==='done'?'完成':(s.stage==='error'?'出错':('阶段：'+(s.stage||'准备中'))));
+    (s.stage==='done'?'完成':(s.stage==='error'?'出错':(
+      s.stage==='clarification'?'需要澄清':('阶段：'+(s.stage||'准备中')))));
+}
+function showClarification(s){
+  var cl=s.clarification||{};
+  msg.textContent=(cl.message||'请确认目标表范围')+
+    (cl.candidates||[]).map(function(c){
+      return '\n第 '+c.page+' 页：'+(c.scope_label||c.title||c.id);
+    }).join('');
+  go.disabled=false;
+  loadHistory(s.file_id);
 }
 function poll(){
   fetch('/api/status').then(function(r){return r.json();}).then(function(s){
@@ -293,6 +303,10 @@ function poll(){
       go.disabled=false;loadHistory(s.file_id||(curHist&&curHist.id));return;
     }
     if(s.running){timer=setTimeout(poll,800);return;}
+    if(s.clarification){
+      showClarification(s);
+      return;
+    }
     if(s.ready){
       msg.textContent=s.test_mode
         ?'解析完成；正式数据、暂存、回执和状态均未改变。'
@@ -531,6 +545,9 @@ fetch('/api/projects').then(function(r){return r.json();}).then(function(j){
 });
 fetch('/api/status').then(function(r){return r.json();}).then(function(s){
   if(s.running){ rightState('run'); say(s.logs,s.steps); progress(s); poll(); }
+  else if(s.clarification){
+    say(s.logs,s.steps); progress(s); showClarification(s);
+  }
   else if(s.ready){
     /* 刷新页面直接进完成态：日志/进度也要补渲染，否则「查看日志」抽屉是空的 */
     say(s.logs,s.steps); progress(s);

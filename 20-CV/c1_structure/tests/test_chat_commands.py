@@ -41,6 +41,8 @@ class ChatCommandTests(unittest.TestCase):
             '查看抽取结果': ('show_results', {}),
             '查看结果2': ('select_result', {'result_id': 56}),
             '查看解析结果': ('show_parse', {}),
+            '抽取 合并股东权益变动表 25年上半年的所有数据': (
+                'extract_natural', {'prompt': '抽取 合并股东权益变动表 25年上半年的所有数据'}),
             '打开完整预览': ('open_preview', {}),
             '推荐目标表': ('plan', {'result_id': 55}),
             '目标表改为 inspection_record': ('set_target', {'target_table': 'inspection_record'}),
@@ -129,6 +131,13 @@ class _Request:
 
 
 class ChatCommandApiTests(unittest.TestCase):
+    def test_key_error_is_not_reported_as_platform_db_failure(self):
+        with mock.patch.object(app.logger, 'exception'):
+            response = asyncio.run(app.fallback_error_handler(
+                None, KeyError('project_id')))
+        self.assertEqual(500, response.status_code)
+        self.assertIn('服务器内部错误', response.body.decode())
+
     def _modules(self, service):
         catalog = SimpleNamespace(
             get_file=mock.Mock(return_value={'name': 'inspection.pdf', 'state': 'to_load'}),
@@ -151,6 +160,20 @@ class ChatCommandApiTests(unittest.TestCase):
             result = asyncio.run(app.api_chat_execute(_Request({
                 'file_id': 27, 'action': {'action': 'reparse'}, 'confirmed': True})))
         service.reparse.assert_called_once_with(27, test_mode=False)
+        self.assertTrue(result['background'])
+
+    def test_natural_extraction_reuses_background_service(self):
+        automatic = SimpleNamespace(launch_existing=mock.Mock(return_value={'ok': True}))
+        service = SimpleNamespace(reparse=mock.Mock())
+        modules = self._modules(service)
+        modules['auto_service'] = automatic
+        prompt = '抽取 合并股东权益变动表 25年上半年的所有数据'
+        with mock.patch.object(app, '_load', side_effect=modules.__getitem__):
+            result = asyncio.run(app.api_chat_execute(_Request({
+                'file_id': 27, 'action': {'action': 'extract_natural',
+                                          'prompt': prompt}})))
+        automatic.launch_existing.assert_called_once_with(27, {'description': prompt})
+        service.reparse.assert_not_called()
         self.assertTrue(result['background'])
 
     def test_parse_and_preview_commands_are_read_only(self):
@@ -265,6 +288,35 @@ class ChatUploadPersistenceTests(unittest.TestCase):
                                side_effect=RuntimeError('平台库不可用')):
             with self.assertRaisesRegex(RuntimeError, '平台库不可用'):
                 app._launch_upload(self.files, 1, {}, [])
+        self.cleanup.assert_called_once_with('scratch')
+
+    def test_auto_process_hands_exact_prompt_to_background_launch(self):
+        prompt = '抽取 合并股东权益变动表 25年上半年的所有数据'
+        thread = {'id': 9, 'project_id': 1}
+        chat = SimpleNamespace(attach_document=mock.Mock(),
+                               add_message=mock.Mock())
+        automatic = SimpleNamespace(launch=mock.Mock(return_value={'ok': True}))
+        modules = {'store.catalog.chat': chat, 'auto_service': automatic}
+        with mock.patch.object(app, '_chat_thread', return_value=thread), \
+                mock.patch.object(app, '_load', side_effect=modules.__getitem__):
+            result = app._launch_auto_process(
+                {'thread_id': 9, 'project_id': 1, 'files': self.files},
+                {'description': prompt}, {}, [])
+        self.assertIs(thread, result['thread'])
+        self.assertEqual(prompt, automatic.launch.call_args.args[4]['description'])
+        self.assertIn(prompt, chat.add_message.call_args.args[2])
+        self.cleanup.assert_not_called()
+
+    def test_auto_process_rejects_missing_thread_project_without_launch(self):
+        automatic = SimpleNamespace(launch=mock.Mock())
+        selected = self.files
+        with mock.patch.object(app, '_chat_thread', return_value={'id': 9}), \
+                mock.patch.object(app, '_load', return_value=automatic):
+            with self.assertRaisesRegex(BadRequest, '会话项目信息缺失或无效'):
+                app._launch_auto_process(
+                    {'thread_id': 9, 'files': selected},
+                    {'description': '抽取设备巡检表'}, {}, [])
+        automatic.launch.assert_not_called()
         self.cleanup.assert_called_once_with('scratch')
 
     def test_successful_upload_keeps_scratch_for_background_parser(self):

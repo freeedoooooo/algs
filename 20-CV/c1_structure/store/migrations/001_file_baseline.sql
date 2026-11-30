@@ -237,7 +237,8 @@ INSERT IGNORE INTO c1_extract_rule
   (name, description, output_schema_json, extraction_spec_json,
    reference_doc_ids_json, validation_report_json)
 SELECT '原始透传', '内置兜底规则：整页文本原样透传，不做字段抽取。',
-       JSON_OBJECT('fields', JSON_ARRAY()), JSON_OBJECT(),
+       JSON_OBJECT('fields', JSON_ARRAY()),
+       JSON_OBJECT('extraction_mode', 'simple'),
        JSON_ARRAY(), JSON_OBJECT()
 WHERE NOT EXISTS (SELECT 1 FROM c1_extract_rule WHERE name = '原始透传');
 

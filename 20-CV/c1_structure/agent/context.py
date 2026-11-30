@@ -124,11 +124,12 @@ def _page_map(page, page_tables):
         if region['position']:
             tables.append(region)
     regions = []
-    for group in (blocks, texts, tables):
+    for group, kind in ((blocks, 'block'), (texts, 'text'), (tables, 'table')):
         for item in group:
-            region = {'ref': item['ref'], 'kind': item.get('role') or
-                      ('text' if group is texts else 'table'), 'space': '',
+            region = {'ref': item['ref'], 'kind': kind, 'space': '',
                       'norm': None}
+            if kind == 'block':
+                region['role'] = item.get('role')
             region.update(item['position'])
             regions.append(region)
     regions.sort(key=lambda r: ((r['norm'] or [0, 0])[1],

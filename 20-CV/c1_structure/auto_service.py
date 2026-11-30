@@ -9,7 +9,7 @@ from . import service, collect
 from .store import catalog, content, content_db, load_planner
 from . import tasklog
 from .extract_mode import uses_logic_engine
-from .logging_config import emit_event, run_with_task_log
+from .logging_config import emit_event, run_with_task_log, text_fingerprint
 from .store.errors import BadRequest, Conflict
 
 logger = logging.getLogger(__name__)
@@ -39,7 +39,7 @@ def launch(paths, params, warns, ctx, intent, *, rule_generator=None):
             params={k: v for k, v in params.items() if not k.startswith('_')},
             warnings=warns, logs=[], progress=0, stage='auto',
             rule=None, file_id=doc_id,
-            task_id=doc_id, test_mode=False, extract_results=[])
+            task_id=doc_id, test_mode=False, extract_results=[], clarification=None)
     log.stage('auto', '资料 {} · 自动处理开始'.format(doc_id),
               event='auto_start', file_id=doc_id, files=len(paths),
               references=len(ctx) - 1)
@@ -49,6 +49,44 @@ def launch(paths, params, warns, ctx, intent, *, rule_generator=None):
                      daemon=True).start()
     return {'ok': True, 'count': len(paths), 'file_id': doc_id,
             'task_id': doc_id, 'warnings': warns}
+
+
+def launch_existing(file_id, intent):
+    """复用已有解析产物，按自然语言需求生成规则并抽取。"""
+    intent = load_planner.normalize_intent(intent)
+    description = str(intent.get('description') or intent.get('prompt') or '').strip()
+    if not description:
+        raise BadRequest('自动抽取需要自然语言描述')
+    f = catalog.get_file(file_id)
+    if f is None:
+        raise BadRequest('资料不存在')
+    doc = content.get_extract(file_id)
+    if doc is None:
+        raise Conflict('资料尚未完成解析，请先等待解析完成')
+    doc_id = f['id']
+    label = 'doc_{}'.format(doc_id)
+    log = tasklog.TaskLog(label, on_emit=service._on_log)
+    task_ctx = {'file_id': doc_id, 'files': [{
+        'file_id': doc_id, 'name': f.get('name'), 'doc_type': f.get('doc_type')}],
+        'created_at': service._now(), 'in_scratch': None}
+    with service.LOCK:
+        if service.STATE.get('running'):
+            raise Conflict('已有任务正在处理，请等待其完成')
+        service.STATE.update(
+            running=True, ready=False, error=None, steps=[], cases=[],
+            started=time.time(), elapsed=0, params={}, warnings=[], logs=[],
+            progress=5, stage='extract', rule=None, file_id=doc_id,
+            task_id=doc_id, test_mode=False, extract_results=[], clarification=None)
+    load_planner.save_intent(doc_id, intent)
+    log.stage('extract', '资料 {} · 使用已有解析产物开始抽取'.format(doc_id),
+              event='existing_extract_start', file_id=doc_id)
+    logger.info('event=existing_extract_launch file_id=%s intent_%s',
+                doc_id, text_fingerprint(description))
+    threading.Thread(target=run_with_task_log,
+                     args=(log, _run, [], {}, log, task_ctx, intent, None, True),
+                     daemon=True).start()
+    return {'ok': True, 'count': 1, 'file_id': doc_id,
+            'task_id': doc_id, 'warnings': []}
 
 
 def _find_reusable_rule(doc, intent, log):
@@ -151,21 +189,26 @@ def _intent_for_rule(intent, index):
     return intent
 
 
-def _run(paths, params, log, task_ctx, intent, rule_generator):
+def _run(paths, params, log, task_ctx, intent, rule_generator, parsed=False):
     doc_id = task_ctx['file_id']
     started = time.perf_counter()
     try:
-        service.task_batch(paths, params, log, task_ctx, finalize=False)
+        if parsed:
+            log.info('parse', '复用已有解析产物，跳过重新解析',
+                     event='parse_reused', file_id=doc_id)
+        else:
+            service.task_batch(paths, params, log, task_ctx, finalize=False)
         f = catalog.get_file(doc_id)
-        if f is None or f['state'] != 'to_extract':
+        if f is None or (not parsed and f['state'] != 'to_extract'):
             raise RuntimeError('解析未完成，自动处理停止')
         doc = content.get_extract(doc_id)
         if doc is None:
             raise RuntimeError('解析产物缺失，自动处理停止')
         with service.LOCK:
-            service.STATE['progress'] = 45
-        log.stage('parse', '解析完成，已生成页面、文本与表格产物',
-                  event='parse_complete')
+            service.STATE['progress'] = 20 if parsed else 45
+        if not parsed:
+            log.stage('parse', '解析完成，已生成页面、文本与表格产物',
+                      event='parse_complete')
 
         reused = _find_reusable_rule(doc, intent, log)
         if reused is not None:
@@ -202,6 +245,24 @@ def _run(paths, params, log, task_ctx, intent, rule_generator):
                 generated = rule_generator(doc, intent)
             used_names = {r['name'] for r in catalog.list_rules()}
             rules = []
+            diagnostics = (getattr(generated, 'diagnostics', None)
+                           if hasattr(generated, 'diagnostics') else
+                           generated.get('diagnostics') if isinstance(generated, dict) else None)
+            if isinstance(diagnostics, dict) and diagnostics.get('needs_clarification'):
+                plan = {
+                    'status': 'needs_clarification',
+                    'message': diagnostics.get('question') or '请确认目标表范围',
+                    'candidates': diagnostics.get('candidates') or [],
+                    'semantic_plan': diagnostics.get('semantic_plan') or {},
+                    'target': None, 'mapping': None,
+                    'recommendations': [], 'warnings': [],
+                }
+                load_planner.save_intent(doc_id, plan)
+                catalog.set_state(doc_id, 'to_review', plan['message'])
+                with service.LOCK:
+                    service.STATE['clarification'] = plan
+                _finish('clarification', None, plan['message'])
+                return
             generated_items = _generated_rules(generated)
             log.info('rule', '规则生成返回 {} 个候选'.format(len(generated_items)),
                      event='rule_generate_complete', file_id=doc_id,

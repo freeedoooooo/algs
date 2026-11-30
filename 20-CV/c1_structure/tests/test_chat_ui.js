@@ -151,6 +151,18 @@ function response(body) {
   });
 }
 
+function streamResponse(body, requestId) {
+  const bytes = new TextEncoder().encode(body);
+  return new Response(new ReadableStream({
+    start(controller) {
+      controller.enqueue(bytes);
+      controller.close();
+    },
+  }), {status: 200, headers: {
+    'Content-Type': 'text/event-stream', 'X-Request-ID': requestId,
+  }});
+}
+
 function flush() {
   return new Promise(resolve => setImmediate(resolve));
 }
@@ -228,6 +240,7 @@ function createChat(threadMessages = [], config = {}) {
   };
   const context = {
     document, console, Response, URLSearchParams, AbortController, window,
+    TextEncoder, TextDecoder, ReadableStream,
     confirm() { return true; }, alert() {},
     setTimeout, clearTimeout, setInterval, clearInterval,
     requestAnimationFrame(callback) { callback(); },
@@ -278,13 +291,20 @@ function createChat(threadMessages = [], config = {}) {
       if (url === '/api/chat/threads' && options.method === 'POST') {
         return Promise.resolve(response({ok: true, id: 101, project_id: 1, doc_id: 27}));
       }
-      if (url === '/api/chat/message') {
+      if (url === '/api/chat/message/stream') {
         const body = JSON.parse(options.body);
         messageRequests.push(body);
         if (config.deferMessages) return new Promise(() => {});
-        return Promise.resolve(response({ok: true,
-          thread: {id: 201, project_id: body.project_id, doc_id: null, title: body.message},
-          reply: '已收到，请继续描述需求。', mode: 'general_chat'}));
+        const requestId = options.headers['X-Request-ID'];
+        const reply = '已收到，请继续描述需求。';
+        const payload = [
+          'event: meta\ndata: ' + JSON.stringify({request_id: requestId,
+            thread: {id: 201, project_id: body.project_id, doc_id: null, title: body.message}}),
+          'event: delta\ndata: ' + JSON.stringify({text: '已收到，'}),
+          'event: delta\ndata: ' + JSON.stringify({text: '请继续描述需求。'}),
+          'event: done\ndata: ' + JSON.stringify({reply, request_id: requestId}),
+        ].join('\n\n') + '\n\n';
+        return Promise.resolve(streamResponse(payload, requestId));
       }
       if (url === '/api/auto/process' && config.processResult) {
         return Promise.resolve(response({ok: true, file_id: config.processResult}));

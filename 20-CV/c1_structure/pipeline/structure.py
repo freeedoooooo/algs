@@ -21,18 +21,25 @@ def align_cell_grid(rows, grid):
     return out
 
 
-def split_header(rows):
+_HEADER_DATA_RE = re.compile(r'\d{5,}|\d+\.\d{1,2}|(?:19|20)\d{2}\s*[年./-]\s*\d{1,2}')
+
+
+def split_header(rows, index=None):
     """返回 (标题行, 表头, 数据行, 表头在原 rows 里的下标)。"""
     if not rows:
         return [], [], [], 0
     width = max(len(r) for r in rows)
     rows = [list(r) + [''] * (width - len(r)) for r in rows]
     idx = 0
-    for i, row in enumerate(rows[:6]):
-        filled = sum(1 for c in row if str(c).strip())
-        if filled >= 3 and filled == width:
-            idx = i
-            break
+    if index is None:
+        for i, row in enumerate(rows[:6]):
+            filled = sum(1 for c in row if str(c).strip())
+            has_data = any(_HEADER_DATA_RE.search(str(c or '')) for c in row)
+            if filled >= 3 and filled == width and not has_data:
+                idx = i
+                break
+    else:
+        idx = max(0, min(int(index), len(rows) - 1))
     # 表头前的「碎片标签行」（如 108 单独一行的 余额/摘要）并入表头对应列，
     # 而不是误当成表格标题。真实标题通常是单个跨列长单元格，不满足此条件。
     headers = list(rows[idx])
@@ -121,40 +128,23 @@ def _header_block(rows, grid):
 
 
 def _flatten_header(rows, grid, h1, edges):
-    """按 span 覆盖列收集各层标签；跨过半数的分组标签让位给下层叶子。"""
-    width = len(edges)
+    """按 HTML 网格列收集各层标签；bbox 仅用于血缘，不推断列数。"""
+    width = max((len(r) for r in rows[:h1]), default=0)
     labels = [[] for _ in range(width)]
     head_grid = [None] * width
     for ri in range(h1):
         row = rows[ri]
         grow = grid[ri] if ri < len(grid) else []
         for ci in range(min(width, len(row))):
-            b = grow[ci] if ci < len(grow) else None
-            if not b or len(b) < 4:
-                continue
-            x0, x1 = float(b[0]), float(b[2])
-            cov = [j for j, x in enumerate(edges) if x0 - 2 <= x < x1 - 2]
             txt = _flat_cell(row[ci]).strip()
-            if not cov or not txt:
+            if not txt:
                 continue
-            for j in cov:
-                labels[j].append((len(cov), txt))
-                if head_grid[j] is None or ri == h1 - 1:
-                    head_grid[j] = list(b)
-    headers = []
-    for j in range(width):
-        cand = labels[j]
-        if not cand:
-            headers.append('')
-            continue
-        narrow = [t for span, t in cand if span * 2 <= width]
-        chosen, seen = [], set()
-        for t in (narrow or [t for _span, t in cand]):
-            if t not in seen:
-                seen.add(t)
-                chosen.append(t)
-        headers.append('/'.join(chosen))
-    return headers, head_grid
+            if txt not in labels[ci]:
+                labels[ci].append(txt)
+            b = grow[ci] if ci < len(grow) else None
+            if b and len(b) >= 4 and (head_grid[ci] is None or ri == h1 - 1):
+                head_grid[ci] = list(b)
+    return ['/'.join(cand) for cand in labels], head_grid
 
 
 def _label_only(row):
@@ -210,7 +200,8 @@ def structure_table(raw, index):
     rows = [[re.sub(r'\s+', ' ', str(c or '')).strip()
              for c in r] for r in raw_rows]
     grid = align_cell_grid(rows, raw.get('cell_grid') or [])
-    block = _header_block(raw_rows, grid)
+    header_count = raw.get('header_count')
+    block = _header_block(raw_rows, grid) if header_count is None else None
     if block:
         # 复杂表头块：整块展平成一行，数据从块后开始；竖排单字/断行数字在此拼回。
         h1, chain, edges = block
@@ -226,7 +217,8 @@ def structure_table(raw, index):
         title = ' / '.join(c for row in chain[:1] for c in row
                            if c and _NUM_DATA.search(c))
     else:
-        title_rows, headers, data, hidx = split_header(rows)
+        title_rows, headers, data, hidx = split_header(
+            rows, 0 if header_count == 1 else None)
         head_grid = grid[hidx] if grid else []
         data_grid = grid[hidx + 1:] if grid else []
         keep = [i for i, r in enumerate(data) if any(r)]
@@ -255,7 +247,8 @@ def structure_table(raw, index):
         'fill_ratio': round(filled / total, 3) if total else 0.0,
         'low_confidence': (filled / total if total else 0) < 0.20,
         'csv_file': 'table_{}.csv'.format(index),
-        'header_rows': h1 if block else 1,
+        'header_rows': [[_flat_cell(c) for c in r] for r in raw_rows[:h1]]
+        if block else [list(headers)],
         'header_chain': chain if block else [],
         'col_edges': edges if block else [],
     }
@@ -263,6 +256,125 @@ def structure_table(raw, index):
 
 def structure_all(raw_tables):
     return [structure_table(t, i) for i, t in enumerate(raw_tables, 1)]
+
+
+def _bbox4(box):
+    if not isinstance(box, (list, tuple)) or len(box) < 4:
+        return None
+    if all(isinstance(v, (int, float)) for v in box[:4]):
+        x0, y0, x1, y1 = box[:4]
+    elif all(isinstance(p, (list, tuple)) and len(p) >= 2 for p in box[:4]):
+        xs = [float(p[0]) for p in box[:4]]
+        ys = [float(p[1]) for p in box[:4]]
+        x0, y0, x1, y1 = min(xs), min(ys), max(xs), max(ys)
+    else:
+        return None
+    return [min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1)]
+
+
+def _median(values):
+    values = sorted(values)
+    if not values:
+        return 0
+    return values[len(values) // 2]
+
+
+def refine_from_texts(tables, texts):
+    """用同页 OCR 几何校正多层表头，并补回模型漏掉的首列行标签。"""
+    if not texts:
+        return tables
+    items = []
+    for text in texts:
+        if not isinstance(text, dict):
+            continue
+        box = _bbox4(text.get('box'))
+        if box and str(text.get('text') or '').strip():
+            items.append((str(text.get('text')).strip(), box))
+    for table in tables:
+        cells = table.get('cells') or []
+        rows = table.get('rows') or []
+        headers = table.get('headers') or []
+        width = len(headers)
+        if width < 2 or len(cells) < 2:
+            continue
+        col_boxes = [[] for _ in range(width)]
+        for grow in cells[1:]:
+            for ci in range(min(width, len(grow))):
+                box = _bbox4(grow[ci])
+                if box:
+                    col_boxes[ci].append(box)
+        if any(not boxes for boxes in col_boxes):
+            continue
+        centers = [(_median([(b[0] + b[2]) / 2 for b in boxes]),
+                    _median([b[2] - b[0] for b in boxes]))
+                   for boxes in col_boxes]
+        first_top = min(b[1] for boxes in col_boxes for b in boxes)
+        table_top = min(b[1] for row in cells for b in row if _bbox4(b))
+        left = min(b[0] for boxes in col_boxes for b in boxes)
+        right = max(b[2] for boxes in col_boxes for b in boxes)
+        head_items = []
+        for text, box in items:
+            cx, cy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
+            if table_top - 2 <= cy < first_top - 1 and left <= cx <= right:
+                head_items.append((text, box, cy))
+        clusters = []
+        for text, box, cy in sorted(head_items, key=lambda item: item[2]):
+            if not clusters or abs(cy - _median([x[2] for x in clusters[-1]])) > 4:
+                clusters.append([])
+            clusters[-1].append((text, box, cy))
+        aligned = []
+        for cluster in clusters:
+            row = [''] * width
+            boxes = [None] * width
+            for text, box, _cy in cluster:
+                cx = (box[0] + box[2]) / 2
+                ci = min(range(width), key=lambda j: abs(cx - centers[j][0]))
+                if abs(cx - centers[ci][0]) > max(20, centers[ci][1] * 0.9):
+                    continue
+                if not row[ci] or abs(cx - centers[ci][0]) < abs(
+                        (boxes[ci][0] + boxes[ci][2]) / 2 - centers[ci][0]):
+                    row[ci], boxes[ci] = text, box
+            if sum(bool(value) for value in row) >= 2:
+                aligned.append((row, boxes))
+        if aligned:
+            leaf, leaf_boxes = aligned[-1]
+            if sum(bool(value) for value in leaf) >= max(2, (width + 1) // 2) \
+                    and not any(_HEADER_DATA_RE.search(value) for value in leaf):
+                merged = []
+                for ci, value in enumerate(leaf):
+                    old = str(headers[ci] or '').strip()
+                    merged.append(value or ('' if _HEADER_DATA_RE.search(old) else old)
+                                  or '列{}'.format(ci + 1))
+                table['headers'] = merged
+                table['header_rows'] = [row for row, _boxes in aligned]
+                table['header_chain'] = [[value for value in row if value]
+                                         for row, _boxes in aligned]
+                if cells and leaf_boxes:
+                    cells[0] = [box or (cells[0][ci] if ci < len(cells[0]) else None)
+                                for ci, box in enumerate(leaf_boxes)]
+        first_center, first_width = centers[0]
+        for ri, row in enumerate(rows):
+            if str(row[0] if row else '').strip():
+                continue
+            grow = cells[ri + 1] if ri + 1 < len(cells) else []
+            boxes = [_bbox4(b) for b in grow if _bbox4(b)]
+            if not boxes:
+                continue
+            cy = _median([(b[1] + b[3]) / 2 for b in boxes])
+            height = _median([b[3] - b[1] for b in boxes])
+            candidates = []
+            for text, box in items:
+                cx, ty = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
+                if abs(cx - first_center) <= max(12, first_width * 0.65) \
+                        and abs(ty - cy) <= max(8, height * 0.8):
+                    candidates.append((abs(ty - cy), text, box))
+            if candidates:
+                _distance, text, box = min(candidates, key=lambda item: item[0])
+                if not re.fullmatch(r'[\d,./()（）+\-\s]+', text):
+                    row[0] = text
+                    if grow:
+                        grow[0] = box
+    return tables
 
 
 def export_csvs(structured, case_abs):

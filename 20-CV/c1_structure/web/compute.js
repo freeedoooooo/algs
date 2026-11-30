@@ -109,6 +109,21 @@
       }
     });
   }
+  function documentFrameSrc(fileId,resultId,index,key){
+    var src='/preview?embed=1&file='+encodeURIComponent(fileId);
+    if(resultId!=null&&resultId!=='')src+='&result='+encodeURIComponent(resultId);
+    if(index!=null&&index!=='')src+='&index='+encodeURIComponent(index);
+    if(key)src+='&key='+encodeURIComponent(key);
+    return src;
+  }
+  function ensureLineageDocumentFrame(frame,fileId,resultId){
+    if(!frame)return;
+    var fid=String(fileId),rid=resultId==null?'':String(resultId);
+    if(frame.getAttribute('data-file')!==fid||frame.getAttribute('data-result')!==rid){
+      frame.setAttribute('data-file',fid);frame.setAttribute('data-result',rid);
+      frame.dataset.ready='0';frame.src=documentFrameSrc(fileId,resultId);
+    }
+  }
   function lineageFrameByWindow(win){
     var current=$('lineage-document-frame');
     if(current&&current.contentWindow===win)return current;
@@ -770,17 +785,18 @@
         if(st&&st.traceable)keys.push(st.field||c);
       });
       if(!keys.length)return;
-      var fid=String(item.file_id);
-      if(!groups[fid])groups[fid]=[];
-      groups[fid].push({record_index:item.record_index,keys:keys});
+      var fid=String(item.file_id),resultId=item.extract_result_id==null?'':String(item.extract_result_id),
+        groupKey=fid+':'+resultId;
+      if(!groups[groupKey])groups[groupKey]={file_id:item.file_id,extract_result_id:item.extract_result_id,items:[]};
+      groups[groupKey].items.push({record_index:item.record_index,extract_result_id:item.extract_result_id,keys:keys});
     });
     return groups;
   }
   function dispatchTraceGroups(groups){
     var active=activeLineageNode();if(!active)return;
     var firstCard=null;
-    Object.keys(groups).forEach(function(fid){
-      var batch={items:groups[fid]},card=null,frame=null;
+    Object.keys(groups).forEach(function(groupKey){
+      var group=groups[groupKey],fid=String(group.file_id),batch={items:group.items},card=null,frame=null;
       if(active.scope==='source'){
         card=findRelatedLineageCard('document',fid);
         if(card){
@@ -791,7 +807,10 @@
       }else if(active.scope==='document'&&String(active.def.id)===String(fid)){
         frame=$('lineage-document-frame');
       }
-      if(frame)sendLineageTraceBatch(frame,batch);
+      if(frame){
+        ensureLineageDocumentFrame(frame,group.file_id,group.extract_result_id);
+        sendLineageTraceBatch(frame,batch);
+      }
     });
     if(firstCard)setActiveLineageCard(firstCard);
   }
@@ -956,23 +975,21 @@
       if(pendingBatch){delete card.dataset.pendingBatch;sendLineageTraceBatch(frame,JSON.parse(pendingBatch));}
     }
   }
-  function traceDocumentFrame(frame,fileId,index,key){
+  function traceDocumentFrame(frame,fileId,index,key,resultId){
     if(!frame)return;
-    var trace={key:key,index:index};
-    if(frame.getAttribute('data-file')!==String(fileId)){
-      frame.setAttribute('data-file',String(fileId));frame.dataset.ready='0';
-      frame.src='/preview?embed=1&file='+encodeURIComponent(fileId)+'&index='+encodeURIComponent(index)+
-        (key?('&key='+encodeURIComponent(key)):'');
-    }else if(frame.dataset.ready==='1'&&frame.contentWindow){
+    var trace={key:key,index:index,extract_result_id:resultId};
+    ensureLineageDocumentFrame(frame,fileId,resultId);
+    if(frame.dataset.ready==='1'&&frame.contentWindow){
       sendLineageTrace(frame,trace);
     }else frame.dataset.pendingTrace=JSON.stringify(trace);
   }
-  function loadLineageRecordMap(fileId){
-    if(lineageRecordMaps[fileId])return lineageRecordMaps[fileId];
-    lineageRecordMaps[fileId]=api('/api/sources/'+encodeURIComponent(fileId)+'/record-ids').then(function(j){
+  function loadLineageRecordMap(resultId){
+    var key=String(resultId);
+    if(lineageRecordMaps[key])return lineageRecordMaps[key];
+    lineageRecordMaps[key]=api('/api/extract-results/'+encodeURIComponent(resultId)+'/record-ids').then(function(j){
       var map={};(j.items||[]).forEach(function(x){map[x.index]=x.record_id;});return map;
     });
-    return lineageRecordMaps[fileId];
+    return lineageRecordMaps[key];
   }
   function handleTableCellClick(cell,host,source,fileId,card){
     if(!lineageState)return;
@@ -989,7 +1006,7 @@
     var cached=host.dataset.traceOn==='1'?traceResultMap(lineageTraceCache[host.dataset.traceKey])[rid]:null;
     var field=cached&&cached.fields&&cached.fields[col]?cached.fields[col].field:null;
     var hitPromise=cached?Promise.resolve({file_id:cached.file_id,record_index:cached.record_index,
-      field:field||col,field_map:cached.field_map||{}}):
+      extract_result_id:cached.extract_result_id,field:field||col,field_map:cached.field_map||{}}):
       api('/api/staging/locate/'+encodeURIComponent(rid)+(col?('?key='+encodeURIComponent(col)):''));
     hitPromise.then(function(hit){
       if(!lineageState||seq!==lineageState.linkSeq)return;
@@ -999,14 +1016,14 @@
         docCard.open=true;loadLineageCard(docCard);setActiveLineageCard(docCard);setLineageTab('upstream');
         var frame=docCard.querySelector('iframe');
         if(!frame){setLineageLinkStatus('文档预览加载失败','warn');return;}
-        traceDocumentFrame(frame,hit.file_id,hit.record_index,hit.field||col);
+        traceDocumentFrame(frame,hit.file_id,hit.record_index,hit.field||col,hit.extract_result_id);
         setLineageLinkStatus('已定位到资料 #'+hit.file_id+' · '+(hit.field||col),'ok');
       }else{
         if(String(active.def.id)!==String(hit.file_id)){
           setLineageLinkStatus('该记录来源与当前资料不一致','warn');return;
         }
         var currentFrame=$('lineage-document-frame');currentFrame.hidden=false;setLineageTab('current');
-        traceDocumentFrame(currentFrame,hit.file_id,hit.record_index,hit.field||col);
+        traceDocumentFrame(currentFrame,hit.file_id,hit.record_index,hit.field||col,hit.extract_result_id);
         setLineageLinkStatus('已定位到当前资料 · '+(hit.field||col),'ok');
       }
     }).catch(function(e){if(lineageState&&seq===lineageState.linkSeq)setLineageLinkStatus('溯源查询失败：'+e.message,'warn');});
@@ -1056,8 +1073,9 @@
   }
   function handleSourcePin(frame,fileId,pin){
     if(!lineageState||!fileId)return;
+    if(pin.extract_result_id==null){setLineageLinkStatus('原图回溯缺少抽取结果标识，无法定位数据表','warn');return;}
     var seq=++lineageState.linkSeq;setLineageLinkStatus('正在定位数据表…');
-    loadLineageRecordMap(fileId).then(function(map){
+    loadLineageRecordMap(pin.extract_result_id).then(function(map){
       var rid=map[pin.record_index];
       if(rid==null){setLineageLinkStatus('未找到对应暂存记录','warn');return null;}
       return api('/api/staging/locate/'+encodeURIComponent(rid)).then(function(hit){
@@ -1097,7 +1115,7 @@
         frame.setAttribute('data-file',String(d.id));frame.dataset.ready='0';frame.src='/preview?embed=1&file='+encodeURIComponent(d.id);
       }
     }else{
-      frame.hidden=true;frame.removeAttribute('src');frame.removeAttribute('data-file');delete frame.dataset.ready;
+      frame.hidden=true;frame.removeAttribute('src');frame.removeAttribute('data-file');frame.removeAttribute('data-result');delete frame.dataset.ready;
     }
     var h=nodeHeading(scope,d)+nodeSummaryHtml(scope,d)+nodeResultHtml(scope,d);
     if(scope==='source')h+='<div class="lineage-current-data"><div class="lineage-data-head"><b>数据列表</b><span id="lineage-current-table-meta" class="lineage-table-meta"></span><div id="lineage-current-table-toolbar" class="lineage-data-actions"></div></div>'+

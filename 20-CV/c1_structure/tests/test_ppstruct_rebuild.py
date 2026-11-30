@@ -1,0 +1,81 @@
+"""PPStructure 表格 OCR 几何重建与显式表头行回归。"""
+import os
+import sys
+import unittest
+from unittest import mock
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PARENT = os.path.dirname(ROOT)
+for _p in (PARENT, ROOT):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
+
+from c1_structure.pipeline import ppstruct, runner, structure
+
+
+def _box(cx, y, width=80, height=16):
+    return [cx - width / 2, y, cx + width / 2, y + height]
+
+
+def _ocr(text, cx, y, width=80, height=16):
+    box = _box(cx, y, width, height)
+    return {'text': text, 'box': box, 'cx': cx, 'cy': y + height / 2}
+
+
+class OCRRebuildTest(unittest.TestCase):
+    def test_rebuild_uses_visual_column_order_and_restores_row_labels(self):
+        rows = [['', '', ''], ['', '10', '甲'], ['', '20', '乙']]
+        boxes = []
+        for y in (0, 30, 60):
+            for cx in (50, 150, 250):
+                boxes.append(_box(cx, y))
+        brows = [[0, 1, 2], [3, 4, 5], [6, 7, 8]]
+        ocr_items = [
+            _ocr('项目', 50, 0), _ocr('金额', 150, 0), _ocr('名称', 250, 0),
+            _ocr('甲', 50, 30, width=70), _ocr('10', 150, 30), _ocr('甲', 250, 30),
+            _ocr('乙', 50, 60, width=70), _ocr('20', 150, 60), _ocr('乙', 250, 60),
+        ]
+        rebuilt = ppstruct._rebuild_from_ocr(rows, brows, boxes, ocr_items)
+        self.assertIsNotNone(rebuilt)
+        rebuilt_rows, grid = rebuilt
+        self.assertEqual(rebuilt_rows[0], ['项目', '金额', '名称'])
+        self.assertEqual(rebuilt_rows[1], ['甲', '10', '甲'])
+        self.assertEqual(rebuilt_rows[2], ['乙', '20', '乙'])
+        self.assertEqual(len(grid), len(rebuilt_rows))
+
+    def test_rebuild_rejects_insufficient_ocr_evidence(self):
+        self.assertIsNone(ppstruct._rebuild_from_ocr(
+            [['项目', '金额'], ['甲', '10']], [[0, 1], [2, 3]],
+            [_box(50, 0), _box(150, 0), _box(50, 30), _box(150, 30)],
+            [_ocr('项目', 50, 0)]))
+
+    def test_explicit_header_count_keeps_first_data_row(self):
+        raw = {'rows': [['项目', '金额'], ['2025年1月1日余额', '100'],
+                        ['2025年6月30日余额', '120']],
+               'cell_grid': [], 'header_count': 1}
+        table = structure.structure_table(raw, 1)
+        self.assertEqual(table['headers'], ['项目', '金额'])
+        self.assertEqual(table['rows'][0], ['2025年1月1日余额', '100'])
+        self.assertEqual(table['n_rows'], 2)
+
+    def test_refine_from_texts_ignores_plain_string_entries(self):
+        tables = [{'headers': ['项目', '金额'], 'rows': [['甲', '10']],
+                   'cells': []}]
+        self.assertEqual(structure.refine_from_texts(tables, ['不是字典']), tables)
+
+    def test_pp_route_uses_document_page_for_raw_tables(self):
+        page = runner._blank_page(3)
+        response = {'parsing': {}, 'text_space': 'source', 'elapsed': 0,
+                    'rect_size': None, 'raw': [{'rows': [['第三页', '100']]}],
+                    'notes': []}
+        with mock.patch('c1_structure.pipeline.runner.pp_mod.extract',
+                        return_value=response):
+            raw = runner._pp_route_page(
+                page, 'page.png', 'case', {}, False, mock.Mock(),
+                mock.Mock(), 'rectified.png')
+        self.assertEqual([3], [table['page'] for table in raw])
+        self.assertEqual('ppstruct', page['table_route'])
+
+
+if __name__ == '__main__':
+    unittest.main()

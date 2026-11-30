@@ -8,27 +8,12 @@ from .. import collect
 from ._common import (as_text, cell_anchor, dedupe_anchors, pick_column)
 from .registry import OPS, OP_KINDS
 from .ops.validate import run_validates
-from .spatial import table_in_region
-
-
-def _filter_region(cands, doc, region):
-    if not region:
-        return cands
-    pages = doc.get('pages') or []
-    out = []
-    for cand in cands:
-        t, _scope, _ti, page_default = cand
-        pg = next((p for p in pages if p.get('index') == page_default), None)
-        if pg is None and region.get('page') is not None:
-            pg = next((p for p in pages
-                       if p.get('index') == region['page']), None)
-        if pg is not None and table_in_region(t, pg, page_default, region):
-            out.append(cand)
-    return out
+from .selection import (filter_region, row_selection_summary, select_candidates,
+                        select_row_indexes)
 
 
 def _tables_by_ref(doc, spec):
-    """tables 选择器 → ref 到候选表的映射（index / header_contains / scope=all）。"""
+    """tables 选择器 → ref 到候选表的映射。"""
     cands = collect._candidate_tables(doc)
     selectors = spec.get('tables') or []
     if not selectors:
@@ -36,27 +21,10 @@ def _tables_by_ref(doc, spec):
     by_ref = {}
     for sel in selectors:
         ref = sel.get('ref') or 'main'
-        picked = None
-        idx = sel.get('index')
-        if isinstance(idx, int) and not isinstance(idx, bool):
-            picked = cands[idx] if 0 <= idx < len(cands) else None
-        elif sel.get('header_contains'):
-            kw = str(sel['header_contains'])
-            for c in cands:
-                head = ' '.join(str(h or '') for h in (c[0].get('headers') or []))
-                if kw in head:
-                    picked = c
-                    break
-        elif sel.get('scope') == 'all':
-            picked = list(cands)
-        elif sel.get('region'):
-            picked = list(cands)
-        if picked:
-            many = isinstance(picked, list)
-            filtered = _filter_region(
-                picked if many else [picked], doc, sel.get('region'))
-            picked = filtered if many else (filtered[0] if filtered else None)
-        by_ref[ref] = picked
+        picked = select_candidates(doc, sel)
+        if sel.get('unique') and len(picked) != 1:
+            raise ValueError('tables.{} 须唯一命中表，实际 {} 张'.format(ref, len(picked)))
+        by_ref[ref] = picked or None
     return by_ref
 
 
@@ -129,7 +97,8 @@ def _finalize(records):
     return records
 
 
-def _iter_table_ctxs(doc, by_ref, cands=None):
+def _iter_table_ctxs(doc, by_ref, cands=None, row_filter=None,
+                     diagnostics=None, ref='main'):
     """按 passthrough 的候选表顺序逐行产出上下文；cands 可限定表集合。"""
     cands = cands if cands is not None else collect._candidate_tables(doc)
     pages = doc.get('pages') or []
@@ -138,7 +107,14 @@ def _iter_table_ctxs(doc, by_ref, cands=None):
         pg = page0
         if page_default is not None:
             pg = next((p for p in pages if p.get('index') == page_default), page0)
-        for r, row in enumerate(t.get('rows') or []):
+        indexes = select_row_indexes(t, row_filter)
+        if diagnostics is not None:
+            diagnostics.setdefault('row_selection', []).append(
+                row_selection_summary(t, row_filter, indexes, ref=ref,
+                                      scope=scope, table_index=ti,
+                                      page=page_default))
+        for r in indexes:
+            row = (t.get('rows') or [])[r]
             yield {'doc': doc, 'page': pg, 'page_index': pg.get('index'),
                    'table': t, 'table_scope': scope, 'table_index': ti,
                    'page_default': page_default, 'row': row, 'row_index': r,
@@ -148,20 +124,8 @@ def _iter_table_ctxs(doc, by_ref, cands=None):
 def _restricted_cands(doc, spec):
     """简单规则译为 v2 时限定仅所选表产出记录；旧 spec 无 restrict 不受影响。"""
     for sel in spec.get('tables') or []:
-        if not isinstance(sel, dict) or not sel.get('restrict'):
-            continue
-        cands = collect._candidate_tables(doc)
-        idx = sel.get('index')
-        if isinstance(idx, int) and not isinstance(idx, bool):
-            picked = [cands[idx]] if 0 <= idx < len(cands) else []
-        elif sel.get('header_contains'):
-            kw = sel['header_contains']
-            picked = [c for c in cands
-                      if str(kw) in ' '.join(str(h or '')
-                                             for h in (c[0].get('headers') or []))]
-        else:
-            picked = cands
-        return _filter_region(picked, doc, sel.get('region'))
+        if isinstance(sel, dict) and sel.get('restrict'):
+            return select_candidates(doc, sel)
     return None
 
 
@@ -186,8 +150,9 @@ def _record_cands(doc, spec, by_ref):
     return None
 
 
-def _records_row(doc, spec, fields, by_ref):
+def _records_row(doc, spec, fields, by_ref, diagnostics=None):
     """默认策略：无 fields 时直接复用老 passthrough，逐字段完全相等。"""
+    cfg = spec.get('records') or {}
     if not fields:
         if _record_cands(doc, spec, by_ref) is not None:
             raise ValueError('无 fields 的 row 规则不能指定记录来源')
@@ -196,7 +161,9 @@ def _records_row(doc, spec, fields, by_ref):
     if picked is None:
         picked = _restricted_cands(doc, spec)
     return _finalize([_record_from_ctx(ctx, fields)
-                      for ctx in _iter_table_ctxs(doc, by_ref, picked)])
+                      for ctx in _iter_table_ctxs(
+                          doc, by_ref, picked, cfg.get('row_filter'),
+                          diagnostics, cfg.get('source_ref') or 'main')])
 
 
 def _records_key_value(doc, spec, fields, by_ref):
@@ -229,13 +196,13 @@ def _records_key_value(doc, spec, fields, by_ref):
     return _finalize(records)
 
 
-def _records_group_by(doc, spec, fields, by_ref):
+def _records_group_by(doc, spec, fields, by_ref, diagnostics=None):
     """按字段分组：组内多行 → 一条记录，其他字段成数组；锚点合并去重。"""
     names = (spec.get('records') or {}).get('group_by') or []
     if not names:
         raise ValueError('group_by 策略需要至少 1 个字段')
     groups = {}
-    for rec in _records_row(doc, spec, fields, by_ref):
+    for rec in _records_row(doc, spec, fields, by_ref, diagnostics):
         key = tuple(as_text(rec['values'].get(n)) for n in names)
         groups.setdefault(key, []).append(rec)
     records = []
@@ -286,7 +253,7 @@ def _records_one_per_page(doc, spec, fields, by_ref):
     return _finalize(records)
 
 
-def build_logic(doc, tpl=None):
+def build_logic(doc, tpl=None, *, diagnostics=None):
     """结构化抽取入口：c1-structure 信封 → records（信封形态不变）。"""
     doc = doc or {}
     spec = ((tpl or {}).get('extraction_spec_json') or {})
@@ -300,4 +267,6 @@ def build_logic(doc, tpl=None):
     handler = handlers.get(strategy)
     if handler is None:
         raise ValueError('未知记录切分策略: {}'.format(strategy))
+    if strategy in ('row', 'group_by'):
+        return handler(doc, spec, fields, by_ref, diagnostics)
     return handler(doc, spec, fields, by_ref)

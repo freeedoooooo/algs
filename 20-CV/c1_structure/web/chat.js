@@ -15,8 +15,17 @@
     target_ambiguous:'目标表有歧义',mapping_incomplete:'请选择入库字段',no_records:'没有抽取记录',
     rule_empty:'规则生成失败',loaded:'入库完成',loading:'入库中',error:'处理失败'};
 
+  function requestId(){
+    if(window.crypto&&window.crypto.randomUUID)return window.crypto.randomUUID().replace(/-/g,'').slice(0,24);
+    return Date.now().toString(36)+Math.random().toString(36).slice(2,10);
+  }
+  function requestError(message,id){
+    var err=new Error(message+(id?'（请求编号：'+id+'）':''));
+    err.requestId=id||'';return err;
+  }
   function api(url,options){
     options=Object.assign({},options||{});
+    var id=requestId();options.headers=Object.assign({},options.headers||{}, {'X-Request-ID':id});
     var longCall=/^\/api\/chat\/(message|interpret|execute)$/.test(url);
     var launchCall=/^\/api\/(auto\/process|upload)$/.test(url);
     var wait=options.timeout===undefined?(longCall?150000:launchCall?0:30000):Number(options.timeout);
@@ -24,13 +33,15 @@
     if(wait>0){timeout=setTimeout(function(){controller.abort();},wait);if(timeout.unref)timeout.unref();}
     options.signal=controller.signal;delete options.timeout;
     return fetch(url,options).then(function(r){
+      var responseId=r.headers.get('x-request-id')||id;
       return r.json().catch(function(){return {};}).then(function(j){
-        if(!r.ok||j.ok===false) throw new Error(j.error||j.message||('HTTP '+r.status));
+        if(!r.ok||j.ok===false)throw requestError(j.error||j.message||('HTTP '+r.status),responseId);
         return j;
       });
     }).catch(function(err){
-      if(controller.signal.aborted)throw new Error('请求等待超时，请检查网络后重试');
-      throw err;
+      if(controller.signal.aborted)throw requestError('请求等待超时，请检查网络后重试',id);
+      if(err.requestId)throw err;
+      throw requestError(err.message||'网络请求失败',id);
     }).finally(function(){if(timeout)clearTimeout(timeout);});
   }
   function drawerButton(label,url,title){
@@ -361,17 +372,59 @@
     if(!currentProjectId){addMessage('assistant','<div class="result-box err">请先选择或新建项目。</div>');return;}
     if(expanded)setComposerExpanded(false);
     $('prompt').value='';addMessage('user',escHtml(message),null,false);
-    setBusy(true);stateBadge('正在整理回复','blue');
-    api('/api/chat/message',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({thread_id:threadId,project_id:Number(currentProjectId),message:message})}).then(function(response){
-      if(!threadId){threadId=Number(response.thread.id);currentThreadTitle=message.slice(0,40);history.replaceState(null,'','/chat?thread='+threadId);}
-      renderTaskContext();
-      addMessage('assistant',escHtml(response.reply),null,false);
+    var node=addMessage('assistant','正在思考…','bubble stream-reply streaming',false);
+    var id=requestId(),responseId=id,text='',finished=false;
+    var controller=new AbortController(),timeout=setTimeout(function(){controller.abort();},180000);
+    if(timeout.unref)timeout.unref();
+    setBusy(true);stateBadge('正在思考','blue');
+    function render(){node.textContent=text||'正在思考…';scrollBottom();}
+    function consume(block){
+      var event='message',data=[];
+      block.split('\n').forEach(function(line){
+        if(line.indexOf('event:')===0)event=line.slice(6).trim();
+        else if(line.indexOf('data:')===0)data.push(line.slice(5).trim());
+      });
+      if(!data.length)return;
+      var payload=JSON.parse(data.join('\n'));
+      if(event==='meta'){
+        responseId=payload.request_id||responseId;
+        if(!threadId&&payload.thread){threadId=Number(payload.thread.id);currentThreadTitle=message.slice(0,40);history.replaceState(null,'','/chat?thread='+threadId);renderTaskContext();}
+      }else if(event==='delta'){
+        text+=payload.text||'';render();
+      }else if(event==='done'){
+        finished=true;text=payload.reply||text;node.classList.remove('streaming');render();
+      }else if(event==='error'){
+        throw requestError(payload.error||'回复生成失败',payload.request_id||responseId);
+      }
+    }
+    fetch('/api/chat/message/stream',{method:'POST',headers:{'Content-Type':'application/json','X-Request-ID':id},
+      body:JSON.stringify({thread_id:threadId,project_id:Number(currentProjectId),message:message}),signal:controller.signal}).then(function(response){
+      responseId=response.headers.get('x-request-id')||id;
+      if(!response.ok)return response.json().catch(function(){return {};}).then(function(body){throw requestError(body.error||body.message||('HTTP '+response.status),responseId);});
+      if(!response.body)throw requestError('当前浏览器不支持流式回复，请升级浏览器',responseId);
+      var reader=response.body.getReader(),decoder=new TextDecoder('utf-8'),pending='';
+      function pump(){
+        return reader.read().then(function(result){
+          if(result.done){
+            pending+=decoder.decode();if(pending.trim())consume(pending);
+            if(!finished)throw requestError('回复连接提前关闭',responseId);
+            return;
+          }
+          pending+=decoder.decode(result.value,{stream:true});
+          var parts=pending.split('\n\n');pending=parts.pop();
+          parts.forEach(consume);return pump();
+        });
+      }
+      return pump();
+    }).then(function(){
       setBusy(false);stateBadge('等待你的下一步','green');refreshRecentTasks();
     }).catch(function(err){
+      node.classList.remove('streaming');
+      var detail=controller.signal.aborted?requestError('回复等待超时，请根据请求编号查看日志',responseId):err;
+      if(!detail.requestId)detail=requestError(detail.message||'网络请求失败',responseId);
+      node.textContent=(text?text+'\n\n':'')+detail.message;scrollBottom();
       setBusy(false);stateBadge('消息发送失败','red');
-      addMessage('assistant','<div class="result-box err">'+escHtml(err.message)+'</div>');
-    });
+    }).finally(function(){clearTimeout(timeout);});
   }
   function addProgress(label){
     var body=addMessage('assistant','','bubble progress-card',false);
@@ -578,8 +631,9 @@
         setBusy(false);selectResult(response.result_id);addMessage('assistant',escHtml(response.message||'已切换结果。'),null,false);return;
       }
       if(response.background){
+        var labels={load:'正在入库',reparse:'正在重新解析',extract_natural:'正在生成规则并抽取'};
         phase=response.action.action==='load'?'loading':'processing';
-        addProgress(response.message);stateBadge(response.action.action==='load'?'正在入库':'正在重新解析','cyan');poll();return;
+        addProgress(response.message);stateBadge(labels[response.action.action]||'正在处理','cyan');poll();return;
       }
       var refresh=response.refresh||{};
       var waits=[];

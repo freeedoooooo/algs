@@ -89,7 +89,7 @@ SCHEMA = [
     dict(key='dpi', label='PDF 渲染 DPI', type='int',
          default=config.PDF_DPI, min=72, max=400, step=10,
          order=11, group='④ 渲染精度',
-         help='小字或密集表格可调高至 150~200；数值越高，处理耗时越长。'),
+         help='小字或密集表格可尝试 140~180；DPI 越高预览越清晰，但 OCR 并非越高越准，数值越高处理耗时越长。'),
     dict(key='doc_unwarp', label='文档矫正', type='select',
          default='off', options=['on', 'off'],
          order=12, group='⑤ 坐标回溯',

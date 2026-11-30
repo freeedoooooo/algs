@@ -3,6 +3,8 @@ import unittest
 from types import SimpleNamespace
 from unittest import mock
 
+from fastapi.testclient import TestClient
+
 from c1_structure import app
 from c1_structure.agent import chat_assistant, llm
 from c1_structure.store.errors import BadRequest
@@ -11,6 +13,7 @@ from c1_structure.store.errors import BadRequest
 class Request:
     def __init__(self, body):
         self.body = body
+        self.state = SimpleNamespace()
 
     async def json(self):
         return self.body
@@ -47,6 +50,21 @@ class ChatAssistantTests(unittest.TestCase):
                                side_effect=llm.LLLError('failed')):
             result = chat_assistant.reply('你好', use_model=True)
         self.assertIn('小文', result['reply'])
+
+    def test_stream_reply_yields_model_chunks(self):
+        with mock.patch.object(chat_assistant.config, 'SMART_STUB', False), \
+                mock.patch.object(chat_assistant.llm, 'stream_text',
+                               return_value=iter(['先确认', '字段。'])) as call:
+            chunks = list(chat_assistant.reply_stream('帮我梳理需求'))
+        self.assertEqual(['先确认', '字段。'], chunks)
+        self.assertIn('直接输出回复正文', call.call_args.args[0])
+
+    def test_stream_reply_falls_back_when_model_is_unavailable(self):
+        with mock.patch.object(chat_assistant.config, 'SMART_STUB', False), \
+                mock.patch.object(chat_assistant.llm, 'stream_text',
+                               side_effect=llm.LLLError('failed')):
+            chunks = list(chat_assistant.reply_stream('你好'))
+        self.assertIn('小文', ''.join(chunks))
 
     def test_oversized_message_is_rejected(self):
         with self.assertRaises(ValueError):
@@ -109,6 +127,28 @@ class ChatMessageApiTests(unittest.TestCase):
         self.assertEqual(2, chat.add_message.call_count)
         for call in chat.add_message.call_args_list:
             self.assertIsNone(call.args[5] if len(call.args) > 5 else None)
+
+    def test_stream_endpoint_emits_meta_deltas_and_done(self):
+        thread = {'id': 9, 'project_id': 1, 'project_name': '默认项目',
+                  'doc_id': None, 'title': '梳理需求', 'messages': []}
+        chat = self._chat(thread)
+        assistant = SimpleNamespace(reply_stream=mock.Mock(
+            return_value=iter(['请补充', '字段。'])))
+        with mock.patch.object(app, '_load', side_effect={
+                'store.catalog.chat': chat,
+                'agent.chat_assistant': assistant}.__getitem__):
+            response = TestClient(app.app).post(
+                '/api/chat/message/stream',
+                json={'project_id': 1, 'message': '帮我梳理需求'},
+                headers={'X-Request-ID': 'req-stream-test'})
+        self.assertEqual(200, response.status_code)
+        self.assertIn('event: meta', response.text)
+        self.assertIn('event: delta', response.text)
+        self.assertIn('event: done', response.text)
+        self.assertIn('req-stream-test', response.text)
+        self.assertEqual(['user', 'assistant'],
+                         [call.args[1] for call in chat.add_message.call_args_list])
+        self.assertEqual('请补充字段。', chat.add_message.call_args_list[1].args[2])
 
     def test_foreign_project_cannot_send_to_existing_thread(self):
         thread = {'id': 9, 'project_id': 1, 'doc_id': None, 'messages': []}

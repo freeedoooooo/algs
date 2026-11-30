@@ -28,6 +28,7 @@ DB 不可用显式 503/failed，不降级。
 """
 import base64
 import importlib
+import json
 import logging
 import os
 import re
@@ -69,7 +70,8 @@ tasklog_mod = _load('tasklog')
 from fastapi import FastAPI, Request
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import (HTMLResponse, JSONResponse, FileResponse,
-                               RedirectResponse, PlainTextResponse, Response)
+                               RedirectResponse, PlainTextResponse, Response,
+                               StreamingResponse)
 from fastapi.staticfiles import StaticFiles
 
 
@@ -127,7 +129,7 @@ async def agent_llm_error_handler(_request, exc):
 @app.exception_handler(Exception)
 async def fallback_error_handler(_request, exc):
     import pymysql
-    if isinstance(exc, (pymysql.MySQLError, OSError, LookupError)):
+    if isinstance(exc, (pymysql.MySQLError, OSError)):
         logger.error('平台库不可用：error_type=%s', type(exc).__name__)
         return JSONResponse({'ok': False, 'error': '平台库不可用'},
                             status_code=503)
@@ -228,6 +230,7 @@ async def request_logging(request, call_next):
     request_id = incoming_id if re.fullmatch(r'[A-Za-z0-9._-]{1,64}', incoming_id) \
         else uuid.uuid4().hex[:12]
     token = logging_setup.bind_request_id(request_id)
+    request.state.request_id = request_id
     started = time.perf_counter()
     path = request.url.path
     is_static = path == '/static' or path.startswith('/static/')
@@ -444,8 +447,14 @@ def _launch_auto_process(body, intent, params, warns):
         paths, ctx, extra_n = _decode_upload_files(
             body.get('files') or [], in_dir, project_id=body.get('project_id'))
         thread = _chat_thread({'thread_id': body.get('thread_id')}) if body.get('thread_id') else None
-        if thread and int(thread['project_id']) != int(ctx[0]['project_id']):
-            raise store_errors.BadRequest('会话不属于所选项目')
+        if thread:
+            try:
+                thread_project_id = int(thread['project_id'])
+                file_project_id = int(ctx[0]['project_id'])
+            except (KeyError, TypeError, ValueError):
+                raise store_errors.BadRequest('会话项目信息缺失或无效，请刷新后重试')
+            if thread_project_id != file_project_id:
+                raise store_errors.BadRequest('会话不属于所选项目')
         if extra_n:
             warns.insert(0, '一次只解析一个文件，已忽略另外 {} 个文件'.format(extra_n))
         if thread:
@@ -801,9 +810,82 @@ async def api_chat_thread_message(thread_id: int, request: Request):
     return {'ok': True, 'id': message_id}
 
 
+def _sse(event, data):
+    return 'event: {}\ndata: {}\n\n'.format(
+        event, json.dumps(data, ensure_ascii=False, default=str))
+
+
+def _next_stream_chunk(iterator):
+    try:
+        return next(iterator)
+    except StopIteration:
+        return None
+
+
+@app.post('/api/chat/message/stream')
+async def api_chat_message_stream(request: Request):
+    body = await _json_body(request)
+    message = body.get('message')
+    if not isinstance(message, str) or not message.strip():
+        raise store_errors.BadRequest('请输入消息')
+    if len(message.strip()) > 4000:
+        raise store_errors.BadRequest('消息过长，请精简到 4000 字以内')
+    if body.get('project_id') is not None and (
+            not isinstance(body['project_id'], int) or isinstance(body['project_id'], bool)
+            or body['project_id'] <= 0):
+        raise store_errors.BadRequest('项目编号无效')
+    started = time.perf_counter()
+    logger.info('event=chat_stream_start thread_id=%s', body.get('thread_id'))
+    if body.get('thread_id') is None:
+        body.setdefault('title', message.strip()[:80])
+    thread = await run_in_threadpool(
+        _chat_thread, body, create=True, include_messages=True)
+    if body.get('project_id') is not None and body['project_id'] != int(thread['project_id']):
+        raise store_errors.BadRequest('会话不属于所选项目')
+    chat = _load('store.catalog.chat')
+    await run_in_threadpool(chat.add_message, thread['id'], 'user', message.strip())
+    request_id = getattr(request.state, 'request_id', '-')
+    chunks = []
+
+    async def events():
+        yield _sse('meta', {'ok': True, 'thread': thread,
+                            'request_id': request_id, 'mode': 'stream'})
+        try:
+            iterator = _load('agent.chat_assistant').reply_stream(
+                message.strip(), thread.get('messages'), thread.get('project_name'),
+                use_model=not config.SMART_STUB)
+            while True:
+                chunk = await run_in_threadpool(_next_stream_chunk, iterator)
+                if chunk is None:
+                    break
+                chunks.append(chunk)
+                yield _sse('delta', {'text': chunk})
+            reply = ''.join(chunks).strip()
+            if not reply:
+                raise RuntimeError('助手未生成回复')
+            await run_in_threadpool(chat.add_message, thread['id'], 'assistant', reply)
+            logger.info('event=chat_stream_complete thread_id=%s chunks=%s elapsed_ms=%d',
+                        thread['id'], len(chunks),
+                        int((time.perf_counter() - started) * 1000))
+            yield _sse('done', {'ok': True, 'thread': thread, 'reply': reply,
+                                'mode': 'stream', 'request_id': request_id})
+        except Exception as exc:
+            logger.exception('event=chat_stream_failed thread_id=%s chunks=%s error_type=%s',
+                             thread['id'], len(chunks), type(exc).__name__)
+            yield _sse('error', {'ok': False, 'request_id': request_id,
+                                 'error': '回复生成失败，请根据请求编号查看日志后重试。'})
+
+    return StreamingResponse(
+        events(), media_type='text/event-stream',
+        headers={'Cache-Control': 'no-cache, no-transform',
+                 'X-Accel-Buffering': 'no'})
+
+
 @app.post('/api/chat/message')
 async def api_chat_message(request: Request):
     body = await _json_body(request)
+    started = time.perf_counter()
+    logger.info('event=chat_message_start thread_id=%s', body.get('thread_id'))
     message = body.get('message')
     if not isinstance(message, str) or not message.strip():
         raise store_errors.BadRequest('请输入消息')
@@ -826,7 +908,9 @@ async def api_chat_message(request: Request):
         thread.get('project_name'), use_model=not config.SMART_STUB)
     await run_in_threadpool(
         chat.add_message, thread['id'], 'assistant', result['reply'])
-    logger.info('event=chat_message thread_id=%s mode=%s', thread['id'], result['mode'])
+    logger.info('event=chat_message thread_id=%s mode=%s elapsed_ms=%d',
+                thread['id'], result['mode'],
+                int((time.perf_counter() - started) * 1000))
     return {'ok': True, 'thread': thread, 'reply': result['reply'], 'mode': result['mode']}
 
 
@@ -884,6 +968,14 @@ def _execute_chat_action(action, context, confirmed):
     if name in ('reparse', 'reextract', 'load') and not confirmed:
         return {'ok': True, 'requires_confirmation': True, 'action': action,
                 'confirmation': _load('agent.chat_commands').confirmation(action, context)}
+    if name == 'extract_natural':
+        prompt = str(action.get('prompt') or '').strip()
+        if not prompt:
+            raise store_errors.BadRequest('请描述需要抽取的内容')
+        data = _load('auto_service').launch_existing(
+            file_id, {'description': prompt})
+        return {'ok': True, 'action': action, 'data': data, 'background': True,
+                'message': '已复用当前资料的解析产物，正在生成规则并抽取。'}
     if name == 'show_results':
         return {'ok': True, 'action': action, 'message': '已刷新当前资料的抽取结果。',
                 'refresh': {'source': True}}
@@ -961,7 +1053,10 @@ def _execute_chat_action(action, context, confirmed):
 
 @app.post('/api/chat/interpret')
 async def api_chat_interpret(request: Request):
+    started = time.perf_counter()
     body = await _json_body(request)
+    logger.info('event=chat_interpret_start thread_id=%s file_id=%s',
+                body.get('thread_id'), body.get('file_id'))
     file_id = body.get('file_id')
     if not isinstance(file_id, int) or isinstance(file_id, bool) or file_id <= 0:
         raise store_errors.BadRequest('请先选择资料')
@@ -975,7 +1070,9 @@ async def api_chat_interpret(request: Request):
     action = await run_in_threadpool(
         _load('agent.chat_commands').interpret, message.strip(), context,
         use_model=not config.SMART_STUB)
-    logger.info('event=chat_interpret file_id=%s action=%s', file_id, action.get('action'))
+    logger.info('event=chat_interpret file_id=%s action=%s elapsed_ms=%d',
+                file_id, action.get('action'),
+                int((time.perf_counter() - started) * 1000))
     if action.get('action') == 'clarify':
         await _save_chat_message_async(thread, 'assistant', action.get('message') or '请补充操作信息。',
                            doc_id=file_id)
@@ -987,7 +1084,11 @@ async def api_chat_interpret(request: Request):
 
 @app.post('/api/chat/execute')
 async def api_chat_execute(request: Request):
+    started = time.perf_counter()
     body = await _json_body(request)
+    logger.info('event=chat_execute_start file_id=%s action=%s',
+                body.get('file_id'), (body.get('action') or {}).get('action')
+                if isinstance(body.get('action'), dict) else None)
     file_id = body.get('file_id')
     if not isinstance(file_id, int) or isinstance(file_id, bool) or file_id <= 0:
         raise store_errors.BadRequest('请先选择资料')
@@ -1004,9 +1105,10 @@ async def api_chat_execute(request: Request):
         _chat_context, file_id, action.get('result_id') or body.get('selected_result_id'))
     result = await run_in_threadpool(
         _execute_chat_action, action, context, body.get('confirmed') is True)
-    logger.info('event=chat_execute file_id=%s result_id=%s action=%s confirmed=%s',
+    logger.info('event=chat_execute file_id=%s result_id=%s action=%s confirmed=%s elapsed_ms=%d',
                 file_id, action.get('result_id'), action.get('action'),
-                body.get('confirmed') is True)
+                body.get('confirmed') is True,
+                int((time.perf_counter() - started) * 1000))
     if result.get('requires_confirmation'):
         info = result.get('confirmation') or {}
         await _save_chat_message_async(thread, 'assistant', info.get('summary') or '请确认操作。',
@@ -1049,6 +1151,11 @@ async def api_agent_generate_rule(request: Request):
     if has_fields == has_prompt:
         raise store_errors.BadRequest(
             'fields（精确模式）与 prompt（自然语言模式）须且只须提供一个')
+    selected_ref = body.get('selected_ref')
+    if selected_ref is not None:
+        if not has_prompt or not isinstance(selected_ref, str) or not selected_ref.strip():
+            raise store_errors.BadRequest('selected_ref 须与自然语言 prompt 一起提供')
+        selected_ref = selected_ref.strip()
     content = _load('store.content')
     catalog = _load('store.catalog')
     references = []
@@ -1087,16 +1194,20 @@ async def api_agent_generate_rule(request: Request):
         sample_extract_result_id=sample_result_id,
         user_prompt=user_prompt if has_prompt else None,
         reference_docs=references,
-        multiple_rules=body.get('multiple_rules') is True)
+        multiple_rules=body.get('multiple_rules') is True,
+        selected_ref=selected_ref)
     out_fields = (result.schema or {}).get('fields') or []
-    log.emit('info', 'agent', '生成规则草稿（{}模式，{}条）：目标字段 {}'.format(
-        (result.meta or {}).get('mode', 'precise'),
-        (result.meta or {}).get('rules_n', 1), len(out_fields)))
-    if result.rules is None:
-        log.emit('ok', 'agent', '静态校验通过；干跑 {} 条；置信度 {}'.format(
-            result.diagnostics.get('records_n', 0), result.confidence))
-        if result.diagnostics.get('warning'):
-            log.emit('warn', 'agent', result.diagnostics['warning'])
+    if result.diagnostics.get('needs_clarification'):
+        log.emit('warn', 'agent', result.diagnostics.get('question') or '规则需要澄清')
+    else:
+        log.emit('info', 'agent', '生成规则草稿（{}模式，{}条）：目标字段 {}'.format(
+            (result.meta or {}).get('mode', 'precise'),
+            (result.meta or {}).get('rules_n', 1), len(out_fields)))
+        if result.rules is None:
+            log.emit('ok', 'agent', '静态校验通过；干跑 {} 条；置信度 {}'.format(
+                result.diagnostics.get('records_n', 0), result.confidence))
+            if result.diagnostics.get('warning'):
+                log.emit('warn', 'agent', result.diagnostics['warning'])
     out = result.as_dict()
     out['reference_doc_ids_json'] = doc_ids
     out['validation_report_json'] = result.diagnostics

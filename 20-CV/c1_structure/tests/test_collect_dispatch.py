@@ -99,6 +99,19 @@ class CollectDispatchTest(unittest.TestCase):
             got = collect.build(self.doc, {'extraction_spec_json': mapping})
             self.assertEqual(got, GOLDEN_MAPPING)
 
+    def test_page_lineage_uses_container_page_for_legacy_artifacts(self):
+        doc = {'pages': [
+            {'index': page, 'tables': [{
+                'page': 1, 'headers': ['名称'],
+                'rows': [['第{}页'.format(page)]],
+                'cells': [['名称'], [[page, 10, page + 10, 30]]],
+                'coord': {'space': 'source'},
+            }]} for page in (2, 3)
+        ], 'stitched_tables': []}
+        records = collect.passthrough(doc)
+        self.assertEqual([2, 3], [r['lineage']['名称'][0]['page']
+                                  for r in records])
+
     def test_v2_dispatches_to_build_logic(self):
         """spec_version=2 只走新引擎，不碰老分支。"""
         sentinel = [{'sentinel': True}]
