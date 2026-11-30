@@ -38,9 +38,9 @@ function workActions(r,b){
   if(status==='running'||status==='confirmed')
     return workLink(status==='confirmed'?'执行':'进度','执行入库 · 结果 #'+rid,url,true)+workButton('回执','入库回执与隔离记录','data-receipt="'+rid+'"');
   if(status==='ready')
-    return workButton('回执','入库回执与隔离记录','data-receipt="'+rid+'"')+workLink('查看','查看抽取数据 · 结果 #'+rid,resultUrl(r,'preview'),false);
+    return workLink('查看','查看抽取数据 · 结果 #'+rid,resultUrl(r,'preview'),true)+workButton('回执','入库回执与隔离记录','data-receipt="'+rid+'"');
   if(status==='failed')
-    return workButton('回执','入库回执与隔离记录','data-receipt="'+rid+'"')+workButton('重试','重新规划入库 · 结果 #'+rid,'data-retry="'+rid+'"',true);
+    return workButton('重试','重新规划入库 · 结果 #'+rid,'data-retry="'+rid+'"',true)+workButton('回执','入库回执与隔离记录','data-receipt="'+rid+'"');
   if(!gatePassed(r))
     return workLink('校验','校验抽取数据 · 结果 #'+rid,resultUrl(r,'preview')+'&view=review',true)+workLink('查看','查看抽取数据 · 结果 #'+rid,resultUrl(r,'preview'),false);
   return workButton(b?'继续':'配置',(b?'继续配置入库':'配置入库')+' · 结果 #'+rid,'data-configure="'+rid+'"',true)+workLink('查看','查看抽取数据 · 结果 #'+rid,resultUrl(r,'preview'),false);
@@ -53,19 +53,19 @@ function renderWork(){
   document.getElementById('workcount').textContent='共 '+rows.length+' 条';
   document.getElementById('workrows').innerHTML=info.rows.map(function(r,i){
     var b=bindingOf(r.extract_result_id),st=workStatus(r,b),gate=gateOf(r);
-    var ruleName=(r.rule&&r.rule.name)||('规则 #'+r.rule_id);
-    var ruleTitle='规则 #'+r.rule_id+' · '+ruleName;
+    var ruleName=(r.rule&&r.rule.name)||('抽取规则 #'+r.rule_id);
+    var ruleTitle='抽取规则 #'+r.rule_id+' · '+ruleName;
     var target=b?(b.table_code||b.target_table):'未配置';
     var gateTitle=gate.rejected_n?'已拒绝 '+gate.rejected_n+' 条':'待确认 '+(gate.pending+gate.edited)+' 条';
     return '<tr><td class="seq">'+seqNo(info,i)+'</td>'+
-      '<td class="mono">'+r.extract_result_id+'</td>'+
-      '<td class="left work-rule" title="'+escHtml(ruleTitle)+'"><a class="linkbtn" href="/extract?rule='+encodeURIComponent(r.rule_id)+'">规则 #'+r.rule_id+' · '+escHtml(ruleName)+'</a></td>'+
       '<td class="left work-doc" title="#'+r.doc_id+' · '+escHtml(r.name||'—')+'"><a class="linkbtn" href="/sources?focus='+encodeURIComponent(r.doc_id)+'">#'+r.doc_id+' · '+escHtml(r.name||'—')+'</a></td>'+
+      '<td class="left work-rule" title="'+escHtml(ruleTitle)+'"><a class="linkbtn" href="/extract?rule='+encodeURIComponent(r.rule_id)+'">'+escHtml(ruleTitle)+'</a></td>'+
+      '<td class="mono">'+r.extract_result_id+'</td>'+
       '<td class="num" title="'+gateTitle+'">'+gate.records_n+(gate.rejected_n?'<span class="cell-meta"> / 拒 '+gate.rejected_n+'</span>':(gate.pending+gate.edited?'<span class="cell-meta"> · 待 '+(gate.pending+gate.edited)+'</span>':''))+'</td>'+
       '<td class="left work-target" title="'+escHtml(b?(b.datasource_code+' · '+b.target_table):'尚未配置目标表')+'">'+escHtml(target)+'</td>'+
       '<td title="'+escHtml(b?('业务键：'+businessKeysOf(b).join('、')):'尚未配置写入方式')+'">'+(b?escHtml(modeLabel(b.write_mode)):'—')+'</td>'+
       '<td><span class="wstatus '+st.cls+'">'+escHtml(st.label)+'</span></td>'+
-      '<td><div class="ledger-actions">'+workActions(r,b)+'</div></td></tr>';
+      '<td class="col-act"><div class="ledger-actions">'+workActions(r,b)+'</div></td></tr>';
   }).join('');pgWork.render(info);
 }
 function openWorkWizard(r,b){
@@ -111,7 +111,7 @@ function renderMaps(){
       '<td class="left"><button type="button" class="linkbtn" data-viewmap="'+m.id+'">'+escHtml(m.target_table)+'</button></td>'+
       '<td class="left mono">'+escHtml(m.code)+'</td>'+
       '<td class="num">'+(m.fields||[]).length+'</td><td class="num">'+bindings.filter(function(b){return b.table_code===m.code;}).length+'</td>'+
-      '<td><div class="ledger-actions"><button type="button" class="linkbtn" data-viewmap="'+m.id+'">查看</button>'+
+      '<td class="col-act"><div class="ledger-actions"><button type="button" class="btn mini" data-viewmap="'+m.id+'">查看</button>'+
       '<button type="button" class="linkbtn danger" data-delmap="'+m.id+'" data-name="'+escHtml(m.target_table)+'">删除</button></div></td></tr>';
   }).join('');pgMap.render(info);
 }

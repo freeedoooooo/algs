@@ -31,7 +31,7 @@
           <button type="button" class="btn mini" id="newmap" disabled>＋ 登记业务表</button></div>
         <table class="list" id="maptable" hidden>
           <thead><tr><th class="seq">序号</th><th>配置ID</th><th>表名</th><th>编码</th>
-            <th>列数</th><th>绑定引用</th><th>操作</th></tr></thead>
+            <th>列数</th><th>绑定引用</th><th class="col-act">操作</th></tr></thead>
           <tbody id="maprows"></tbody>
         </table>
         <div class="empty" id="mapempty" hidden><b>暂无业务表</b></div>
@@ -45,8 +45,8 @@
     <div class="dshead"><b>入库结果</b><span class="muted" id="workcount">共 0 条</span><span class="spacer"></span>
       <button type="button" class="btn mini ghost" id="workrefresh">刷新</button></div>
     <table class="list" id="worktable" hidden>
-      <thead><tr><th class="seq">序号</th><th>结果 ID</th><th>规则</th><th>所属资料</th><th>记录</th>
-        <th>目标表</th><th>写入方式</th><th>状态</th><th>操作</th></tr></thead>
+      <thead><tr><th class="seq">序号</th><th>所属资料</th><th>抽取规则</th><th>结果 ID</th><th>记录</th>
+        <th>目标表</th><th>写入方式</th><th>状态</th><th class="col-act">操作</th></tr></thead>
       <tbody id="workrows"></tbody>
     </table>
     <div class="empty" id="workempty" hidden><b>暂无可入库结果</b></div>

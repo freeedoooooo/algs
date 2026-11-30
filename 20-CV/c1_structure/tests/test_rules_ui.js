@@ -79,7 +79,9 @@ test('入库工作台合并全部抽取结果，无需先选业务库', async ()
   await flush();
   assert.equal(elements.worktable.hidden, false);
   assert.match(elements.workrows.innerHTML, /<td class="mono">8<\/td>/);
-  assert.match(elements.workrows.innerHTML, /规则 #3 · 设备巡检/);
+  assert.match(elements.workrows.innerHTML, /抽取规则 #3 · 设备巡检/);
+  assert.ok(elements.workrows.innerHTML.indexOf('巡检.pdf') < elements.workrows.innerHTML.indexOf('设备巡检'));
+  assert.ok(elements.workrows.innerHTML.indexOf('设备巡检') < elements.workrows.innerHTML.indexOf('<td class="mono">8</td>'));
   assert.match(elements.workrows.innerHTML, />校验<\/a>/);
   assert.match(elements.workrows.innerHTML, />配置<\/button>/);
   assert.match(elements.workrows.innerHTML, />查看<\/a>/);
@@ -91,10 +93,12 @@ test('入库工作台合并全部抽取结果，无需先选业务库', async ()
   assert.doesNotMatch(elements.workrows.innerHTML, /cellsub/);
   assert.doesNotMatch(elements.workrows.innerHTML, /data-configure="6"/);
   const html = fs.readFileSync(path.join(__dirname, '..', 'web', 'rules.html'), 'utf8');
-  assert.match(html, /<th>结果 ID<\/th><th>规则<\/th>/);
+  assert.match(html, /<th>所属资料<\/th><th>抽取规则<\/th><th>结果 ID<\/th>/);
   assert.doesNotMatch(html, /校验 → 映射 → 预检 → 写入/);
   const css = fs.readFileSync(path.join(__dirname, '..', 'web', 'rules.css'), 'utf8');
   assert.match(css, /#worktable\{width:100%;min-width:1080px\}/);
+  assert.doesNotMatch(css, /#worktable th,#worktable td\{height:38px\}/);
+  assert.doesNotMatch(css, /#worktable \.ledger-actions\{[^}]*gap:6px/);
 });
 
 test('待确认结果复用四步向导并携带门禁与单结果绑定', async () => {
@@ -124,6 +128,8 @@ test('执行中、完成与失败结果分别进入进度、回执和重新规�
   assert.match(elements.workrows.innerHTML, />进度<\/a>/);
   assert.match(elements.workrows.innerHTML, />重试<\/button>/);
   assert.ok((elements.workrows.innerHTML.match(/node=load/g) || []).length >= 2);
+  const failedRow = elements.workrows.innerHTML.split('</tr>').find(item => item.includes('data-retry="6"'));
+  assert.ok(failedRow.indexOf('data-retry="6"') < failedRow.indexOf('data-receipt="6"'));
   elements.workrows.events.click({preventDefault() {}, target: {closest(selector) {
     return selector === '.ledger-actions a' ? {
       getAttribute: name => name === 'href' ? '/process?file=27&node=load&result=7&embed=drawer' : '执行入库 · 结果 #7',
@@ -148,7 +154,9 @@ test('已入库结果的查看按钮固定为数据预览，样式与位置保�
   await flush();
   const rows = elements.workrows.innerHTML.split('</tr>');
   const row = rows.find(item => item.includes('<td class="mono">7</td>'));
-  assert.match(row, /data-receipt="7">回执<\/button><a class="btn mini ghost"/);
+  assert.match(row, /<a class="btn mini"[^>]*data-drawer-title="查看抽取数据 · 结果 #7"/);
+  assert.match(row, /<button type="button" class="btn mini ghost"[^>]*data-receipt="7">回执<\/button>/);
+  assert.ok(row.indexOf('data-drawer-title="查看抽取数据 · 结果 #7"') < row.indexOf('data-receipt="7"'));
   assert.match(row, /data-drawer-title="查看抽取数据 · 结果 #7" href="\/preview\?file=27&result=7&embed=drawer">查看<\/a>/);
   assert.doesNotMatch(row, /node=load/);
 });
@@ -157,6 +165,9 @@ test('业务表操作改为只读查看，不再提供映射编辑抽屉', async
   const {elements, requests} = createRules();
   await flush();
   assert.match(elements.maprows.innerHTML, />查看<\/button>/);
+  assert.match(elements.maprows.innerHTML, /<button type="button" class="btn mini" data-viewmap="3">查看<\/button>/);
+  assert.match(elements.maprows.innerHTML, /<button type="button" class="linkbtn danger" data-delmap="3"/);
+  assert.match(elements.maprows.innerHTML, /<td class="col-act"><div class="ledger-actions">/);
   assert.doesNotMatch(elements.maprows.innerHTML, /编辑元数据/);
   elements.maprows.events.click({target: click('data-viewmap', 3)});
   await flush();
