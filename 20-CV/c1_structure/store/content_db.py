@@ -491,15 +491,17 @@ def ledger():
         with conn.cursor() as cur:
             cur.execute(
                 'SELECT r.id AS extract_result_id, r.doc_id, d.name, d.state,'
-                ' r.created_at, t.name AS rule_name, COUNT(sr.id) AS records_n,'
-                " SUM(sr.review_state='pending') AS pending_n,"
-                " SUM(sr.review_state='edited') AS edited_n,"
-                " SUM(sr.review_state='confirmed') AS confirmed_n,"
-                " SUM(sr.review_state='rejected') AS rejected_n"
+                ' r.created_at, r.status, r.error, r.rule_id, t.name AS rule_name,'
+                ' COUNT(sr.id) AS records_n,'
+                ' COALESCE(SUM(sr.review_state=\'pending\'),0) AS pending_n,'
+                ' COALESCE(SUM(sr.review_state=\'edited\'),0) AS edited_n,'
+                ' COALESCE(SUM(sr.review_state=\'confirmed\'),0) AS confirmed_n,'
+                ' COALESCE(SUM(sr.review_state=\'rejected\'),0) AS rejected_n'
                 ' FROM c1_extract_result r JOIN c1_doc d ON d.id=r.doc_id'
                 ' JOIN c1_extract_rule t ON t.id=r.rule_id'
-                ' JOIN c1_extract_record sr ON sr.extract_result_id=r.id'
-                ' GROUP BY r.id, r.doc_id, d.name, d.state, r.created_at, t.name'
+                ' LEFT JOIN c1_extract_record sr ON sr.extract_result_id=r.id'
+                ' GROUP BY r.id, r.doc_id, d.name, d.state, r.created_at,'
+                ' r.status, r.error, r.rule_id, t.name'
                 ' ORDER BY r.doc_id DESC, r.id DESC')
             out = []
             for row in _rows(cur):
@@ -508,7 +510,9 @@ def ledger():
                     'doc_id': row['doc_id'], 'task_id': row['doc_id'],
                     'task_file_id': row['doc_id'], 'name': row['name'],
                     'file_state': row['state'], 'task_state': row['state'],
-                    'rule': {'name': row['rule_name']},
+                    'status': row['status'], 'error': row['error'],
+                    'rule_id': row['rule_id'],
+                    'rule': {'id': row['rule_id'], 'name': row['rule_name']},
                     'records_n': int(row['records_n']),
                     'pending_n': int(row['pending_n'] or 0),
                     'edited_n': int(row['edited_n'] or 0),

@@ -123,10 +123,10 @@ test('业务表操作改为只读查看，不再提供映射编辑抽屉', async
   await flush();
   assert.match(elements.maprows.innerHTML, />查看<\/button>/);
   assert.doesNotMatch(elements.maprows.innerHTML, /编辑元数据/);
-  elements.maprows.events.click({target: click('data-editmap', 3)});
+  elements.maprows.events.click({target: click('data-viewmap', 3)});
   await flush();
   assert.equal(elements.mptitle.textContent, '查看业务表');
-  assert.equal(elements.mpsave.hidden, true);
+  assert.equal(elements.mpfoot.hidden, true);
   assert.ok(requests.some(item => item.url.includes('/columns?table=records')));
   const html = fs.readFileSync(path.join(__dirname, '..', 'web', 'rules.html'), 'utf8');
   assert.doesNotMatch(html, /id="bdrawer"|id="newbinding"/);

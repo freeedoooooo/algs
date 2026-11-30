@@ -88,6 +88,21 @@ textarea:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--c1-prima
 .pagehead h1{font-size:16px;font-weight:600;margin:0;color:var(--c1-text-strong)}
 .pagehead .spacer{flex:1}
 
+/* ---- 业务阶段页签：配置与结果分开，支持深链与键盘切换 ---- */
+.stage-tabs{display:flex;gap:4px;margin:0 0 10px;border-bottom:1px solid var(--c1-border)}
+.stage-tabs [data-stage-tab]{position:relative;min-height:36px;padding:6px 16px;border:0;background:transparent;color:var(--c1-text-muted);font-size:var(--c1-font-size-secondary)}
+.stage-tabs [data-stage-tab]:hover{color:var(--c1-primary);background:var(--c1-surface-hover)}
+.stage-tabs [data-stage-tab].on{color:var(--c1-primary);font-weight:600}
+.stage-tabs [data-stage-tab].on::after{content:"";position:absolute;left:10px;right:10px;bottom:-1px;height:2px;background:var(--c1-primary)}
+[data-stage-panel][hidden]{display:none!important}
+.cellsub{font-size:11px;color:var(--c1-text-muted);margin-top:3px}
+.muted{color:var(--c1-text-faint);font-size:var(--c1-font-size-meta);font-weight:400}
+.wstatus{display:inline-block;padding:2px 8px;border-radius:999px;background:var(--c1-border-subtle);color:var(--c1-text-muted);white-space:nowrap}
+.wstatus.pending,.wstatus.review{background:var(--c1-warning-soft);color:var(--c1-warning)}
+.wstatus.confirmed,.wstatus.running{background:var(--c1-primary-soft);color:var(--c1-primary)}
+.wstatus.ready{background:var(--c1-success-soft);color:var(--c1-success)}
+.wstatus.failed{background:var(--c1-danger-soft);color:var(--c1-danger)}
+
 /* ---- 流程条组件已移除（见 shell.js） ---- */
 .toolbar{display:flex;align-items:center;gap:var(--c1-space-2);flex-wrap:wrap;min-width:0}
 .toolbar[hidden]{display:none}

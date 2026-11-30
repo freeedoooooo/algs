@@ -9,12 +9,14 @@
 """
 import json
 import re
+import time
 import unicodedata
 import urllib.error
 import urllib.request
 
 from . import collect, config
 from .collect_logic._common import box_to_bbox, make_anchor
+from .logging_config import emit_event
 
 
 def _norm(text):
@@ -316,8 +318,21 @@ def build_smart(doc, tpl=None, llm=None):
     page = (spec.get('records') or {}).get('page')
     candidates = _candidates(doc, scope, page)
     prompt = _prompt(fields, candidates, smart.get('prompt_template'))
-    payload = llm(prompt, smart) if llm is not None else _call_llm(prompt, smart)
+    started = time.perf_counter()
+    emit_event('stage', 'extract', 'smart_extract_start', '智能模型抽取开始',
+               spec_version=3, candidates=len(candidates),
+               prompt_chars=len(prompt), truncated=len(candidates) > 1200
+               or len(prompt) > 24000)
+    try:
+        payload = llm(prompt, smart) if llm is not None else _call_llm(prompt, smart)
+    except Exception as exc:
+        emit_event('error', 'extract', 'smart_extract_failed', '智能模型抽取失败',
+                   started=started, spec_version=3,
+                   error_type=type(exc).__name__)
+        raise
     items = _items(payload)
+    emit_event('info', 'extract', 'smart_extract_complete', '智能模型抽取返回',
+               started=started, spec_version=3, returned_fields=len(items))
 
     values, original, lineage = {}, {}, {}
     for field in fields:
@@ -330,6 +345,12 @@ def build_smart(doc, tpl=None, llm=None):
         values[target] = value
         original[target] = value
         lineage[target] = [anchor] if anchor else []
+    emit_event('info', 'extract', 'smart_extract_evidence',
+               '证据核验：{} 字段，{} 字段无有效证据留空'.format(
+                   len(fields), sum(1 for target in fields
+                                    if not lineage[str(target['target'])])),
+               spec_version=3, rejected_fields=sum(
+                   1 for target in fields if not lineage[str(target['target'])]))
     return [{
         'index': 0,
         'values': values,

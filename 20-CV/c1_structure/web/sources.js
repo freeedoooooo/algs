@@ -1,5 +1,4 @@
-/* web/sources.js — 资料清单（唯一功能入口）：列表/筛选/分页 + 上传登记 +
-   处理/删除；文件名即下载原件。处理入口跳转 /process?file=<id>。
+/* web/sources.js — 资料清单：列表/筛选/分页 + 上传登记 + 处理抽屉/删除。
    模型：一条资料包含一份解析产物、多个独立抽取结果与各自入库绑定。 */
 var page=1, total=0, q='', kind='', fstate='', size=getListPer(), qTimer=null;
 var projectId='';
@@ -26,10 +25,8 @@ function render(items){
       '<td>'+st+'</td>'+
       '<td class="num">'+fmtTime(r.created_at)+'</td>'+
       '<td class="col-act" style="white-space:nowrap">'+
-        '<button type="button" class="linkbtn" data-pipe="'+r.id+
-        '" data-name="'+escHtml(r.name)+'" title="查看解析、全部抽取结果与独立入库绑定">详情</button>'+
-        '<a class="linkbtn" href="/process?file='+r.id+
-        '" title="配置解析、选择规则、复核单结果并确认入库">处理</a>'+
+        '<button type="button" class="btn mini" data-pipe="'+r.id+
+        '" data-name="'+escHtml(r.name)+'" title="查看解析、全部抽取结果与独立入库绑定">处理</button>'+
         '<button type="button" class="linkbtn danger" data-del="'+r.id+
         '" data-name="'+escHtml(r.name)+'">删除</button>'+
       '</td></tr>';
@@ -243,331 +240,135 @@ document.getElementById('picker').onchange=async function(){
   page=1; loadProjects();
 };
 
-/* ---- 资料详情：文档级解析 + 多结果抽取 + 逐结果校验/入库 ---- */
-var pipeData=null, pipeNode='parse';
-var NODES=[['parse','解析'],['extract','多结果抽取'],['review','逐结果校验'],['load','逐结果入库']];
-
+/* ---- 资料处理：文档级解析 + 多结果抽取 + 逐结果校验/入库 ---- */
+var pipeData=null,pipeNode='parse',pipeRequest=0;
+var NODES=[['parse','解析'],['extract','抽取'],['review','校验'],['load','入库']];
 function nodeState(st,key){
   st=String(st||'');
-  if(st==='failed') return 'fail';
-  if(!st) return '';
-  var rank={pending:0,parsing:1,to_extract:2,to_review:3,to_load:4,
-            loading:5,loaded:6}[st];
-  if(rank==null) return '';
-  var need={parse:1,extract:2,review:3,load:4}[key];
-  if(st==='parsing'&&key==='parse') return 'doing';
-  if(st==='loading'&&key==='load') return 'doing';
-  return rank>=need?'done':'';
+  if(st==='failed')return 'fail';
+  var rank={pending:0,parsing:1,to_extract:2,to_review:3,to_load:4,loading:5,loaded:6}[st];
+  if(rank==null)return '';
+  if(st==='parsing'&&key==='parse'||st==='loading'&&key==='load')return 'doing';
+  return rank>={parse:1,extract:2,review:3,load:4}[key]?'done':'';
 }
-function resultList(p){return p.results||p.extract_results||[];}
+function resultList(p){return p.results||[];}
 function nodeDesc(key,p){
-  if(key==='parse') return (p.parse_artifacts||[]).indexOf('解析报告.html')>=0
-    ? '解析报告已生成 · 文档级解析' : '尚未解析';
+  if(key==='parse')return (p.parse_artifacts||[]).indexOf('解析报告.html')>=0?'解析报告已生成':'尚未解析';
   var list=resultList(p);
-  if(key==='extract') return list.length?(list.length+' 个独立抽取结果'):'未生成抽取结果';
+  if(key==='extract')return list.length?list.length+' 个抽取结果':'未生成抽取结果';
   if(key==='review'){
     var total=list.reduce(function(n,r){return n+Number(r.record_count||0);},0);
     var confirmed=list.reduce(function(n,r){return n+Number((r.review_counts||{}).confirmed||0);},0);
-    return total?(total+' 条 · 已确认 '+confirmed):'暂无记录';
+    return total?total+' 条 · 已确认 '+confirmed:'暂无记录';
   }
-  var loaded=resultList(p).filter(function(r){return r.load_binding;}).length;
-  return loaded?(loaded+' 个结果拥有独立绑定'):'未绑定入库目标';
+  var loaded=list.filter(function(r){return r.load_binding;}).length;
+  return loaded?loaded+' 个结果已绑定':'未绑定入库目标';
 }
 function pipeItems(key,p){
-  var out=[];
-  if(key==='parse'){
-    (p.parse_artifacts||[]).forEach(function(n){
-      out.push({label:n,kind:'artifact',url:'/files/'+p.file_id+'/'+encodeURIComponent(n)});
-    });
-  }else if(key==='extract'||key==='review'){
-    resultList(p).forEach(function(r){
-      out.push({label:(r.rule_name||'规则 #'+r.rule_id)+' · 结果 #'+(r.extract_result_id||r.id),
-        kind:'result',result:r});
-    });
-  }else{
-    resultList(p).forEach(function(r){
-      if(r.load_binding)out.push({label:(r.load_binding.target_table||'目标表')+' · 结果 #'+(r.extract_result_id||r.id),
-        kind:'table',result:r,load:r.load_binding});
-    });
-  }
-  return out;
+  if(key==='parse')return (p.parse_artifacts||[]).map(function(name){
+    return {label:name,kind:'artifact',url:'/files/'+p.file_id+'/'+encodeURIComponent(name)};
+  });
+  return resultList(p).filter(function(r){return key!=='load'||r.load_binding;}).map(function(r){
+    return {label:(r.rule_name||'规则 #'+r.rule_id)+' · 结果 #'+(r.extract_result_id||r.id),
+      kind:key==='load'?'table':'result',result:r,load:r.load_binding};
+  });
 }
 function pipeDetail(key,item,p){
-  if(!item) return '<div class="empty">暂无内容</div>';
-  var h='';
-  if(item.kind==='result'){
-    var r=item.result,id=r.extract_result_id||r.id,c=r.review_counts||{};
-    h='<h4>'+escHtml(item.label)+'</h4>'+
-      '<div class="kv"><b>结果 ID</b>'+escHtml(id)+'</div>'+
-      '<div class="kv"><b>规则 ID</b>'+escHtml(r.rule_id)+'</div>'+
-      '<div class="kv"><b>抽取状态</b>'+escHtml(r.status||'—')+'</div>'+
-      '<div class="kv"><b>记录 / 已确认</b>'+escHtml(r.record_count||0)+' / '+escHtml(c.confirmed||0)+'</div>'+
-      '<a class="linkbtn" href="/preview?file='+p.file_id+'&amp;result='+id+
-      '" target="_blank" rel="noopener">打开此结果预览 →</a> '+
-      '<a class="linkbtn" href="/extract?rule='+encodeURIComponent(r.rule_id)+
-      '" target="_blank" rel="noopener">打开单行规则 →</a>';
-  }else if(item.kind==='table'){
-    var load=item.load,r=item.result,id=r.extract_result_id||r.id;
-    h='<h4>'+escHtml(item.label)+'</h4>'+
-      '<div class="kv"><b>业务库</b>'+escHtml(load.datasource_code||load.datasource_name||load.db_name||'—')+'</div>'+
-      '<div class="kv"><b>目标表</b>'+escHtml(load.table_code||load.target_table||'—')+'</div>'+
-      '<div class="kv"><b>写入方式</b>'+escHtml(load.write_mode||'—')+'</div>'+
-      '<div class="kv"><b>绑定状态</b>'+escHtml(load.status||'—')+'</div>'+
-      '<a class="linkbtn" href="/dashboard?ds='+encodeURIComponent(load.datasource_id||'')+
-      '&table='+encodeURIComponent(load.target_table||'')+
-      '&file='+encodeURIComponent(p.file_id||'')+
-      '&lt='+encodeURIComponent(load.table_code||'')+
-      '&result='+encodeURIComponent(id||'')+
-      '" target="_blank" rel="noopener">查看数据看板 →</a>';
-  }else{
-    h='<h4>'+escHtml(item.label)+'</h4>'+
-      '<a class="linkbtn" href="'+escHtml(item.url)+'" target="_blank">打开产物 →</a>';
+  var r=item.result,id=r.extract_result_id||r.id,h='<h4>'+escHtml(item.label)+'</h4>';
+  if(key==='parse')return h+'<a class="btn mini ghost" target="_blank" rel="noopener" href="'+escHtml(item.url)+'">打开产物 →</a>';
+  if(key==='extract'||key==='review'){
+    var counts=r.review_counts||{};
+    h+='<div class="kv"><b>抽取状态</b>'+escHtml(r.status||'—')+'</div>'+
+      '<div class="kv"><b>记录 / 已确认</b>'+escHtml(r.record_count||0)+' / '+escHtml(counts.confirmed||0)+'</div>';
+    if(key==='extract')h+='<a class="btn mini" href="/process?file='+p.file_id+'&node=extract&amp;result='+id+'">配置 / 重新抽取</a> ';
+    else h+='<a class="btn mini" href="/preview?file='+p.file_id+'&amp;result='+id+'&amp;view=review">开始校验</a> ';
+    return h+'<a class="linkbtn" href="/preview?file='+p.file_id+'&amp;result='+id+'">查看数据</a>';
   }
+  var load=item.load;
+  h+='<div class="kv"><b>业务库</b>'+escHtml(load.datasource_code||load.datasource_name||'—')+'</div>'+
+    '<div class="kv"><b>目标表</b>'+escHtml(load.target_table||'—')+'</div>'+
+    '<div class="kv"><b>入库状态</b>'+escHtml(load.status||'—')+'</div>'+
+    '<a class="btn mini" href="/process?file='+p.file_id+'&node=load&amp;result='+id+'">查看 / 配置入库</a> '+
+    '<a class="linkbtn" href="/dashboard?ds='+encodeURIComponent(load.datasource_id||'')+
+    '&amp;table='+encodeURIComponent(load.target_table||'')+'&amp;file='+p.file_id+
+    '&amp;result='+id+'">查看数据看板</a>';
   return h;
 }
-/* 节点操作区：每个节点下都有「执行X」按钮，说明走 ? tips，按状态控制可用 */
 function nodeActionHtml(key,p){
-  var st=String(p.state||''), fid=p.file_id;
+  var fid=p.file_id;
   if(key==='parse'){
-    var busy=st==='parsing';
-    return '<button type="button" class="btn mini" id="actParse" data-fid="'+fid+'"'+(busy?' disabled':'')+'>执行解析</button>'+
-      '<span class="hint" tabindex="0" data-tip="'+escHtml(busy?'正在解析中，请稍候。':'重新解析会替换文档级解析产物，并清除该资料的全部抽取结果；已写入业务数据库的数据不会回滚。')+'">?</span>';
+    var busy=String(p.state||'')==='parsing';
+    return '<a class="btn mini ghost" href="/process?file='+fid+'&node=parse">解析参数</a>'+
+      '<button type="button" class="btn mini" id="actParse" data-fid="'+fid+'"'+(busy?' disabled':'')+'>'+(busy?'解析中…':'执行解析')+'</button>'+
+      '<span class="hint" tabindex="0" data-tip="'+escHtml(busy?'正在解析中，请稍候。':'重新解析会清除该资料的全部抽取结果；已写入业务数据库的数据不会回滚。')+'">?</span>';
   }
-  return '<a class="btn mini" href="/process?file='+fid+'" target="_blank" rel="noopener">打开处理页</a>'+
-    '<span class="muted">选择具体抽取结果后操作；不在资料级直接执行。</span>';
+  return '<a class="btn mini ghost" href="/process?file='+fid+'&node='+key+'">打开完整处理页</a>'+
+    '<span class="muted">选择具体结果后执行；当前仅展示该资料的流程概览。</span>';
 }
 function bindNodeActions(p){
   var fid=p&&p.file_id;
-  if(!fid) return;
-  var refresh=function(){ load(); openPipe(+fid, pipeData.name||('资料 '+fid)); };
-  var bind=function(id,fn){
-    var b=document.getElementById(id);
-    if(b) b.onclick=function(){
-      var btn=this; btn.disabled=true;
-      Promise.resolve(fn()).then(function(o){
-        if(o&&o.cancel){ btn.disabled=false; return; }   // 用户取消确认框，静默
-        if(!(o&&o.s===200&&o.j&&o.j.ok)){ alert('操作失败：'+((o&&o.j&&o.j.error)||(o&&o.s)||'未知')); btn.disabled=false; return; }
-        refresh();
-      }).catch(function(e){ alert('操作失败：'+(e&&e.message)||'平台库不可用'); btn.disabled=false; });
-    };
-  };
-  bind('actParse',function(){
+  if(!fid)return;
+  var refresh=function(){load();openPipe(fid,pipeData.name||('资料 '+fid));};
+  var b=document.getElementById('actParse');
+  if(b)b.onclick=function(){
+    var btn=this;btn.disabled=true;
     var test=String(p.state||'')==='loaded';
-    if(!confirm(test
-      ?'确认重新执行解析？\n仅生成 test/ 下的新产物；业务数据、正式产物、暂存、回执和已入库状态全部保留。'
-      :'确认执行解析？\n将清空暂存、产物、回执与校验结论，原地重新解析。')) return {cancel:true};
-    return api('POST','/api/sources/'+fid+'/reparse',test?{test_mode:true}:{});
-  });
+    if(!confirm(test?'确认重新执行解析？仅生成 test/ 下的新产物；业务数据和已有结果全部保留。':'确认执行解析？将清空该资料已有抽取结果、暂存和回执。')){btn.disabled=false;return;}
+    api('POST','/api/sources/'+fid+'/reparse',test?{test_mode:true}:{}).then(function(o){
+      if(!(o.s===200&&o.j.ok)){alert('操作失败：'+((o.j&&o.j.error)||o.s));btn.disabled=false;return;}
+      refresh();
+    }).catch(function(){alert('操作失败：平台库不可用');btn.disabled=false;});
+  };
 }
 function renderPipeDetail(){
-  var p=pipeData||{}, items=pipeItems(pipeNode,p);
+  var p=pipeData||{},items=pipeItems(pipeNode,p);
   var action='<div class="pipe-actions"><div>'+nodeActionHtml(pipeNode,p)+'</div></div>';
-  if(pipeNode==='parse'){
-    var arts=p.parse_artifacts||[];
-    var card=function(title,desc,name){
-      var ok=arts.indexOf(name)>=0;
-      return '<div class="parse-card"><h4>'+escHtml(title)+'</h4>'+
-        '<p class="msg">'+escHtml(desc)+'</p>'+
-        (ok?('<a class="linkbtn" target="_blank" rel="noopener" href="/files/'+
-          p.file_id+'/'+encodeURIComponent(name)+'">打开'+escHtml(title)+' →</a>'):
-          '<span class="msg">暂无产物</span>')+'</div>';
-    };
-    document.getElementById('pipeDetailBox').innerHTML=
-      '<div class="pipe-view">'+
-        action+
-        '<div class="parse-pair">'+
-          card('解析报告','页面图与结构化结果逐项对照','解析报告.html')+
-          card('parse.json','标准契约完整产物','parse.json')+
-        '</div>'+
-      '</div>';
-    bindNodeActions(p);
-    return;
-  }
-  // 其他节点：与解析节点同构——操作条在上，下面用卡片承载内容
-  var cards=items.length
-    ? '<div class="parse-pair">'+items.map(function(it){
-        return '<div class="parse-card">'+pipeDetail(pipeNode,it,p)+'</div>';
-      }).join('')+'</div>'
-    : '<div class="empty">暂无内容</div>';
-  document.getElementById('pipeDetailBox').innerHTML=
-    '<div class="pipe-view">'+action+cards+'</div>';
+  var cards=items.length?'<div class="parse-pair">'+items.map(function(it){
+    return '<div class="parse-card">'+pipeDetail(pipeNode,it,p)+'</div>';
+  }).join('')+'</div>':'<div class="empty">暂无内容</div>';
+  document.getElementById('pipeDetailBox').innerHTML='<div class="pipe-view">'+action+cards+'</div>';
   bindNodeActions(p);
 }
 function renderPipe(){
   var p=pipeData||{};
   document.getElementById('pipeFlow').innerHTML=NODES.map(function(n){
-    var st=nodeState(p.state,n[0]);
-    return '<button type="button" class="pipe-node '+st+
-      (pipeNode===n[0]?' on':'')+'" data-pn="'+n[0]+'">'+
+    return '<button type="button" class="pipe-node '+nodeState(p.state,n[0])+(pipeNode===n[0]?' on':'')+
+      '" data-pn="'+n[0]+'" aria-pressed="'+(pipeNode===n[0]?'true':'false')+'">'+
       '<div class="pn-t"><span class="dot"></span>'+n[1]+'</div>'+
-      '<div class="pn-d" title="'+escHtml(nodeDesc(n[0],p))+'">'+
-      escHtml(nodeDesc(n[0],p))+'</div></button>';
+      '<div class="pn-d" title="'+escHtml(nodeDesc(n[0],p))+'">'+escHtml(nodeDesc(n[0],p))+'</div></button>';
   }).join('');
   document.getElementById('pipeFlow').onclick=function(e){
     var b=e.target.closest?e.target.closest('[data-pn]'):null;
-    if(!b) return;
-    pipeNode=b.getAttribute('data-pn'); renderPipe();
+    if(!b)return;
+    pipeNode=b.getAttribute('data-pn');renderPipe();
   };
   renderPipeDetail();
 }
 function openPipe(fileId,name){
-  var d=document.getElementById('pipe');
-  document.getElementById('pipeTitle').textContent='资料详情 · '+name;
+  var d=document.getElementById('pipe'),request=++pipeRequest;
+  document.getElementById('pipeTitle').textContent='处理 · '+name;
   document.getElementById('pipeBody').innerHTML='<div class="empty">加载中…</div>';
-  d.hidden=false;
+  if(typeof animDrawerOpen==='function')animDrawerOpen(d);else d.hidden=false;
   fetch('/api/sources/'+fileId+'/pipeline').then(function(r){
     return r.json().then(function(j){return {ok:r.ok,j:j};});
   }).then(function(o){
-    if(!o.ok||!o.j.ok){
-      document.getElementById('pipeBody').innerHTML=
-        '<div class="empty">读取失败：'+escHtml((o.j&&o.j.error)||'平台库不可用')+'</div>';
-      return;
-    }
-    pipeData=o.j.pipeline||{}; pipeData.name=name; pipeNode='parse';
-    document.getElementById('pipeBody').innerHTML=
-      '<div class="pipe-flow" id="pipeFlow"></div>'+
-      '<div class="pipe-detail" id="pipeDetailBox"></div>';
+    if(request!==pipeRequest)return;
+    if(!o.ok||!o.j.ok){document.getElementById('pipeBody').innerHTML='<div class="empty">读取失败：'+escHtml((o.j&&o.j.error)||'平台库不可用')+'</div>';return;}
+    pipeData=o.j.pipeline||{};pipeData.name=name;pipeNode='parse';
+    document.getElementById('pipeBody').innerHTML='<div class="msg" style="margin-bottom:10px">资料 #'+fileId+' · '+stateBadge(pipeData.state)+'</div>'+
+      '<div class="pipe-flow" id="pipeFlow"></div><div class="pipe-detail" id="pipeDetailBox"></div>';
     renderPipe();
-  }).catch(function(e){
-    document.getElementById('pipeBody').innerHTML=
-      '<div class="empty">读取失败：'+escHtml(String(e))+'</div>';
+  }).catch(function(){
+    if(request===pipeRequest)document.getElementById('pipeBody').innerHTML='<div class="empty">读取失败：平台库不可用</div>';
   });
 }
-document.getElementById('pipeClose').onclick=function(){ document.getElementById('pipe').hidden=true; };
-document.getElementById('pipe').addEventListener('click',function(e){ if(e.target===this) this.hidden=true; });
-document.addEventListener('keydown',function(e){
-  if(e.key==='Escape'){
-    document.getElementById('pipe').hidden=true;
-    document.getElementById('cfg').hidden=true;
-  }
-});
-
-/* ---- 资料配置：仅维护文档级解析参数；规则和入库绑定属于结果工作流 ---- */
-var CFG_NODES=[['params','解析参数']];
-var cfgData=null, cfgFileId=null, cfgNode='params', cfgDirty=false, cfgPending={};
-
-function cfgMsg(t,bad){
-  var e=document.getElementById('cfgMsg');
-  e.textContent=t||''; e.className='msg'+(bad?' err':'');
+function closePipe(){
+  var d=document.getElementById('pipe');
+  if(typeof animDrawerClose==='function')animDrawerClose(d);else d.hidden=true;
 }
-function openConfig(fileId,name){
-  cfgFileId=fileId; cfgNode='params'; cfgDirty=false; cfgPending={};
-  document.getElementById('cfgTitle').textContent='资料配置 · '+name;
-  document.getElementById('cfgBody').innerHTML='<div class="empty">加载中…</div>';
-  document.getElementById('cfgSave').hidden=true;
-  cfgMsg('');
-  document.getElementById('cfg').hidden=false;
-  fetch('/api/sources/'+fileId+'/config').then(function(r){
-    return r.json().then(function(j){return {ok:r.ok,j:j};});
-  }).then(function(o){
-    if(!o.ok||!o.j.ok){
-      document.getElementById('cfgBody').innerHTML=
-        '<div class="empty">读取失败：'+escHtml((o.j&&o.j.error)||'平台库不可用')+'</div>';
-      return;
-    }
-    cfgData=o.j;
-    document.getElementById('cfgBody').innerHTML=
-      '<div class="pipe-flow" id="cfgFlow"></div>'+
-      '<div class="pipe-detail" id="cfgDetail"></div>';
-    document.getElementById('cfgSave').hidden=false;
-    renderCfg();
-  }).catch(function(e){
-    document.getElementById('cfgBody').innerHTML=
-      '<div class="empty">读取失败：'+escHtml(String(e))+'</div>';
-  });
-}
-function collectCfgNode(){
-  if(!cfgData) return;
-  if(cfgNode==='params'){
-    var pv={};
-    document.querySelectorAll('#cfgDetail [data-cp]').forEach(function(el){
-      var key=el.getAttribute('data-cp'), v=el.value;
-      var s=(cfgData.schema||[]).filter(function(p){return p.key===key;})[0]||{};
-      if(s.type==='int') v=parseInt(v,10);
-      else if(s.type==='float') v=parseFloat(v);
-      else if(s.type==='bool') v=v==='1';
-      pv[key]=v;
-    });
-    cfgPending.params=pv;
-  }
-}
-function renderCfg(){
-  if(!cfgData) return;
-  // 节点条（复用 pipe-node 样式）
-  var done={params:!!(cfgData.schema&&cfgData.schema.length)};
-  document.getElementById('cfgFlow').innerHTML=CFG_NODES.map(function(n){
-    var d=done[n[0]]?' done':'';
-    return '<button type="button" class="pipe-node '+d+(cfgNode===n[0]?' on':'')+
-      '" data-cn="'+n[0]+'"><div class="pn-t"><span class="dot"></span>'+
-      n[1]+'</div><div class="pn-d">'+(d?'已配置':'未配置')+'</div></button>';
-  }).join('');
-  document.getElementById('cfgFlow').onclick=function(e){
-    var b=e.target.closest?e.target.closest('[data-cn]'):null;
-    if(!b||b.getAttribute('data-cn')===cfgNode) return;
-    collectCfgNode();                 // 切节点前先收集当前节点的编辑
-    cfgNode=b.getAttribute('data-cn'); renderCfg();
-  };
-  var box=document.getElementById('cfgDetail'), h='<div class="pipe-view">';
-  // tips 小图标（复用页面已引入的 hint 组件）
-  var tip=function(t){ return '<span class="hint" tabindex="0" data-tip="'+
-    escHtml(t||'')+'">?</span>'; };
-  var spacer='<span class="hint-spacer"></span>';   // 无 tips 的行也占位，保证对齐
-  var head=function(title,t){ return '<h4>'+escHtml(title)+tip(t)+'</h4>'; };
-  if(cfgNode==='params'){
-    h+=head('解析参数','对本次资料生效，重放解析时使用。参数定义与默认值来自服务端 schema，保存时同样经服务端校验。');
-    (cfgData.schema||[]).forEach(function(p){
-      if(p.hidden) return;   /* 服务端标记隐藏的参数不生成控件 */
-      var key=p.key, label=p.label||key, val=cfgData.params[key];
-      if(val===undefined||val===null) val=p.default;
-      var desc=p.desc||p.help||'';
-      h+='<div class="cfg-row"><label>'+escHtml(label)+'</label>'+
-        (desc?tip(desc):spacer);
-      if(p.type==='bool'){
-        h+='<select data-cp="'+escHtml(key)+'">'+
-          '<option value="1"'+(val?' selected':'')+'>开</option>'+
-          '<option value="0"'+(!val?' selected':'')+'>关</option></select>';
-      }else if(p.options||p.choices){
-        var opts=p.options||p.choices;
-        h+='<select data-cp="'+escHtml(key)+'">';
-        opts.forEach(function(o){
-          var v=(typeof o==='object')?o.value:o, t=(typeof o==='object')?o.label||o.value:o;
-          h+='<option value="'+escHtml(v)+'"'+(String(v)===String(val)?' selected':'')+'>'+
-            escHtml(t)+'</option>';
-        });
-        h+='</select>';
-      }else{
-        h+='<input type="text" data-cp="'+escHtml(key)+'" value="'+escHtml(val)+'"'+
-          ' placeholder="'+escHtml(p.default!=null?String(p.default):'')+'">';
-      }
-      if(p.unit) h+='<span class="cfg-unit">'+escHtml(p.unit)+'</span>';
-      h+='</div>';
-    });
-  }
-  h+='<p class="msg">此配置只影响文档解析。多规则抽取、逐结果复核、目标表映射与显式确认入库，请在「处理」页选择具体结果后操作。</p>';
-  h+='</div>';
-  box.innerHTML=h;
-  document.querySelectorAll('#cfgDetail [data-cp]').forEach(function(el){
-    el.onchange=function(){ cfgDirty=true; cfgMsg('有未保存的修改'); };
-  });
-}
-document.getElementById('cfgSave').onclick=function(){
-  if(!cfgData){ return; }
-  collectCfgNode();                       // 收集当前节点
-  var body=cfgPending;
-  if(!Object.keys(body).length){ cfgMsg('没有需要保存的修改'); return; }
-  var btn=this; btn.disabled=true; cfgMsg('保存中…');
-  api('POST','/api/sources/'+cfgFileId+'/config',body).then(function(o){
-    btn.disabled=false;
-    if(!(o.s===200&&o.j.ok)){ cfgMsg('保存失败：'+((o.j&&o.j.error)||o.s),true); return; }
-    cfgDirty=false; cfgPending={}; cfgMsg('已保存',false);
-    // 重新拉配置刷新节点状态
-    fetch('/api/sources/'+cfgFileId+'/config').then(function(r){return r.json();}).then(function(j){
-      cfgData=j; renderCfg(); load();
-    });
-  }).catch(function(){ btn.disabled=false; cfgMsg('保存失败：平台库不可用',true); });
-};
-document.getElementById('cfgClose').onclick=function(){ document.getElementById('cfg').hidden=true; };
-document.getElementById('cfg').addEventListener('click',function(e){ if(e.target===this) this.hidden=true; });
+document.getElementById('pipeClose').onclick=closePipe;
+document.getElementById('pipe').addEventListener('click',function(e){if(e.target===this)closePipe();});
+document.addEventListener('keydown',function(e){if(e.key==='Escape')closePipe();});
 
 /* 深链 ?state= 过滤（工作台卡片跳转） */
 var qs=new URLSearchParams(location.search);

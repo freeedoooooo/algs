@@ -4,10 +4,15 @@
 门禁；任一干跑不达标就继续尝试其他候选，而不是复用失败规则。
 """
 import json
+import logging
 import re
+import time
 
 from .. import collect
 from . import validate
+from ..logging_config import emit_event
+
+logger = logging.getLogger(__name__)
 
 MIN_SIMILARITY = 0.86
 MIN_ANCHOR_COVERAGE = 0.95
@@ -201,12 +206,15 @@ def best_candidate(description, rules, doc=None, *, output_fields=None,
     if doc is None:
         raise ValueError('规则复用需要当前文档 doc 以执行干跑')
 
+    started = time.perf_counter()
     prepared = []
     for rule in rules or []:
         parts = _rule_parts(rule)
         if parts is not None:
             prepared.append((rule, parts))
     if not prepared:
+        emit_event('info', 'rule', 'rule_reuse_search', '无可用规则候选',
+                   started=started, candidates=0, outcome='no_candidates')
         return None
 
     if output_fields is None:
@@ -217,6 +225,9 @@ def best_candidate(description, rules, doc=None, *, output_fields=None,
     else:
         requested = _requested_fields(output_fields)
     if not requested:
+        emit_event('info', 'rule', 'rule_reuse_search', '无法确定复用字段集合',
+                   started=started, candidates=len(prepared),
+                   outcome='unknown_fields')
         return None
 
     ranked = []
@@ -233,9 +244,21 @@ def best_candidate(description, rules, doc=None, *, output_fields=None,
     for score, _updated, rule, schema, spec in ranked:
         diag = validate.dry_run(spec, doc)
         if not acceptable(diag):
+            emit_event('warn', 'rule', 'rule_reuse_reject',
+                       '候选规则干跑未通过', rule_id=rule.get('id'),
+                       reuse_score=round(score, 4), records=diag.get('records_n'),
+                       anchor_coverage=diag.get('anchor_coverage'),
+                       empty_fields=len(diag.get('empty_fields') or []))
             continue
+        emit_event('info', 'rule', 'rule_reuse_select', '复用规则通过全部门禁',
+                   started=started, rule_id=rule.get('id'),
+                   reuse_score=round(score, 4), records=diag.get('records_n'),
+                   anchor_coverage=diag.get('anchor_coverage'))
         return dict(rule, reuse_score=round(score, 4),
                     output_schema=schema, extraction_spec=spec)
+    emit_event('info', 'rule', 'rule_reuse_search', '候选规则均未通过门禁',
+               started=started, candidates=len(prepared), ranked=len(ranked),
+               outcome='no_match')
     return None
 
 

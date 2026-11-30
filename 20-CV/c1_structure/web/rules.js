@@ -1,6 +1,6 @@
 /* web/rules.js — 抽取结果入库工作台与可复用目标表配置。 */
 var dss=[],maps=[],bindings=[],ledger=[],cols=[];
-var curDs=null,editDs=null,editLt=null,ltLocked=false,mapReadonly=false;
+var curDs=null,editDs=null,ltLocked=false,mapReadonly=false;
 var mapPage=1,mapSize=getListPer(),workPage=1,workSize=getListPer();
 var loadRequest=0;
 var pgMap=bindPager(document.getElementById('mappager'),function(d){mapPage+=d;renderMaps();},function(n){mapSize=n;mapPage=1;renderMaps();});
@@ -89,10 +89,10 @@ function renderMaps(){
   document.getElementById('mapempty').hidden=!d||list.length>0;
   document.getElementById('maprows').innerHTML=info.rows.map(function(m,i){
     return '<tr><td class="seq">'+seqNo(info,i)+'</td><td class="mono">'+m.id+'</td>'+
-      '<td class="left"><a class="linkbtn" href="/dashboard?ds='+encodeURIComponent(m.datasource_id)+'&table='+encodeURIComponent(m.target_table)+'">'+escHtml(m.target_table)+'</a></td>'+
+      '<td class="left"><button type="button" class="linkbtn" data-viewmap="'+m.id+'">'+escHtml(m.target_table)+'</button></td>'+
       '<td class="left mono">'+escHtml(m.code)+'</td>'+
       '<td class="num">'+(m.fields||[]).length+'</td><td class="num">'+bindings.filter(function(b){return b.table_code===m.code;}).length+'</td>'+
-      '<td style="white-space:nowrap"><button type="button" class="linkbtn" data-editmap="'+m.id+'">查看</button>'+
+      '<td style="white-space:nowrap"><button type="button" class="linkbtn" data-viewmap="'+m.id+'">查看</button>'+
       '<button type="button" class="linkbtn danger" data-delmap="'+m.id+'" data-name="'+escHtml(m.target_table)+'">删除</button></td></tr>';
   }).join('');pgMap.render(info);
 }
@@ -144,14 +144,21 @@ function loadTables(){
 function loadTableMeta(table,after){
   api('GET','/api/load/datasources/'+curDs+'/columns?table='+encodeURIComponent(table)).then(function(j){cols=j.items||[];if(after)after();}).catch(function(e){document.getElementById('mpthint').textContent='目标列加载失败：'+e.message;});
 }
-function openMap(lt,readonly){
-  editLt=lt||null;mapReadonly=!!readonly;ltLocked=!!(lt&&(lt.binding_refs||[]).length);var d=dsById(curDs);
-  document.getElementById('mptitle').textContent=mapReadonly?'查看业务表':(lt?'编辑业务表':'登记业务表');
+function openMap(lt){
+  mapReadonly=!!lt;ltLocked=false;var d=dsById(curDs);
+  document.getElementById('mptitle').textContent=lt?'查看业务表':'登记业务表';
   document.getElementById('mpds').value=d?(d.name+' · '+d.code+' · '+d.host+':'+d.port+'/'+d.db_name):'';
-  document.getElementById('mplock').hidden=!ltLocked&&!mapReadonly;document.getElementById('mpsave').hidden=mapReadonly;
-  document.getElementById('mpsave').disabled=false;document.getElementById('mpmsg').textContent='';cols=[];document.getElementById('mpmeta').innerHTML='';document.getElementById('mpthint').textContent='';
-  if(lt){document.getElementById('mptable').innerHTML='<option value="'+escHtml(lt.target_table)+'">'+escHtml(lt.target_table)+'</option>';document.getElementById('mptable').disabled=true;loadTableMeta(lt.target_table,renderTableMeta);}
-  else{document.getElementById('mptable').innerHTML='<option value="">选择目标表</option>';loadTables();}
+  document.getElementById('mplock').hidden=!lt;cols=[];
+  document.getElementById('mpmeta').innerHTML='';document.getElementById('mpthint').textContent='';
+  var foot=document.getElementById('mpfoot');foot.hidden=!!lt;foot.innerHTML='';
+  if(lt){
+    document.getElementById('mptable').innerHTML='<option value="'+escHtml(lt.target_table)+'">'+escHtml(lt.target_table)+'</option>';
+    document.getElementById('mptable').disabled=true;loadTableMeta(lt.target_table,renderTableMeta);
+  }else{
+    document.getElementById('mptable').innerHTML='<option value="">选择目标表</option>';loadTables();
+    foot.innerHTML='<span class="msg" id="mpmsg"></span><span class="spacer"></span><button type="button" class="btn" id="mpsave">保存业务表</button>';
+    document.getElementById('mpsave').onclick=saveMap;
+  }
   dmap.hidden=false;
 }
 function renderTableMeta(){
@@ -161,15 +168,19 @@ function closeDmap(){dmap.hidden=true;}
 document.getElementById('newmap').onclick=function(){if(curDs)openMap(null);};document.getElementById('mpclose').onclick=closeDmap;
 dmap.addEventListener('click',function(e){if(e.target===dmap)closeDmap();});
 document.getElementById('mptable').onchange=function(){if(document.getElementById('mptable').value){cols=[];document.getElementById('mpmeta').innerHTML='';loadTableMeta(document.getElementById('mptable').value,renderTableMeta);}};
-document.getElementById('mpsave').onclick=function(){
-  if(!document.getElementById('mptable').value){document.getElementById('mpmsg').textContent='请选择目标表';return;}if(!cols.length){document.getElementById('mpmsg').textContent='目标列尚未加载';return;}
+function saveMap(){
+  var table=document.getElementById('mptable').value,msg=document.getElementById('mpmsg');
+  if(!table){msg.textContent='请选择目标表';return;}if(!cols.length){msg.textContent='目标列尚未加载';return;}
+  msg.textContent='';
   var fields=cols.map(function(c,i){return {field_name:c.name,data_type:c.type||c.data_type||'text',is_primary:!!(c.primary||c.is_primary),has_default:c.default!=null,sort_order:c.sort_order==null?i:c.sort_order};});
-  (editLt?api('PATCH','/api/load/tables/'+editLt.id,{target_table:document.getElementById('mptable').value,fields:fields}):api('POST','/api/load/tables',{datasource_code:dsById(curDs).code,target_table:document.getElementById('mptable').value,fields:fields}))
-    .then(function(){closeDmap();showOk('已保存业务表元数据；字段映射请在入库工作台中配置。');return loadAll(true);}).catch(function(e){document.getElementById('mpmsg').textContent=e.message;});
-};
+  var btn=document.getElementById('mpsave');btn.disabled=true;
+  api('POST','/api/load/tables',{datasource_code:dsById(curDs).code,target_table:table,fields:fields})
+    .then(function(){closeDmap();showOk('已保存业务表元数据；字段映射请在入库结果中配置。');return loadAll(true);})
+    .catch(function(e){msg.textContent=e.message;btn.disabled=false;});
+}
 document.getElementById('maprows').addEventListener('click',function(e){
-  var ed=e.target.closest?e.target.closest('[data-editmap]'):null;
-  if(ed){var lt=ltById(Number(ed.getAttribute('data-editmap')));openMap(lt,true);return;}
+  var view=e.target.closest?e.target.closest('[data-viewmap]'):null;
+  if(view){openMap(ltById(Number(view.getAttribute('data-viewmap'))));return;}
   var del=e.target.closest?e.target.closest('[data-delmap]'):null;if(!del)return;
   if(!confirm('删除目标表配置「'+del.getAttribute('data-name')+'」？不会删除物理业务表；被绑定时后端会拒绝。'))return;
   api('DELETE','/api/load/tables/'+del.getAttribute('data-delmap')).then(function(){showOk('已删除目标表配置。');loadAll(true);}).catch(showErr);

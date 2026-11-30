@@ -19,7 +19,7 @@ import urllib.error
 import urllib.request
 
 from .. import config
-from ..logging_config import text_fingerprint
+from ..logging_config import emit_event, text_fingerprint
 
 logger = logging.getLogger(__name__)
 
@@ -120,17 +120,27 @@ def raw_call(prompt, spec=None):
     logger.info('event=llm_call_start provider=%s model=%s prompt_version=%s prompt_%s',
                 provider, model, spec.get('prompt_version'),
                 text_fingerprint(prompt))
+    emit_event('info', 'llm', 'llm_call_start', '调用模型：{} / {}'.format(
+        provider, model), provider=provider, model=model,
+        prompt_version=spec.get('prompt_version'),
+        prompt_fingerprint=text_fingerprint(prompt))
     try:
         if provider in ('qoder_agent_sdk', 'qodercn_agent_sdk'):
             result = _qoder_call(prompt, spec)
         else:
             result = _openai_call(prompt, spec)
     except LLLError as exc:
+        emit_event('error', 'llm', 'llm_call_failed', '模型调用失败',
+                   started=started, provider=provider, model=model,
+                   error_type=type(exc).__name__)
         logger.error('event=llm_call_failed provider=%s model=%s error_type=%s elapsed_ms=%d',
                      provider, model, type(exc).__name__,
                      int((time.monotonic() - started) * 1000))
         raise
     except Exception as exc:
+        emit_event('error', 'llm', 'llm_call_failed', '模型调用失败',
+                   started=started, provider=provider, model=model,
+                   error_type=type(exc).__name__)
         logger.error('event=llm_call_failed provider=%s model=%s error_type=%s elapsed_ms=%d',
                      provider, model, type(exc).__name__,
                      int((time.monotonic() - started) * 1000))
@@ -138,6 +148,9 @@ def raw_call(prompt, spec=None):
     logger.info('event=llm_call_complete provider=%s model=%s elapsed_ms=%d result_%s',
                 provider, model, int((time.monotonic() - started) * 1000),
                 text_fingerprint(result))
+    emit_event('info', 'llm', 'llm_call_complete', '模型返回有效 JSON',
+               started=started, provider=provider, model=model,
+               result_keys=len(result) if isinstance(result, dict) else None)
     return result
 
 
@@ -206,6 +219,9 @@ def _qoder_call(prompt, spec):
                                 message.subtype, terminal or code))
                     final_text = message.result or last_text
                     usage = _usage_fields(getattr(message, 'usage', None))
+                    emit_event('info', 'llm', 'llm_sdk_result',
+                               'SDK 返回结果', model=model or 'account-default',
+                               **usage)
                     logger.info('event=llm_sdk_result model=%s prompt_tokens=%s completion_tokens=%s total_tokens=%s response_%s',
                                 model or 'account-default',
                                 usage.get('prompt_tokens'),
@@ -279,6 +295,8 @@ def _openai_call(prompt, spec):
     if not str(content or '').strip():
         raise LLLError('OpenAI 兼容模型未返回文本结果')
     usage = _usage_fields(payload.get('usage'))
+    emit_event('info', 'llm', 'llm_http_result', 'HTTP 模型返回结果',
+               model=model, **usage)
     logger.info('event=llm_http_result model=%s prompt_tokens=%s completion_tokens=%s total_tokens=%s response_%s',
                 model, usage.get('prompt_tokens'), usage.get('completion_tokens'),
                 usage.get('total_tokens'), text_fingerprint(content))
@@ -308,6 +326,9 @@ def call_json(prompt, schema, *, llm=None, max_repair=2, spec=None,
     logger.info('event=llm_json_start provider=%s model=%s prompt_version=%s prompt_%s',
                 meta['provider'], meta['model'], meta['prompt_version'],
                 text_fingerprint(prompt))
+    emit_event('stage', 'llm', 'llm_json_start', '请求结构化 JSON',
+               provider=meta['provider'], model=meta['model'],
+               prompt_version=meta['prompt_version'])
     if stub is not None:
         meta['stub'] = True
         result = stub(prompt)
@@ -341,6 +362,10 @@ def call_json(prompt, schema, *, llm=None, max_repair=2, spec=None,
             last_error = exc
             logger.warning('event=llm_json_repair attempt=%s error_type=%s',
                            attempt + 1, type(exc).__name__)
+            emit_event('warn', 'llm', 'llm_json_repair',
+                       'JSON 解析失败，定点修复 {}/{}'.format(
+                           attempt + 1, max_repair),
+                       attempt=attempt + 1, error_type=type(exc).__name__)
             if attempt >= max_repair:
                 break
             current = (prompt + '\n\n上次返回的不是合法 JSON：{}\n'
@@ -361,9 +386,16 @@ def call_json(prompt, schema, *, llm=None, max_repair=2, spec=None,
                     meta['provider'], meta['model'], attempt + 1,
                     meta['repairs'], ','.join(sorted(obj)), text_fingerprint(obj),
                     int((time.monotonic() - started) * 1000))
+        emit_event('info', 'llm', 'llm_json_complete', '结构化 JSON 已返回',
+                   started=started, attempts=attempt + 1,
+                   repairs=meta['repairs'], result_keys=len(obj))
         return obj, meta
     logger.error('event=llm_json_failed provider=%s model=%s attempts=%s repairs=%s error_type=%s elapsed_ms=%d',
                  meta['provider'], meta['model'], max_repair + 1,
                  meta['repairs'], type(last_error).__name__,
                  int((time.monotonic() - started) * 1000))
+    emit_event('error', 'llm', 'llm_json_failed', '模型未能返回合法 JSON',
+               started=started, attempts=max_repair + 1,
+               repairs=meta['repairs'],
+               error_type=type(last_error).__name__)
     raise last_error or LLMBadJSON('Agent 模型未能返回合法 JSON')

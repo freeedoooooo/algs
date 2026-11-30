@@ -280,6 +280,7 @@ class BindingReceiptIsolationTest(unittest.TestCase):
         self.content_db = _ContentDB()
         self.loader = _Loader()
         self.log = Mock()
+        self.log.rows.return_value = []
         self.modules = {'store.catalog': self.catalog,
                         'store.content_db': self.content_db,
                         'store.loader': self.loader,
@@ -343,9 +344,10 @@ class BindingReceiptIsolationTest(unittest.TestCase):
                            {'设备名称': 'device_name'}, 'insert',
                            ['设备名称'], [])], self.loader.preflights)
         self.assertEqual([31], self.content_db.queries)
-        self.assertEqual(service.run_load, thread.call_args.kwargs['target'])
+        self.assertEqual(service.run_with_task_log, thread.call_args.kwargs['target'])
+        self.assertEqual(service.run_load, thread.call_args.kwargs['args'][1])
         self.assertEqual((31, self.catalog.bindings[31]),
-                         thread.call_args.kwargs['args'][:2])
+                         thread.call_args.kwargs['args'][2:4])
         self.assertEqual([], self.loader.calls)
 
     def test_preview_uses_draft_code_without_creating_binding(self):

@@ -261,12 +261,18 @@ function say(rows,fallback){
   }
   var html=rows.map(function(r){
     var lv=LV[r.level]?'lv-'+r.level:'lv-info';
+    var detail={}; Object.keys(r).forEach(function(k){
+      if(['t','ms','level','stage','msg','event','elapsed_ms'].indexOf(k)<0)detail[k]=r[k];
+    });
+    var hasDetail=Object.keys(detail).length>0;
     return '<div class="logrow '+lv+'">'+
       '<span class="t">'+escHtml((r.t||0).toFixed(1))+'s</span>'+
       '<span class="lv">'+escHtml(LV[r.level]||'INFO')+'</span>'+
-      '<span class="st">'+escHtml(r.stage||'-')+'</span>'+
-      '<span class="ms">+'+escHtml(r.ms==null?0:r.ms)+'ms</span>'+
-      '<span class="tx">'+escHtml(r.msg)+'</span></div>';
+      '<span class="st">'+escHtml(r.event||r.stage||'-')+'</span>'+
+      '<span class="ms">+'+escHtml(r.elapsed_ms==null?(r.ms==null?0:r.ms):r.elapsed_ms)+'ms</span>'+
+      '<span class="tx">'+escHtml(r.msg)+(hasDetail?
+        '<details><summary>诊断字段</summary><pre>'+escHtml(JSON.stringify(detail,null,2))+'</pre></details>':'')+
+      '</span></div>';
   }).join('');
   log.innerHTML=html;
   log.scrollTop=log.scrollHeight;

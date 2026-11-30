@@ -19,7 +19,7 @@ import threading
 import traceback
 
 from . import config
-from .logging_config import log_level
+from .logging_config import emit_event, log_level, run_with_task_log
 
 logger = logging.getLogger(__name__)
 
@@ -164,7 +164,8 @@ def launch(paths, params, warns, ctx, tpl=None):
                   if not k.startswith('_'))))
     for w in warns:
         log.warn('params', w)
-    threading.Thread(target=task_batch, args=(paths, params, log, task_ctx),
+    threading.Thread(target=run_with_task_log,
+                     args=(log, task_batch, paths, params, log, task_ctx),
                      daemon=True).start()
     return {'ok': True, 'count': len(paths), 'file_id': primary,
             'task_id': primary, 'warnings': warns}
@@ -393,6 +394,9 @@ def run_extract(doc_id, force=False, rule_id=None, extract_result_id=None):
         doc_id, rule_id, _rule_snapshot(tpl), status='running')
     started = time.perf_counter()
     spec_version = (tpl.get('extraction_spec_json') or {}).get('spec_version')
+    emit_event('stage', 'extract', 'extract_start', '规则抽取开始',
+               doc_id=doc_id, rule_id=rule_id, extract_result_id=result_id,
+               force=force, spec_version=spec_version)
     logger.info('event=extract_start doc_id=%s rule_id=%s extract_result_id=%s force=%s spec_version=%s',
                 doc_id, rule_id, result_id, force, spec_version)
     try:
@@ -409,12 +413,18 @@ def run_extract(doc_id, force=False, rule_id=None, extract_result_id=None):
         catalog.finish_extract_result(result_id, status='ready')
         catalog.set_state(doc_id, 'to_review', None)
     except Exception as exc:
+        emit_event('error', 'extract', 'extract_failed', '规则抽取失败',
+                   started=started, doc_id=doc_id, rule_id=rule_id,
+                   extract_result_id=result_id, error_type=type(exc).__name__)
         catalog.finish_extract_result(result_id, status='failed', error=str(exc))
         logger.exception(
             'event=extract_failed doc_id=%s rule_id=%s extract_result_id=%s error_type=%s elapsed_ms=%d',
             doc_id, rule_id, result_id, type(exc).__name__,
             int((time.perf_counter() - started) * 1000))
         raise
+    emit_event('info', 'extract', 'extract_complete', '规则抽取完成',
+               started=started, doc_id=doc_id, rule_id=rule_id,
+               extract_result_id=result_id, records=len(recs))
     logger.info('event=extract_complete doc_id=%s rule_id=%s extract_result_id=%s records=%s elapsed_ms=%d',
                 doc_id, rule_id, result_id, len(recs),
                 int((time.perf_counter() - started) * 1000))
@@ -515,8 +525,8 @@ def reparse(file_id, params=None, test_mode=False):
         log.stage('batch', '资料 {} · {}'.format(
             file_id, '测试重解析（保留正式数据）' if test_mode else '重放解析（原地）'),
             event='reparse_start', file_id=file_id, test_mode=test_mode)
-        threading.Thread(target=task_batch,
-                         args=([path], params, log, task_ctx),
+        threading.Thread(target=run_with_task_log,
+                         args=(log, task_batch, [path], params, log, task_ctx),
                          daemon=True).start()
         return {'ok': True, 'file_id': file_id, 'count': 1,
                 'test_mode': test_mode,
@@ -548,9 +558,24 @@ def launch_load(extract_result_id, *, background=True):
     if lt is None or ds is None:
         raise errors.NotFound('入库目标不存在')
     loader = _load('store.loader')
-    loader.preflight(ds, lt['target_table'], binding['field_map_json'],
-                     binding['write_mode'], list(binding['field_map_json']),
-                     binding['business_keys_json'])
+    label = 'result_{}_load'.format(extract_result_id)
+    tasklog = _load('tasklog')
+    log = tasklog.TaskLog(label)
+    preflight_started = time.perf_counter()
+    try:
+        run_with_task_log(log, loader.preflight, ds, lt['target_table'],
+                          binding['field_map_json'], binding['write_mode'],
+                          list(binding['field_map_json']),
+                          binding['business_keys_json'])
+    except Exception as exc:
+        emit_event('error', 'load', 'load_preflight_failed', '入库预检失败，未写入业务库',
+                   started=preflight_started, extract_result_id=extract_result_id,
+                   load_binding_id=binding['id'], error_type=type(exc).__name__)
+        raise
+    emit_event('info', 'load', 'load_preflight_complete', '入库预检通过',
+               started=preflight_started, extract_result_id=extract_result_id,
+               load_binding_id=binding['id'], fields=len(binding['field_map_json']),
+               target_table=lt['target_table'])
     doc = _load('store.content_db').get_records(extract_result_id)
     recs = [r for f in (doc or {}).get('files') or [] for r in f['records']]
     if not recs:
@@ -561,16 +586,16 @@ def launch_load(extract_result_id, *, background=True):
         raise errors.Conflict(
             '{} 条待校验 / {} 条已修改未确认 / {} 条已拒绝，请先完成校验'.format(
                 counts['pending'], counts['edited'], counts['rejected']))
-    catalog.start_binding(binding['id'])
-    label = 'result_{}_load'.format(extract_result_id)
-    tasklog = _load('tasklog')
-    log = tasklog.TaskLog(label, on_emit=_on_log)
     with LOCK:
         STATE.update(running=True, ready=False, error=None, steps=[],
                      cases=[], started=time.time(), elapsed=0,
                      params={}, warnings=[], logs=[], progress=0,
                      stage='load', rule=None, file_id=result['doc_id'],
                      task_id=extract_result_id, extract_results=[])
+        STATE['logs'].extend(log.rows())
+        log._on_emit = _on_log
+    catalog.start_binding(binding['id'])
+    label = 'result_{}_load'.format(extract_result_id)
     log.stage('load', '抽取结果 {} 入库 → {}.{}（{} · 共 {} 条）'.format(
         extract_result_id, ds['db_name'], lt['target_table'],
         binding['write_mode'], len(recs)), event='load_start',
@@ -578,9 +603,9 @@ def launch_load(extract_result_id, *, background=True):
         load_binding_id=binding['id'], target_table=lt['target_table'],
         write_mode=binding['write_mode'], records=len(recs))
     if background:
-        threading.Thread(target=run_load,
-                         args=(extract_result_id, binding, ds, lt, log),
-                         daemon=True).start()
+        threading.Thread(target=run_with_task_log,
+                         args=(log, run_load, extract_result_id, binding,
+                               ds, lt, log), daemon=True).start()
     else:
         run_load(extract_result_id, binding, ds, lt, log)
     return {'ok': True, 'doc_id': result['doc_id'],
@@ -730,7 +755,9 @@ def run_load(extract_result_id, binding, ds, lt, log):
                         {'values': rec['values']}, extract_result_id=extract_result_id,
                         load_binding_id=binding_id)
                     quarantined += 1
-                    log.warn('load', '记录 {} 隔离：{}'.format(rec['index'], exc.msg))
+                    log.warn('load', '记录 {} 隔离：{}'.format(rec['index'], exc.msg),
+                             event='load_quarantine', record_index=rec['index'],
+                             reason_code=type(exc).__name__)
                     continue
                 except pymysql.MySQLError as exc:
                     conn.rollback()

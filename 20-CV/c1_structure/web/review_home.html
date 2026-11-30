@@ -3,41 +3,43 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>校验规则 · 结构化工具</title>
+<title>校验 · 结构化工具</title>
 <link rel="stylesheet" href="/static/shell.css">
 <link rel="stylesheet" href="/static/review.css">
 </head>
-<body>
+<body data-result-kind="review">
 <nav class="topnav">
   <a class="brand" href="/">结构化工具</a>
-  <a href="/chat">智能助手</a>
-  <a href="/">工作台</a>
-  <a href="/sources">资料</a>
-  <a href="/parse">解析</a>
-  <a href="/extract">抽取</a>
-  <a href="/review" class="on">校验</a>
-  <a href="/rules">入库</a>
-  <a href="/governance">治理</a>
-  <a href="/compute">计算</a>
-  <span class="spacer"></span>
-  <span class="navnote">本地文档入库工作台</span>
+  <a href="/chat">智能助手</a><a href="/">工作台</a><a href="/sources">资料</a>
+  <a href="/parse">解析</a><a href="/extract">抽取</a><a href="/review" class="on">校验</a>
+  <a href="/rules">入库</a><a href="/governance">治理</a><a href="/compute">计算</a>
+  <span class="spacer"></span><span class="navnote">逐条复核与校验进度</span>
 </nav>
 <div class="pagebody">
-
-  <div class="pagehead">
-    <h1>校验规则</h1>
+  <div class="pagehead"><h1>校验</h1></div>
+  <div class="stage-tabs" data-stage-tabs role="tablist" aria-label="校验阶段">
+    <button type="button" data-stage-tab="rules" role="tab" aria-controls="reviewRulesPanel" aria-selected="true">校验规则</button>
+    <button type="button" data-stage-tab="results" role="tab" aria-controls="reviewResultsPanel" aria-selected="false">校验结果</button>
   </div>
-
-  <section class="panel review-intro">
+  <section class="panel review-intro" id="reviewRulesPanel" data-stage-panel="rules" role="tabpanel">
     <div class="section-head"><b>中转数据的自动化校验 · 待实现</b></div>
-    <p class="msg">本页未来承载校验规则的配置与自动化校验
-      （规则命中后自动确认或标记异常，人工只处理例外）。当前逐条记录的查看、
-      修改与确认在<b>资料的数据预览</b>页进行：从
-      <a class="linkbtn" href="/sources">资料清单</a> 点「预览」，
-      或直接访问 <code class="mono">/preview?file=资料ID</code>。</p>
+    <p class="msg">本页未来承载校验规则的配置与自动化校验（规则命中后自动确认或标记异常，人工只处理例外）。
+      当前逐条记录的查看、修改与确认在「校验结果」中打开：双击单元格修改取值，使用 ✓ 确认或 ✗ 拒绝。</p>
   </section>
-
+  <section class="panel" id="reviewResultsPanel" data-stage-panel="results" role="tabpanel" hidden>
+    <div class="section-head"><b>校验结果</b><span class="muted">待审、已确认、已修改与拒绝记录实时汇总</span><span class="spacer"></span>
+      <button type="button" class="btn mini ghost" id="resultRefresh">刷新</button></div>
+    <table class="list" id="resultTable" hidden>
+      <thead><tr><th class="seq">序号</th><th>抽取结果</th><th>所属资料</th><th>规则</th><th>记录</th><th>校验状态</th><th>操作</th></tr></thead>
+      <tbody id="resultRows"></tbody>
+    </table>
+    <div class="empty" id="resultEmpty" hidden><b>暂无校验结果</b>抽取结果会在这里显示逐条校验进度。</div>
+    <div class="pager" id="resultPager" hidden><span class="pginfo"></span>
+      <button type="button" class="pgprev">上一页</button><button type="button" class="pgnext">下一页</button></div>
+  </section>
 </div>
 <script src="/static/shell.js"></script>
+<script src="/static/stage-tabs.js"></script>
+<script src="/static/result-list.js"></script>
 </body>
 </html>

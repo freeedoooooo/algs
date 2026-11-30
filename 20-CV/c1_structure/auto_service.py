@@ -8,6 +8,7 @@ import traceback
 from . import service, collect
 from .store import catalog, content, content_db, load_planner
 from . import tasklog
+from .logging_config import emit_event, run_with_task_log
 from .store.errors import BadRequest, Conflict
 
 logger = logging.getLogger(__name__)
@@ -41,8 +42,9 @@ def launch(paths, params, warns, ctx, intent, *, rule_generator=None):
     log.stage('auto', '资料 {} · 自动处理开始'.format(doc_id),
               event='auto_start', file_id=doc_id, files=len(paths),
               references=len(ctx) - 1)
-    threading.Thread(target=_run,
-                     args=(paths, params, log, task_ctx, intent, rule_generator),
+    threading.Thread(target=run_with_task_log,
+                     args=(log, _run, paths, params, log, task_ctx,
+                           intent, rule_generator),
                      daemon=True).start()
     return {'ok': True, 'count': len(paths), 'file_id': doc_id,
             'task_id': doc_id, 'warnings': warns}
@@ -323,6 +325,11 @@ def apply_plan(extract_result_id, intent):
     if indexes:
         content_db.set_review(extract_result_id, indexes, 'confirmed')
     catalog.confirm_binding(binding_id)
+    emit_event('info', 'load', 'load_confirmed', '入库规划已显式确认',
+               file_id=result['doc_id'], extract_result_id=extract_result_id,
+               load_binding_id=binding_id, target_table=target['table'],
+               fields=len(field_map), confirmed_records=len(indexes),
+               write_mode=write_mode)
     logger.info('event=load_confirmed file_id=%s extract_result_id=%s load_binding_id=%s target_table=%s fields=%s',
                 result['doc_id'], extract_result_id, binding_id,
                 target['table'], len(field_map))

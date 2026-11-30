@@ -65,6 +65,7 @@ logging_setup.configure_logging()
 logger = logging.getLogger(PKG + '.app')
 params_mod = _load('params')  # 调试参数 schema / 校验（纯 Python，不碰模型）
 service = _load('service')  # 运行引擎：STATE/LOCK、launch、task_batch
+tasklog_mod = _load('tasklog')
 from fastapi import FastAPI, Request
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import (HTMLResponse, JSONResponse, FileResponse,
@@ -1073,17 +1074,17 @@ async def api_agent_generate_rule(request: Request):
     from fastapi.concurrency import run_in_threadpool
     agent = _load('agent.rule_author')
     refs = {'file_id': file_id, 'reference_doc_ids': doc_ids}
+    tasklog_mod = _load('tasklog')
+    log = tasklog_mod.TaskLog('agent_{}'.format(file_id))
     result = await run_in_threadpool(
-        agent.generate_rule, primary['doc'], fields if has_fields else None, refs,
+        logging_setup.run_with_task_log, log, agent.generate_rule,
+        primary['doc'], fields if has_fields else None, refs,
         doc_type=primary.get('doc_type'), generation=body.get('generation'),
         targets=body.get('targets'),
         sample_extract_result_id=sample_result_id,
         user_prompt=user_prompt if has_prompt else None,
         reference_docs=references,
         multiple_rules=body.get('multiple_rules') is True)
-
-    tasklog_mod = _load('tasklog')
-    log = tasklog_mod.TaskLog('agent_{}'.format(file_id))
     out_fields = (result.schema or {}).get('fields') or []
     log.emit('info', 'agent', '生成规则草稿（{}模式，{}条）：目标字段 {}'.format(
         (result.meta or {}).get('mode', 'precise'),
@@ -1583,27 +1584,6 @@ def api_sources_ledger():
     return {'ok': True, 'items': _load('store.content_db').ledger()}
 
 
-@app.get('/api/sources/{file_id}')
-def api_source_detail(file_id: int):
-    """资料详情：汇总状态、全部抽取结果与独立入库绑定。"""
-    f = _file_or_404(file_id)
-    catalog = _load('store.catalog')
-    results = catalog.list_extract_results(file_id)
-    bindings = {b['extract_result_id']: b for b in catalog.list_bindings(doc_id=file_id)}
-    return {'file': {'file_id': file_id, 'doc_id': file_id,
-                     'project_id': f['project_id'],
-                     'project_name': f['project_name'],
-                     'state': f['state'], 'error': f['error'],
-                     'params': f.get('params_json') or {},
-                     'created_at': str(f['created_at']), 'name': f['name'],
-                     'records_n': sum(r['record_count'] for r in results),
-                     'results': [dict(r, load_binding=bindings.get(r['id']))
-                                 for r in results],
-                     'files': [{'file_id': file_id, 'name': f['name'],
-                                'state': f['state'],
-                                'records_n': sum(r['record_count'] for r in results)}]}}
-
-
 @app.get('/api/sources/{file_id}/config')
 def api_file_config_get(file_id: int):
     """资料解析配置与可选规则/入库表；规则和入库绑定按结果单独管理。"""
@@ -1681,12 +1661,19 @@ def api_extract_result_delete(extract_result_id: int):
     return {'ok': True, 'doc_id': result['doc_id']}
 
 
+def _run_extract_logged(*args, **kwargs):
+    log = tasklog_mod.TaskLog('extract_{}'.format(kwargs.get('extract_result_id')
+                                                or args[0]))
+    return logging_setup.run_with_task_log(
+        log, service.run_extract, *args, **kwargs)
+
+
 @app.post('/api/extract-results/{extract_result_id}/rerun')
 async def api_extract_result_rerun(extract_result_id: int, request: Request):
     raw = await request.body()
     body = await _json_body(request) if raw else {}
     return await run_in_threadpool(
-        service.run_extract, _result_or_404(extract_result_id)['doc_id'],
+        _run_extract_logged, _result_or_404(extract_result_id)['doc_id'],
         force=body.get('force') is True,
         extract_result_id=extract_result_id)
 
@@ -1701,7 +1688,7 @@ async def api_file_run_extract(file_id: int, request: Request):
     if not isinstance(rule_id, int) or isinstance(rule_id, bool) or rule_id <= 0:
         raise store_errors.BadRequest('请选择抽取规则')
     return await run_in_threadpool(
-        service.run_extract, file_id, force=body.get('force') is True,
+        _run_extract_logged, file_id, force=body.get('force') is True,
         rule_id=rule_id)
 
 
@@ -1922,6 +1909,10 @@ async def api_staging_patch(extract_result_id: int, index: int,
                             status_code=400)
     rec = _load('store.content_db').patch_record(
         extract_result_id, index, values)
+    logging_setup.emit_event(
+        'info', 'review', 'review_patch', '记录 {} 已修改'.format(index),
+        extract_result_id=extract_result_id, record_index=index,
+        fields=len(values), field_names=sorted(values))
     return {'ok': True, 'record': rec,
             'doc_state': service.derive_review_state(extract_result_id)}
 
@@ -1945,8 +1936,14 @@ async def api_staging_review(extract_result_id: int, request: Request):
             status_code=400)
     n = _load('store.content_db').set_review(
         extract_result_id, indexes, state)
+    doc_state = service.derive_review_state(extract_result_id)
+    logging_setup.emit_event(
+        'info', 'review', 'review_transition', '批量{} {} 条记录'.format(
+            '确认' if state == 'confirmed' else '拒绝', n),
+        extract_result_id=extract_result_id, transition=state, updated=n,
+        doc_state=doc_state)
     return {'ok': True, 'updated': n,
-            'doc_state': service.derive_review_state(extract_result_id)}
+            'doc_state': doc_state}
 
 
 @app.post('/api/sources/{file_id}/parse')

@@ -8,7 +8,7 @@
 <link rel="stylesheet" href="/static/extract.css">
 <link rel="stylesheet" href="/static/hint.css">
 </head>
-<body>
+<body data-result-kind="extract">
 <nav class="topnav">
   <a class="brand" href="/">结构化工具</a>
   <a href="/chat">智能助手</a>
@@ -27,15 +27,18 @@
   <div class="pagehead">
     <h1>抽取规则</h1>
     <span class="hint" tabindex="0" data-tip="抽取规则只描述文档读取方式，产出中文逻辑字段，不关联数据库表或物理列。">?</span>
-    <span class="spacer"></span>
-    <div class="toolbar">
-      <input type="search" id="q" placeholder="搜索规则名 / 说明…">
-      <button type="button" class="btn" id="newbtn">新建规则</button>
-    </div>
+  </div>
+  <div class="stage-tabs" data-stage-tabs role="tablist" aria-label="抽取阶段">
+    <button type="button" data-stage-tab="rules" role="tab" aria-controls="extractRulesPanel" aria-selected="true">抽取规则</button>
+    <button type="button" data-stage-tab="results" role="tab" aria-controls="extractResultsPanel" aria-selected="false">抽取结果</button>
   </div>
   <div class="banner err" id="err" hidden></div>
   <div class="banner info" id="ok" hidden></div>
-  <div class="panel">
+  <section class="panel" id="extractRulesPanel" data-stage-panel="rules" role="tabpanel">
+    <div class="section-head"><b>规则列表</b><span class="spacer"></span><div class="toolbar">
+      <input type="search" id="q" placeholder="搜索规则名 / 说明…">
+      <button type="button" class="btn" id="newbtn">新建规则</button>
+    </div></div>
     <table class="list">
       <thead><tr>
         <th class="seq">序号</th><th>规则ID</th><th>规则名</th><th>说明</th><th>字段数</th>
@@ -48,7 +51,18 @@
       <button type="button" class="pgprev">上一页</button>
       <button type="button" class="pgnext">下一页</button>
     </div>
-  </div>
+  </section>
+  <section class="panel" id="extractResultsPanel" data-stage-panel="results" role="tabpanel" hidden>
+    <div class="section-head"><b>抽取结果</b><span class="muted">按资料与规则汇总每次抽取</span><span class="spacer"></span>
+      <button type="button" class="btn mini ghost" id="resultRefresh">刷新</button></div>
+    <table class="list" id="resultTable" hidden>
+      <thead><tr><th class="seq">序号</th><th>抽取结果</th><th>所属资料</th><th>规则</th><th>记录</th><th>状态</th><th>操作</th></tr></thead>
+      <tbody id="resultRows"></tbody>
+    </table>
+    <div class="empty" id="resultEmpty" hidden><b>暂无抽取结果</b>完成解析并执行抽取后，结果会自动出现在这里。</div>
+    <div class="pager" id="resultPager" hidden><span class="pginfo"></span>
+      <button type="button" class="pgprev">上一页</button><button type="button" class="pgnext">下一页</button></div>
+  </section>
 </div>
 <div class="drawer wide" id="edit" hidden>
   <div class="dpanel">
@@ -219,6 +233,8 @@
 </div>
 <script src="/static/shell.js"></script>
 <script src="/static/hint.js"></script>
+<script src="/static/stage-tabs.js"></script>
 <script src="/static/extract.js"></script>
+<script src="/static/result-list.js"></script>
 </body>
 </html>

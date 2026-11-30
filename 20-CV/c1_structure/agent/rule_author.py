@@ -10,10 +10,12 @@ import copy
 import hashlib
 import json
 import logging
+import time
 
 from . import context, llm, validate
 from .prompts import rule_author_v1
 from ..collect_logic import registry
+from ..logging_config import emit_event
 
 logger = logging.getLogger(__name__)
 
@@ -143,6 +145,8 @@ def _generated_spec_issues(spec):
 def _validate_and_dry_run(spec, doc, label='生成规则'):
     issues = _generated_spec_issues(spec)
     if issues:
+        emit_event('warn', 'rule', 'rule_static_validation_failed',
+                   '规则静态校验未通过', issues=len(issues))
         logger.warning('event=rule_static_validation_failed label=%s issues=%s',
                        label, ' | '.join(issues))
         raise llm.LLMSchemaFail(label + '未通过静态校验：' + '；'.join(issues))
@@ -177,6 +181,7 @@ def generate_rule(doc, fields=None, refs=None, *, doc_type=None,
     所有参考附件进入提示词，但仅主 doc 参与干跑。multiple_rules=True 时返回
     GenerationResult.rules；默认 False 保持旧单条 GenerationResult。
     """
+    started = time.perf_counter()
     fields = [f for f in (fields or [])
               if isinstance(f, dict) and f.get('target')]
     natural = bool(str(user_prompt or '').strip())
@@ -218,6 +223,16 @@ def generate_rule(doc, fields=None, refs=None, *, doc_type=None,
     spec_conf = {'prompt_version': pv,
                  'tool_version': str(len(registry.OPS)),
                  'multiple_rules': multiple_rules}
+    emit_event('stage', 'rule', 'rule_generate_start',
+               '开始生成规则（{}模式）'.format('natural' if natural else 'precise'),
+               mode='natural' if natural else 'precise', prompt_version=pv,
+               pages=ctx.get('shape', {}).get('page_count'),
+               tables=ctx.get('shape', {}).get('table_count'),
+               truncated=ctx.get('truncated'),
+               omitted_pages=ctx.get('document_map', {}).get('omitted_pages'),
+               omitted_tables=ctx.get('document_map', {}).get('omitted_tables'),
+               references=len(reference_docs or []), multiple_rules=multiple_rules,
+               input_sha256=inp_sha[:12])
     logger.info('event=rule_generate_start mode=%s prompt_version=%s input_sha256=%s pages=%s tables=%s truncated=%s omitted_pages=%s omitted_tables=%s references=%s multiple_rules=%s sample_extract_result_id=%s',
                 'natural' if natural else 'precise', pv, inp_sha[:12],
                 ctx.get('shape', {}).get('page_count'),
@@ -227,8 +242,14 @@ def generate_rule(doc, fields=None, refs=None, *, doc_type=None,
                 ctx.get('document_map', {}).get('omitted_tables'),
                 len(reference_docs or []), multiple_rules,
                 sample_extract_result_id)
-    raw, meta = llm.call_json(prompt, None, llm=llm_fn, stub=stub_fn,
-                              spec=spec_conf, stub_fields=stub_targets)
+    try:
+        raw, meta = llm.call_json(prompt, None, llm=llm_fn, stub=stub_fn,
+                                  spec=spec_conf, stub_fields=stub_targets)
+    except Exception as exc:
+        emit_event('error', 'rule', 'rule_generate_failed', '规则生成失败',
+                   started=started, prompt_version=pv,
+                   error_type=type(exc).__name__)
+        raise
     if multiple_rules and meta.get('stub') and raw.get('_stub') \
             and 'rules' not in raw:
         raw = _stub_multiple(raw, doc)
@@ -239,6 +260,10 @@ def generate_rule(doc, fields=None, refs=None, *, doc_type=None,
                      'natural' if natural else 'precise', pv,
                      type(exc).__name__)
         raise
+    emit_event('info', 'rule', 'rule_candidates_received',
+               '收到 {} 个规则候选'.format(len(parts)), candidates=len(parts),
+               provider=meta.get('provider'), model=meta.get('model'),
+               repairs=meta.get('repairs'))
     logger.info('event=rule_candidates_received mode=%s candidates=%s provider=%s model=%s repairs=%s',
                 'natural' if natural else 'precise', len(parts),
                 meta.get('provider'), meta.get('model'), meta.get('repairs'))
@@ -304,6 +329,14 @@ def _finalize(spec, diag, targets, fields, meta, inp_sha,
     if rule_index is not None:
         result_meta.update({'rule_index': rule_index, 'rules_n': rules_n})
     log = logger.warning if diag.get('warning') else logger.info
+    emit_event('info', 'rule', 'rule_generate_complete',
+               '规则校验通过：{} 字段 / {} 条记录'.format(
+                   len(spec.get('fields') or []), diag.get('records_n')),
+               rule_index=rule_index, rules_n=rules_n,
+               fields=len(spec.get('fields') or []), records=diag.get('records_n'),
+               anchor_coverage=diag.get('anchor_coverage'),
+               field_accuracy=cmp.get('field_accuracy'),
+               confidence=_confidence(diag, cmp), warning=diag.get('warning') or '-')
     log('event=rule_generate_complete rule_index=%s rules_n=%s fields=%s records=%s anchor_coverage=%s field_accuracy=%s confidence=%s warning=%s',
        rule_index, rules_n, len(spec.get('fields') or []),
        diag.get('records_n'), diag.get('anchor_coverage'),

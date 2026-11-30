@@ -1,0 +1,54 @@
+(function(){
+  'use strict';
+  var kind=document.body.getAttribute('data-result-kind');
+  if(!kind)return;
+  var page=1,size=getListPer(),items=[],request=0;
+  var pg=bindPager(document.getElementById('resultPager'),function(d){page+=d;render();},function(n){size=n;page=1;render();});
+  function statusOf(r){
+    if(kind==='extract')return {label:{running:'抽取中',ready:'已抽取',failed:'抽取失败'}[r.status]||r.status||'—',cls:r.status||''};
+    if(r.status==='failed')return {label:'抽取失败',cls:'failed'};
+    if(!r.records_n)return {label:'暂无记录',cls:''};
+    if(r.rejected_n)return {label:'有拒绝记录',cls:'failed'};
+    if(r.pending_n+r.edited_n)return {label:'待校验',cls:'pending'};
+    return {label:'已通过',cls:'ready'};
+  }
+  function actions(r){
+    var base='/preview?file='+r.doc_id+'&result='+r.extract_result_id;
+    if(kind==='extract')return '<a class="btn mini" href="/process?file='+r.doc_id+'&node=extract&amp;result='+r.extract_result_id+'">配置 / 重新抽取</a> <a class="linkbtn" href="'+base+'">查看数据</a>';
+    return '<a class="btn mini" href="'+base+'&amp;view=review">'+(statusOf(r).cls==='ready'?'查看校验':'继续校验')+'</a> <a class="linkbtn" href="'+base+'">查看数据</a>';
+  }
+  function render(){
+    var rows=items.slice().sort(function(a,b){return b.extract_result_id-a.extract_result_id;});
+    var info=pageSlice(rows,page,size);page=info.page;
+    document.getElementById('resultTable').hidden=!rows.length;
+    document.getElementById('resultEmpty').hidden=!!rows.length;
+    document.getElementById('resultRows').innerHTML=info.rows.map(function(r,i){
+      var st=statusOf(r),counts=r.pending_n+r.edited_n;
+      return '<tr><td class="seq">'+seqNo(info,i)+'</td><td><b>抽取结果 #'+r.extract_result_id+'</b>'+
+        '<div class="cellsub">'+escHtml(r.created_at||'')+'</div></td>'+
+        '<td class="left"><a class="linkbtn" href="/sources?focus='+encodeURIComponent(r.doc_id)+'">#'+r.doc_id+' · '+escHtml(r.name||'—')+'</a></td>'+
+        '<td class="left"><a class="linkbtn" href="/extract?rule='+encodeURIComponent(r.rule_id)+'">'+escHtml((r.rule&&r.rule.name)||('规则 #'+r.rule_id))+'</a></td>'+
+        '<td class="num">'+r.records_n+'<div class="cellsub">'+(r.records_n?('已确认 '+r.confirmed_n+(counts?' · 待审 '+counts:'')+(r.rejected_n?' · 拒绝 '+r.rejected_n:'')):'—')+'</div></td>'+
+        '<td><span class="wstatus '+st.cls+'">'+escHtml(st.label)+'</span></td>'+
+        '<td style="white-space:nowrap">'+actions(r)+'</td></tr>';
+    }).join('');pg.render(info);
+  }
+  function load(){
+    var current=++request;
+    document.getElementById('resultEmpty').hidden=false;
+    document.getElementById('resultEmpty').innerHTML='<b>加载中…</b>';
+    fetch('/api/sources/ledger').then(function(r){return r.json();}).then(function(j){
+      if(current!==request)return;
+      if(j.ok===false)throw new Error(j.error||j.message||'读取失败');
+      items=j.items||[];page=1;
+      document.getElementById('resultEmpty').innerHTML=kind==='extract'?'<b>暂无抽取结果</b>完成解析并执行抽取后，结果会自动出现在这里。':'<b>暂无校验结果</b>抽取结果会在这里显示逐条校验进度。';
+      render();
+    }).catch(function(e){
+      if(current!==request)return;
+      document.getElementById('resultTable').hidden=true;document.getElementById('resultEmpty').hidden=false;
+      document.getElementById('resultEmpty').innerHTML='<b>读取失败</b>'+escHtml(e.message||'平台库不可用');
+    });
+  }
+  document.getElementById('resultRefresh').onclick=load;
+  load();
+})();

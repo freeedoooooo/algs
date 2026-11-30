@@ -2,7 +2,9 @@
 import hashlib
 import logging
 import os
-from contextvars import ContextVar
+import time
+from contextlib import contextmanager
+from contextvars import ContextVar, copy_context
 from logging.handlers import RotatingFileHandler
 
 from . import config
@@ -14,6 +16,34 @@ _HANDLER_NAME = 'c1-structure-console'
 _FILE_HANDLER_NAME = 'c1-structure-file'
 _UVICORN_LOGGERS = ('uvicorn', 'uvicorn.error')
 _request_id = ContextVar('c1_structure_request_id', default='-')
+_task_log = ContextVar('c1_structure_task_log', default=None)
+
+
+@contextmanager
+def task_log_context(log):
+    token = _task_log.set(log)
+    try:
+        yield
+    finally:
+        _task_log.reset(token)
+
+
+def emit_event(level, stage, event, msg, *, started=None, **fields):
+    log = _task_log.get()
+    if started is not None:
+        fields['elapsed_ms'] = int((time.perf_counter() - started) * 1000)
+    if log is not None:
+        return log.emit(level, stage, msg, event=event, **fields)
+    detail = ' '.join('{}={}'.format(key, fields[key]) for key in sorted(fields))
+    logging.getLogger(__name__).log(log_level(level), 'event=%s %s %s %s',
+                                    event, stage, msg, detail)
+
+
+def run_with_task_log(log, target, *args, **kwargs):
+    def run():
+        with task_log_context(log):
+            return target(*args, **kwargs)
+    return copy_context().run(run)
 
 
 class RequestContextFilter(logging.Filter):

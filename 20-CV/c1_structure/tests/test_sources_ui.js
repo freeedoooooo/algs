@@ -29,7 +29,7 @@ function flush() {
   return new Promise(resolve => setImmediate(resolve));
 }
 
-function createSources() {
+function createSources(responses = []) {
   const ids = ['rows', 'empty', 'pager', 'q', 'kind', 'fstate', 'degraded', 'upmsg',
     'upbtn', 'picker', 'projectList', 'projectAll', 'projectAllCount', 'projectTitle',
     'projectSummary', 'projectSearch', 'projectSortToggle', 'projectSortBar',
@@ -83,7 +83,10 @@ function createSources() {
       }
       if (url === '/api/projects/order') return Promise.resolve(response({ok: true}));
       if (url.startsWith('/api/sources?')) {
-        return Promise.resolve(response({ok: true, total: 0, items: []}));
+        return Promise.resolve(response(responses.shift() || {ok: true, total: 0, items: []}));
+      }
+      if (/^\/api\/sources\/\d+\/pipeline$/.test(url)) {
+        return Promise.resolve(response(responses.shift()));
       }
       throw new Error('Unexpected request: ' + url);
     },
@@ -173,4 +176,35 @@ test('退出排序或开始搜索后隐藏移动控件', async () => {
   assert.equal(elements.projectSortToggle.getAttribute('aria-pressed'), 'false');
   assert.doesNotMatch(elements.projectList.innerHTML, /data-project-down/);
   assert.doesNotMatch(elements.projectList.innerHTML, /project-count/);
+});
+
+test('list has no detail action and processing opens the pipeline drawer', async () => {
+  const {elements} = createSources([
+    {ok: true, total: 1, items: [{id: 7, name: '设备台账.pdf', kind: 'pdf', size: 100,
+      state: 'to_review', created_at: '2026-11-30', projects: [{id: 1, name: '巡检项目'}]}]},
+    {ok: true, pipeline: {state: 'to_review', file_id: 7,
+      parse_artifacts: ['解析报告.html'],
+      results: [{id: 8, extract_result_id: 8, doc_id: 7, rule_id: 2, rule_name: '巡检抽取',
+        status: 'ready', record_count: 3, review_counts: {confirmed: 2, pending: 1},
+        load_binding: {id: 9, extract_result_id: 8, datasource_code: 'biz',
+          target_table: 'inspection_record', status: 'confirmed'}}]}},
+  ]);
+  await flush();
+  await flush();
+  assert.equal(elements.rows.innerHTML.includes('data-detail'), false);
+  assert.match(elements.rows.innerHTML, /data-pipe="7"/);
+  elements.rows.events.click({target: {closest: selector => selector === '[data-pipe]' ?
+    {getAttribute: name => name === 'data-name' ? '设备台账.pdf' : '7'} : null}});
+  await flush();
+  assert.equal(elements.pipe.hidden, false);
+  assert.match(elements.pipeTitle.textContent, /处理 · 设备台账\.pdf/);
+  assert.match(elements.pipeFlow.innerHTML, /data-pn="extract"/);
+  elements.pipeFlow.onclick({target: {closest: () => ({getAttribute: () => 'extract'})}});
+  assert.match(elements.pipeDetailBox.innerHTML, /node=extract&amp;result=8/);
+  elements.pipeFlow.onclick({target: {closest: () => ({getAttribute: () => 'review'})}});
+  assert.match(elements.pipeDetailBox.innerHTML, /view=review/);
+  elements.pipeFlow.onclick({target: {closest: () => ({getAttribute: () => 'load'})}});
+  assert.match(elements.pipeDetailBox.innerHTML, /node=load&amp;result=8/);
+  elements.pipeClose.onclick();
+  assert.equal(elements.pipe.hidden, true);
 });

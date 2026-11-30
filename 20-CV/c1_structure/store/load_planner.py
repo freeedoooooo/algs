@@ -2,8 +2,10 @@
 import hashlib
 import json
 import logging
+import time
 
 from . import catalog, content_db, loader, semantic_load
+from ..logging_config import emit_event
 
 logger = logging.getLogger(__name__)
 
@@ -186,6 +188,9 @@ def build_plan(record_set, intent, table_schemas, *, warnings=None):
 def plan_for_extract_result(extract_result_id, datasource_id=None,
                             table_intent=None, datasource_code=None):
     """读取单结果记录与现有业务库结构，生成并保存该结果的入库规划。"""
+    started = time.perf_counter()
+    emit_event('stage', 'load', 'load_plan_start', '开始表推荐与字段映射',
+               extract_result_id=extract_result_id)
     logger.info('开始表推荐与字段映射：extract_result_id=%s', extract_result_id)
     record_set = content_db.get_records(extract_result_id)
     if record_set is None:
@@ -233,6 +238,13 @@ def plan_for_extract_result(extract_result_id, datasource_id=None,
                            ds.get('code') or ds.get('id'), type(exc).__name__)
     plan = build_plan(extract_result_id, intent, schemas, warnings=warnings)
     save_plan(extract_result_id, plan)
+    mapping = plan.get('mapping') or {}
+    emit_event('info', 'load', 'load_plan_complete', '入库规划：{}'.format(
+        plan.get('status')), started=started,
+        extract_result_id=extract_result_id, plan_status=plan.get('status'),
+        target_table=(plan.get('target') or {}).get('table'),
+        mapped=len(mapping.get('field_map') or {}),
+        incomplete=not mapping.get('complete'), warnings=len(warnings))
     logger.info('入库规划完成：extract_result_id=%s status=%s',
                 extract_result_id, plan.get('status'))
     return plan
