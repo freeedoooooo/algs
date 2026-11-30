@@ -147,12 +147,16 @@ test('执行中、完成与失败结果分别进入进度、回执和重新规�
   assert.equal(calls[2].opts.result.load_binding.status, 'failed');
 });
 
-test('已入库结果的查看按钮固定为数据预览，样式与位置保持一致', async () => {
+test('查看按钮在各状态下固定为第一个操作，已入库只打开数据预览', async () => {
   const binding = {id: 5, extract_result_id: 7, status: 'ready', datasource_code: 'biz',
     target_table: 'records', write_mode: 'insert'};
   const {elements} = createRules([binding]);
   await flush();
   const rows = elements.workrows.innerHTML.split('</tr>');
+  for (const id of ['7', '8']) {
+    const row = rows.find(item => item.includes('<td class="mono">' + id + '</td>'));
+    assert.match(row, /<div class="ledger-actions"><a[^>]*>查看<\/a>/);
+  }
   const row = rows.find(item => item.includes('<td class="mono">7</td>'));
   assert.match(row, /<a class="btn mini"[^>]*data-drawer-title="查看抽取数据 · 结果 #7"/);
   assert.match(row, /<button type="button" class="btn mini ghost"[^>]*data-receipt="7">回执<\/button>/);

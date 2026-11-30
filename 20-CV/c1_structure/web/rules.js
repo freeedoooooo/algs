@@ -42,8 +42,8 @@ function workActions(r,b){
   if(status==='failed')
     return workButton('重试','重新规划入库 · 结果 #'+rid,'data-retry="'+rid+'"',true)+workButton('回执','入库回执与隔离记录','data-receipt="'+rid+'"');
   if(!gatePassed(r))
-    return workLink('校验','校验抽取数据 · 结果 #'+rid,resultUrl(r,'preview')+'&view=review',true)+workLink('查看','查看抽取数据 · 结果 #'+rid,resultUrl(r,'preview'),false);
-  return workButton(b?'继续':'配置',(b?'继续配置入库':'配置入库')+' · 结果 #'+rid,'data-configure="'+rid+'"',true)+workLink('查看','查看抽取数据 · 结果 #'+rid,resultUrl(r,'preview'),false);
+    return workLink('查看','查看抽取数据 · 结果 #'+rid,resultUrl(r,'preview'),false)+workLink('校验','校验抽取数据 · 结果 #'+rid,resultUrl(r,'preview')+'&view=review',true);
+  return workLink('查看','查看抽取数据 · 结果 #'+rid,resultUrl(r,'preview'),false)+workButton(b?'继续':'配置',(b?'继续配置入库':'配置入库')+' · 结果 #'+rid,'data-configure="'+rid+'"',true);
 }
 function renderWork(){
   var rows=ledger.slice().sort(function(a,b){return b.extract_result_id-a.extract_result_id;});
