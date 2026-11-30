@@ -342,7 +342,7 @@ def call_json(prompt, schema, *, llm=None, max_repair=2, spec=None,
         targets = [str(f.get('target')) for f in (stub_fields or [])
                    if isinstance(f, dict) and f.get('target')] or ['_stub']
         meta['stub'] = True
-        result = {'spec_version': 2,
+        result = {'extraction_mode': 'complex',
                   'fields': [{'target': t, 'pipeline': []} for t in targets],
                   '_stub': True}
         logger.info('event=llm_json_complete provider=stub stub=true fields=%s',

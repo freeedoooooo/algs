@@ -97,7 +97,8 @@ textarea:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--c1-prima
 .stage-tabs [data-stage-tab]{display:inline-flex;align-items:center;gap:6px}
 .stage-tabs [data-stage-tab] .hint{position:static;margin-left:0}
 [data-stage-panel][hidden]{display:none!important}
-.cellsub{font-size:11px;color:var(--c1-text-muted);margin-top:3px}
+.cell-meta{color:var(--c1-text-muted);font-weight:400}
+.ledger-actions{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
 .muted{color:var(--c1-text-faint);font-size:var(--c1-font-size-meta);font-weight:400}
 .wstatus{display:inline-block;padding:2px 8px;border-radius:999px;background:var(--c1-border-subtle);color:var(--c1-text-muted);white-space:nowrap}
 .wstatus.pending,.wstatus.review{background:var(--c1-warning-soft);color:var(--c1-warning)}

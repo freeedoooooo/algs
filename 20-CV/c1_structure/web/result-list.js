@@ -18,8 +18,15 @@
   }
   function actions(r){
     var base='/preview?file='+r.doc_id+'&result='+r.extract_result_id+'&embed=drawer';
-    if(kind==='extract')return drawerButton('配置 / 重新抽取','/process?file='+r.doc_id+'&node=extract&result='+r.extract_result_id+'&embed=drawer','配置 / 重新抽取','lg','btn mini')+' '+drawerButton('查看数据',base,'数据预览','xl');
-    return drawerButton(statusOf(r).cls==='ready'?'查看校验':'继续校验',base+'&view=review','数据校验','xl','btn mini')+' '+drawerButton('查看数据',base,'数据预览','xl');
+    if(kind==='extract'){
+      if(r.status==='running')return '<span class="cell-meta">抽取处理中，请稍后刷新</span>';
+      if(r.file_state==='loaded')
+        return '<div class="ledger-actions">'+drawerButton('查看数据',base,'数据预览','xl','btn mini')+'</div>';
+      return '<div class="ledger-actions">'+drawerButton('配置 / 重新抽取','/process?file='+r.doc_id+'&node=extract&result='+r.extract_result_id+'&embed=drawer','配置 / 重新抽取','lg','btn mini')+drawerButton(r.status==='failed'?'查看错误':'查看数据',base,'数据预览','xl','btn ghost mini')+'</div>';
+    }
+    if(r.status==='failed')return '<div class="ledger-actions">'+drawerButton('查看错误',base,'数据预览','xl','btn ghost mini')+'</div>';
+    if(r.status==='running')return '<span class="cell-meta">抽取处理中，请稍后刷新</span>';
+    return '<div class="ledger-actions">'+drawerButton(statusOf(r).cls==='ready'?'查看校验':'继续校验',base+'&view=review','数据校验','xl','btn mini')+drawerButton('查看数据',base,'数据预览','xl','btn ghost mini')+'</div>';
   }
   function render(){
     var rows=items.slice().sort(function(a,b){return b.extract_result_id-a.extract_result_id;});
@@ -29,12 +36,12 @@
     document.getElementById('resultRows').innerHTML=info.rows.map(function(r,i){
       var st=statusOf(r),counts=r.pending_n+r.edited_n;
       return '<tr><td class="seq">'+seqNo(info,i)+'</td><td><b>抽取结果 #'+r.extract_result_id+'</b>'+
-        '<div class="cellsub">'+escHtml(r.created_at||'')+'</div></td>'+
+        '<span class="cell-meta"> · '+escHtml(r.created_at||'—')+'</span></td>'+
         '<td class="left"><a class="linkbtn" href="/sources?focus='+encodeURIComponent(r.doc_id)+'">#'+r.doc_id+' · '+escHtml(r.name||'—')+'</a></td>'+
         '<td class="left"><a class="linkbtn" href="/extract?rule='+encodeURIComponent(r.rule_id)+'">'+escHtml((r.rule&&r.rule.name)||('规则 #'+r.rule_id))+'</a></td>'+
-        '<td class="num">'+r.records_n+'<div class="cellsub">'+(r.records_n?('已确认 '+r.confirmed_n+(counts?' · 待审 '+counts:'')+(r.rejected_n?' · 拒绝 '+r.rejected_n:'')):'—')+'</div></td>'+
+        '<td class="num">'+r.records_n+'<span class="cell-meta">'+(r.records_n?(' · 已确认 '+r.confirmed_n+(counts?' · 待审 '+counts:'')+(r.rejected_n?' · 拒绝 '+r.rejected_n:'')):'')+'</span></td>'+
         '<td><span class="wstatus '+st.cls+'">'+escHtml(st.label)+'</span></td>'+
-        '<td style="white-space:nowrap">'+actions(r)+'</td></tr>';
+        '<td>'+actions(r)+'</td></tr>';
     }).join('');pg.render(info);
   }
   function load(){

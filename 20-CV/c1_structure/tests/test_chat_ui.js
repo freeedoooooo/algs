@@ -197,6 +197,8 @@ function createChat(threadMessages = [], config = {}) {
   document.activeElement = document.body;
   document.getElementById('chatLinkDrawer').hidden = true;
   document.getElementById('receipt').hidden = true;
+  document.getElementById('docSwitcherMenu').hidden = true;
+  document.getElementById('docPicker').hidden = true;
   const renameSubmit = new Element('button');
   renameSubmit.attrs.type = 'submit';
   document.getElementById('renameForm').appendChild(renameSubmit);
@@ -389,7 +391,7 @@ function createChat(threadMessages = [], config = {}) {
   const marker = '})();';
   const index = source.lastIndexOf(marker);
   source = source.slice(0, index) +
-    'globalThis.__chatTest={api:api,poll:poll,finishPlan:finishPlan,openChatDrawer:openChatDrawer,closeChatDrawer:closeChatDrawer,send:send,sendCommand:sendCommand,chooseFiles:chooseFiles,getPending:function(){return pendingAction;},switchDocument:switchDocument,openDocPicker:openDocPicker,setSidebarWidth:setSidebarWidth,renderSidebar:renderSidebar,getTaskState:function(){return {fileId:fileId,threadId:threadId,selectedResultId:selectedResultId,resultCount:results.length,plan:currentPlan,pendingAction:pendingAction};}};' + source.slice(index);
+    'globalThis.__chatTest={api:api,poll:poll,finishPlan:finishPlan,openChatDrawer:openChatDrawer,closeChatDrawer:closeChatDrawer,send:send,sendCommand:sendCommand,chooseFiles:chooseFiles,getPending:function(){return pendingAction;},switchDocument:switchDocument,openDocPicker:openDocPicker,setSidebarWidth:setSidebarWidth,renderSidebar:renderSidebar,getTaskState:function(){return {fileId:fileId,threadId:threadId,localFile:file?file.name:null,uploadCount:uploads.length,selectedResultId:selectedResultId,resultCount:results.length,plan:currentPlan,pendingAction:pendingAction};}};' + source.slice(index);
   vm.runInNewContext(source, context, {filename});
   return {context, posts, pending, requests, mutations, commands, messageRequests, messages: document.getElementById('messages')};
 }
@@ -808,7 +810,7 @@ test('消息处理中禁用附件、场景模板、移除和展开编辑', async
   prompt.value = '你好';
   chat.context.__chatTest.send();
   await flush();
-  for (const id of ['pickFile', 'removeFile', 'welcomeUpload', 'expandComposer',
+  for (const id of ['docSwitcher', 'removeFile', 'welcomeUpload', 'expandComposer',
     'sceneButton', 'commandButton']) {
     assert.equal(document.getElementById(id).disabled, true, id);
   }
@@ -844,6 +846,130 @@ test('切换资料会清空当前方案并保留完整聊天记录', async () =>
   assert.equal(descendants(chat.messages, 'message-doc').length, 3);
   assert.ok(chat.mutations.some(item => item.method === 'PATCH' &&
     item.url === '/api/chat/threads/101' && item.body.file_id === 28));
+});
+
+test('空白会话可从统一入口上传文件', async () => {
+  const chat = createChat([], {search: ''});
+  for (let i = 0; i < 3; i++) await flush();
+  const document = chat.context.document;
+  const trigger = document.getElementById('docSwitcher');
+  const menu = document.getElementById('docSwitcherMenu');
+  let clicks = 0;
+  document.getElementById('fileInput').click = () => { clicks++; };
+  assert.equal(document.getElementById('taskContext').hidden, false);
+  assert.equal(document.getElementById('taskContext').classList.contains('is-empty'), true);
+  assert.equal(document.getElementById('docSwitcherLabel').textContent, '添加资料');
+  trigger.onclick();
+  assert.equal(menu.hidden, false);
+  assert.deepEqual(Array.from(menu.querySelectorAll('[data-doc-action]'),
+    button => button.getAttribute('data-doc-action')), ['upload', 'existing']);
+  menu.querySelector('[data-doc-action=upload]').onclick();
+  assert.equal(clicks, 1);
+  assert.equal(menu.hidden, true);
+});
+
+test('本地文档使用单文档文案并可在资料栏内移除', async () => {
+  const chat = createChat([], {search: ''});
+  for (let i = 0; i < 3; i++) await flush();
+  const document = chat.context.document;
+  chat.context.__chatTest.chooseFiles([{name: 'inspection.pdf', size: 1024, type: 'application/pdf'}]);
+  assert.equal(document.getElementById('taskName').textContent, 'inspection.pdf');
+  assert.equal(document.getElementById('taskMeta').textContent, '文档已就绪 · 填写处理要求后发送');
+  assert.equal(document.getElementById('removeFile').hidden, false);
+  assert.equal(document.getElementById('docSwitchControl').hidden, false);
+  assert.equal(document.getElementById('docSwitcherLabel').textContent, '更换资料');
+  document.getElementById('docSwitcher').onclick();
+  assert.deepEqual(Array.from(document.getElementById('docSwitcherMenu')
+    .querySelectorAll('[data-doc-action]'), button => button.getAttribute('data-doc-action')),
+  ['upload', 'existing']);
+  document.getElementById('removeFile').onclick();
+  const state = chat.context.__chatTest.getTaskState();
+  assert.equal(state.fileId, null);
+  assert.equal(state.threadId, null);
+  assert.equal(state.localFile, null);
+  assert.equal(state.uploadCount, 0);
+  assert.equal(state.selectedResultId, null);
+  assert.equal(state.resultCount, 0);
+  assert.equal(state.plan, null);
+  assert.equal(state.pendingAction, null);
+  assert.equal(document.getElementById('removeFile').hidden, true);
+  assert.equal(document.getElementById('docSwitcherLabel').textContent, '添加资料');
+});
+
+test('每次只能选择一份文档且不会替换已有本地文档', async () => {
+  const chat = createChat([], {search: ''});
+  for (let i = 0; i < 3; i++) await flush();
+  chat.context.__chatTest.chooseFiles([{name: 'first.pdf', size: 1024, type: 'application/pdf'}]);
+  chat.context.__chatTest.chooseFiles([
+    {name: 'second.pdf', size: 1024, type: 'application/pdf'},
+    {name: 'third.pdf', size: 1024, type: 'application/pdf'},
+  ]);
+  assert.equal(chat.context.__chatTest.getTaskState().localFile, 'first.pdf');
+  assert.equal(chat.context.__chatTest.getTaskState().uploadCount, 1);
+  const error = descendants(chat.messages, 'result-box')
+    .find(node => node.classList.contains('err'));
+  assert.ok(error);
+  assert.match(nodeDescendants(error).map(node => node.textContent).join(''), /每次只能上传 1 份文档。/);
+});
+
+test('空白会话本地文档可更换为已有资料并保留需求草稿', async () => {
+  const chat = createChat([], {search: '', docId: 28});
+  for (let i = 0; i < 3; i++) await flush();
+  const document = chat.context.document;
+  chat.context.__chatTest.chooseFiles([{name: 'inspection.pdf', size: 1024, type: 'application/pdf'}]);
+  document.getElementById('prompt').value = '提取设备名称和异常描述';
+  document.getElementById('docSwitcher').onclick();
+  document.getElementById('docSwitcherMenu').querySelector('[data-doc-action=existing]').onclick();
+  for (let i = 0; i < 3; i++) await flush();
+  const item = descendants(document.getElementById('docPickerList'), 'doc-pick-item')[1];
+  item.onclick();
+  for (let i = 0; i < 7; i++) await flush();
+  const state = chat.context.__chatTest.getTaskState();
+  assert.equal(state.localFile, null);
+  assert.equal(state.uploadCount, 0);
+  assert.equal(state.fileId, 28);
+  assert.equal(state.threadId, 101);
+  assert.equal(document.getElementById('prompt').value, '提取设备名称和异常描述');
+});
+
+test('已有会话本地文档可通过统一入口切换为已有资料', async () => {
+  const chat = createChat([], {search: '?thread=201', docId: 27, threadDocuments: [
+    {doc_id: 27, file_name: '21_two_tables_1page.pdf', selected_result_id: null, result_count: 2},
+    {doc_id: 28, file_name: 'inspection.pdf', selected_result_id: null, result_count: 0},
+  ]});
+  for (let i = 0; i < 4; i++) await flush();
+  const document = chat.context.document;
+  chat.context.__chatTest.chooseFiles([{name: 'inspection.pdf', size: 1024, type: 'application/pdf'}]);
+  document.getElementById('prompt').value = '继续处理这份巡检表';
+  document.getElementById('docSwitcher').onclick();
+  const item = descendants(document.getElementById('docSwitcherMenu'), 'doc-switch-item')[1];
+  assert.equal(item.children[1].textContent, 'inspection.pdf');
+  item.onclick();
+  for (let i = 0; i < 7; i++) await flush();
+  const state = chat.context.__chatTest.getTaskState();
+  assert.equal(state.localFile, null);
+  assert.equal(state.uploadCount, 0);
+  assert.equal(state.fileId, 28);
+  assert.equal(state.threadId, 201);
+  assert.equal(document.getElementById('prompt').value, '继续处理这份巡检表');
+  assert.ok(chat.mutations.some(item => item.method === 'PATCH' &&
+    item.url === '/api/chat/threads/201' && item.body.file_id === 28));
+});
+
+test('空白会话可从统一入口选择已有资料并创建会话', async () => {
+  const chat = createChat([], {search: '', docId: 28});
+  for (let i = 0; i < 3; i++) await flush();
+  const document = chat.context.document;
+  document.getElementById('docSwitcher').onclick();
+  document.getElementById('docSwitcherMenu').querySelector('[data-doc-action=existing]').onclick();
+  for (let i = 0; i < 3; i++) await flush();
+  const item = descendants(document.getElementById('docPickerList'), 'doc-pick-item')[1];
+  item.onclick();
+  for (let i = 0; i < 7; i++) await flush();
+  assert.equal(chat.context.__chatTest.getTaskState().fileId, 28);
+  assert.equal(chat.context.__chatTest.getTaskState().threadId, 101);
+  assert.ok(chat.mutations.some(item => item.method === 'POST' &&
+    item.url === '/api/chat/threads' && item.body.file_id === 28));
 });
 
 test('会话可添加同项目已有资料并设为当前资料', async () => {
@@ -934,14 +1060,14 @@ test('多资料会话使用自定义切换菜单并标记当前资料', async ()
   trigger.onclick();
   assert.equal(menu.hidden, false);
   assert.equal(trigger.getAttribute('aria-expanded'), 'true');
-  let items = menu.querySelectorAll('button');
+  let items = menu.querySelectorAll('[role=menuitemradio]');
   assert.equal(items.length, 2);
   assert.deepEqual(items.map(item => item.getAttribute('aria-checked')), ['true', 'false']);
   menu.dispatchEvent({type: 'keydown', key: 'End'});
   menu.dispatchEvent({type: 'keydown', key: 'Escape'});
   assert.equal(menu.hidden, true);
   trigger.onclick();
-  items = menu.querySelectorAll('button');
+  items = menu.querySelectorAll('[role=menuitemradio]');
   items[1].onclick();
   for (let i = 0; i < 4; i++) await flush();
   assert.equal(chat.context.__chatTest.getTaskState().fileId, 28);
@@ -998,18 +1124,30 @@ test('启动后台处理的请求不设客户端超时', async () => {
 
 test('聊天页已清理重复说明并使用居中人物头像', () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'web', 'chat.html'), 'utf8');
+  const js = fs.readFileSync(path.join(__dirname, '..', 'web', 'chat.js'), 'utf8');
   const css = fs.readFileSync(path.join(__dirname, '..', 'web', 'chat.css'), 'utf8');
   assert.doesNotMatch(html, /管理业务表与入库映射|抽取规则的说明|composer-note|chat-foot/);
-  assert.match(html, /xiaowen-avatar-portrait-v3\.png/);
+  assert.match(html, /xiaowen-avatar-cartoon-v4\.png/);
   assert.match(css, /--chat-side-width/);
   assert.match(css, /\.side-resize/);
   assert.match(html, /需要处理什么文档？/);
   assert.match(html, /上传文档，或直接描述需要抽取的数据。/);
-  assert.match(html, /id="welcomeDescribe"[^>]*>描述需求<\/button>/);
+  assert.doesNotMatch(html, /id="(?:welcomeDescribe|addExistingDoc|pickFile|composerHint)"/);
+  assert.doesNotMatch(html, /描述需求<\/button>|添加附件/);
+  assert.doesNotMatch(js, /\$\('(?:welcomeDescribe|addExistingDoc|pickFile|composerHint)'\)/);
+  assert.doesNotMatch(css, /composer-left|composerHint/);
+  assert.match(html, /id="welcomeUpload"/);
   assert.doesNotMatch(html, /会话所属项目|我是小文|从一份文档开始|每一步都可确认|<select[^>]+id="docSwitcher"/);
   assert.match(html, /<label for="chatProject">项目<\/label>/);
-  assert.match(html, /id="addExistingDoc"[^>]*>选择已传资料<\/button>/);
   assert.match(html, /id="docSwitcher"[\s\S]*?role="menu"/);
+  assert.match(html, /id="fileInput"[^>]*hidden/);
+  assert.doesNotMatch(html, /id="fileInput"[^>]*\bmultiple/);
+  assert.doesNotMatch(html, /file-chip|id="fileName"|id="fileSize"|份附件/);
+  assert.doesNotMatch(js, /\$\('(?:fileChip|fileName|fileSize)'\)/);
+  assert.doesNotMatch(css, /file-chip/);
+  assert.match(html, /id="taskContext"[\s\S]*id="removeFile"[\s\S]*id="docSwitchControl"/);
+  assert.match(css, /\.task-context \.task-remove/);
+  assert.match(css, /\.doc-switch-action/);
   assert.match(html, /id="sidebarExpand"/);
   assert.doesNotMatch(html, /id="mobileSidebarToggle"/);
 });

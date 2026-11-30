@@ -14,7 +14,7 @@
     <div class="side-panel">
       <div class="side-brand">
         <div class="assistant-profile">
-          <div class="assistant-mark"><img src="/static/assets/xiaowen-avatar-portrait-v3.png" alt="小文头像" width="44" height="44"></div>
+          <div class="assistant-mark"><img src="/static/assets/xiaowen-avatar-cartoon-v4.png" alt="小文头像" width="44" height="44"></div>
           <div><b>小文</b><span><i></i> 智能文档助理</span></div>
         </div>
         <button type="button" class="iconbtn side-collapse" id="sidebarCollapse" title="收起会话栏" aria-label="收起会话栏">
@@ -87,7 +87,7 @@
       <div class="welcome" id="welcome">
         <section class="welcome-card" aria-labelledby="welcomeTitle">
           <div class="welcome-main">
-            <div class="welcome-icon"><img src="/static/assets/xiaowen-avatar-portrait-v3.png" alt="" width="56" height="56"></div>
+            <div class="welcome-icon"><img src="/static/assets/xiaowen-avatar-cartoon-v4.png" alt="" width="56" height="56"></div>
             <h2 id="welcomeTitle">需要处理什么文档？</h2>
             <p>上传文档，或直接描述需要抽取的数据。</p>
             <div class="welcome-actions">
@@ -95,7 +95,6 @@
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4m-4 4 4-4 4 4M5 15v4h14v-4"/></svg>
                 上传文档
               </button>
-              <button type="button" class="btn ghost" id="welcomeDescribe">描述需求</button>
             </div>
           </div>
           <div class="welcome-project" id="newChatProject">
@@ -109,18 +108,23 @@
     </div>
     <div class="composer-wrap" id="composerWrap">
       <div class="task-context" id="taskContext" hidden>
-        <span class="task-doc-icon" aria-hidden="true">
+        <span class="task-doc-icon" id="taskDocIcon" aria-hidden="true">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h8l4 4v14H6Z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>
         </span>
-        <div class="task-context-copy"><b id="taskName">当前资料</b><span id="taskMeta">等待发送</span></div>
+        <div class="task-context-copy" id="taskContextCopy"><b id="taskName">当前资料</b><span id="taskMeta">等待发送</span></div>
+        <button type="button" class="task-remove" id="removeFile" hidden>
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"/></svg>
+          <span>移除</span>
+        </button>
         <div class="doc-switch-control" id="docSwitchControl" hidden>
-          <button type="button" class="doc-switch-trigger" id="docSwitcher" aria-label="切换当前资料" aria-haspopup="menu" aria-expanded="false" aria-controls="docSwitcherMenu">
-            <span>切换资料</span>
-            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
+          <button type="button" class="doc-switch-trigger" id="docSwitcher" aria-label="上传或切换资料" aria-haspopup="menu" aria-expanded="false" aria-controls="docSwitcherMenu">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>
+            <span id="docSwitcherLabel">添加资料</span>
+            <svg class="doc-switch-chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
           </button>
-          <div class="doc-switch-menu" id="docSwitcherMenu" role="menu" aria-label="会话资料" hidden></div>
+          <div class="doc-switch-menu" id="docSwitcherMenu" role="menu" aria-label="资料操作" hidden></div>
+          <input type="file" id="fileInput" hidden accept=".png,.jpg,.jpeg,.bmp,.webp,.tif,.tiff,.pdf,.csv,.txt,.md">
         </div>
-        <button type="button" class="linkbtn" id="addExistingDoc" hidden>选择已传资料</button>
         <button type="button" class="linkbtn" id="taskLink" hidden>查看资料 →</button>
       </div>
       <div class="command-suggestions" id="commandSuggestions" hidden aria-label="常用操作">
@@ -129,21 +133,12 @@
         <button type="button" data-command="重新解析当前资料">重新解析</button>
         <button type="button" data-command="预览当前结果入库">预览入库</button>
       </div>
-      <div class="file-chip" id="fileChip" hidden>
-        <span id="fileName"></span><span id="fileSize" class="muted"></span>
-        <button type="button" class="linkbtn" id="removeFile">移除</button>
-      </div>
       <div class="composer" id="dropZone">
         <button type="button" class="composer-expand" id="expandComposer" aria-label="展开编辑输入框" aria-expanded="false" aria-controls="composerWrap" title="展开编辑">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-7 7"/><path d="M10 20H4v-6M4 20l7-7"/></svg>
         </button>
-        <textarea id="prompt" rows="4" aria-label="描述处理需求" placeholder="描述你的需求；需要读取文档时，点击下方“添加附件”"></textarea>
+        <textarea id="prompt" rows="4" aria-label="描述处理需求" placeholder="描述你的需求，或通过上方资料栏添加文档"></textarea>
         <div class="composer-actions">
-          <div class="composer-left">
-            <button type="button" class="btn ghost mini" id="pickFile">添加附件</button>
-            <input type="file" id="fileInput" hidden multiple accept=".png,.jpg,.jpeg,.bmp,.webp,.tif,.tiff,.pdf,.csv,.txt,.md">
-            <span class="muted" id="composerHint">可以先文字交流，也可直接上传文档</span>
-          </div>
           <button type="button" class="btn" id="send" disabled>发送</button>
         </div>
       </div>

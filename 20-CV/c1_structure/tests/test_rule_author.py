@@ -20,7 +20,7 @@ def _doc(rows=None):
     }
 
 
-SPEC = {'spec_version': 2,
+SPEC = {'extraction_mode': 'complex',
         'tables': [{'ref': 'main', 'role': 'record_source', 'index': 0}],
         'records': {'strategy': 'row', 'source_ref': 'main'},
         'fields': [

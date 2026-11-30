@@ -35,7 +35,7 @@ def _spec(fields, strategy='row'):
         items.append({'target': target, 'type': field_type, 'pipeline': [
             {'op': 'cell', 'source': 't0',
              'column': {'name': column}, 'row': 'current'}]})
-    return {'spec_version': 2,
+    return {'extraction_mode': 'complex',
             'tables': [{'ref': 't0', 'role': 'record_source', 'index': 0}],
             'records': {'strategy': strategy, 'source_ref': 't0'},
             'fields': items}
@@ -80,7 +80,7 @@ class PromptV2Test(unittest.TestCase):
                                      '分别生成两条规则', multiple_rules=True)
         self.assertIn('{"rules": [...]}', text)
         self.assertIn('规则名称（中文，不含版本号）', text)
-        self.assertIn('每条规则都须单独满足 spec_version=2', text)
+        self.assertIn('每条规则都须单独满足 extraction_mode=complex', text)
 
     def test_render_rejects_empty_prompt(self):
         from c1_structure.agent import context

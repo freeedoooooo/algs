@@ -12,8 +12,8 @@ PROMPT_VERSION = 'v2'
 # 复用 v1 系统约束，只替换第 1 条（v1 要求 target 与用户字段逐字一致，
 # v2 改为：从提示词推断中文逻辑字段，不参考数据库物理列）。
 _SYSTEM_RULES = rule_author_v1.RULES.replace(
-    '1. spec_version 必须为 2；fields 的 target 必须与"目标字段"中给出的逻辑字段名逐字一致，不得改名、增删。',
-    '1. spec_version 必须为 2；target 字段名从"用户需求"中推断，使用中文语义名，'
+    '1. extraction_mode 必须为 complex；fields 的 target 必须与"目标字段"中给出的逻辑字段名逐字一致，不得改名、增删。',
+    '1. extraction_mode 必须为 complex；target 字段名从"用户需求"中推断，使用中文语义名，'
     '不得使用数据库物理列名。')
 
 _EXTRA_RULES = '''
@@ -37,7 +37,7 @@ _MULTIPLE_RULES = '''
 多条规则模式：
 - 只返回 {"rules": [...]}，rules 须为非空数组，不得直接返回单条 spec。
 - 每条规则包含中文 name、可选 description、独立完整的 spec、可选 schema。
-- 每条规则都须单独满足 spec_version=2、source 血缘和多表 record_source/source_ref 约束。
+- 每条规则都须单独满足 extraction_mode=complex、source 血缘和多表 record_source/source_ref 约束。
 - 不得把多条规则合并成一个 spec，也不得省略 rules 中的 name。
 '''
 

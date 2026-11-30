@@ -11,7 +11,7 @@ from ..collect_logic import build_logic
 from ..collect_logic.registry import OPS
 from ..collect_logic.spatial import normalize_rect
 
-REQUIRED_TOP = ('spec_version', 'fields')
+REQUIRED_TOP = ('extraction_mode', 'fields')
 
 
 def _region_issues(region, where):
@@ -38,8 +38,10 @@ def validate_spec(spec):
     issues = []
     if not isinstance(spec, dict):
         return ['spec 须为 JSON 对象']
-    if spec.get('spec_version') != 2:
-        issues.append('spec_version 须为 2')
+    if spec.get('extraction_mode') != 'complex':
+        issues.append('extraction_mode 须为 complex')
+    if 'spec_version' in spec:
+        issues.append('不再使用 spec_version')
     for key in REQUIRED_TOP:
         if key not in spec:
             issues.append('缺少顶层字段: {}'.format(key))

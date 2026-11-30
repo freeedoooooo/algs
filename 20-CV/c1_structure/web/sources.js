@@ -24,14 +24,15 @@ function render(items){
       '<td class="num">'+fmtSize(r.size_bytes)+'</td>'+
       '<td>'+st+'</td>'+
       '<td class="num">'+fmtTime(r.created_at)+'</td>'+
-      '<td class="col-act" style="white-space:nowrap">'+
+      '<td class="col-act"><div class="ledger-actions">'+
         '<button type="button" class="btn mini" data-pipe="'+r.id+
         '" data-name="'+escHtml(r.name)+'" title="查看抽取规则、结果与入库目标">查看</button>'+
         '<button type="button" class="btn ghost mini" data-process="'+r.id+
         '" data-name="'+escHtml(r.name)+'">处理</button>'+
         '<button type="button" class="linkbtn danger" data-del="'+r.id+
-        '" data-name="'+escHtml(r.name)+'">删除</button>'+
-      '</td></tr>';
+        '" data-name="'+escHtml(r.name)+'"'+
+        (['parsing','loading','loaded'].indexOf(r.state)>=0?' disabled title="处理中或已入库的资料不可删除"':'')+'>删除</button>'+
+      '</div></td></tr>';
   }).join('');
   empty.hidden=items.length>0;
   pg.render({page:page,pages:Math.max(1,Math.ceil(total/size)),total:total,per:size});
@@ -244,7 +245,7 @@ document.getElementById('picker').onchange=async function(){
   page=1; loadProjects();
 };
 
-/* ---- 资料详情：规则 → 抽取结果 → 入库目标 ---- */
+/* ---- 资料查看：解析参数 + 每规则的配置、结果与入库映射 ---- */
 var pipeData=null,pipeRequest=0,pipeFileId=null,pipeName='';
 function resultFields(r){
   var snap=r.rule_snapshot_json||{};
@@ -253,66 +254,100 @@ function resultFields(r){
     return typeof f==='string'?f:(f.name||f.label||f.key||'');
   }).filter(Boolean);
 }
-function countTag(label,value,tone){
-  return '<span class="chain-count'+(tone?' '+tone:'')+'">'+label+' <b>'+escHtml(value||0)+'</b></span>';
-}
-function chainActions(url,title,width,label,ghost){
+function pipeAction(url,title,width,label,ghost){
   return '<button type="button" class="btn mini'+(ghost?' ghost':'')+'" data-drawer-url="'+escHtml(url)+
     '" data-drawer-title="'+escHtml(title)+'" data-drawer-width="'+width+'">'+escHtml(label)+'</button>';
 }
+function pipeCount(label,value,tone){
+  return '<span class="pipe-count'+(tone?' '+tone:'')+'">'+label+' <b>'+escHtml(value||0)+'</b></span>';
+}
+function pipeValue(p,params){
+  var v=params&&Object.prototype.hasOwnProperty.call(params,p.key)?params[p.key]:(p.value!==undefined?p.value:p.default);
+  if(p.key==='page'&&(v===undefined||v===null||v===''||String(v).toLowerCase()==='all'))return '全部页';
+  if(v===undefined||v===null||v==='') return '—';
+  if(typeof v==='boolean') return v?'是':'否';
+  if(Array.isArray(v)) return v.join('、')||'—';
+  if(typeof v==='object') return JSON.stringify(v);
+  var opts=p.options||p.choices||[];
+  var match=opts.filter(function(o){return String(typeof o==='object'?o.value:o)===String(v);})[0];
+  return match&&typeof match==='object'?(match.label||match.value):String(v);
+}
+function pipeStages(state){
+  var rank={pending:0,parsing:1,to_extract:2,to_review:3,to_load:4,loading:5,loaded:6}[state];
+  return [['parse','解析',1],['extract','抽取',2],['review','校验',3],['load','入库',4]].map(function(n){
+    var cls=rank==null?'':(state==='failed'?'fail':((state==='pending'||state==='parsing')&&n[0]==='parse'?'doing':(rank>n[2]?'done':(rank===n[2]?'doing':''))));
+    return '<div class="pipe-stage '+cls+'"><span class="pipe-stage-dot"></span><b>'+n[1]+'</b></div>';
+  }).join('');
+}
+function renderParse(p){
+  var params=p.parse_params||{},schema=p.parse_schema||[],id=p.file_id||pipeFileId;
+  var fields=schema.filter(function(s){return !s.hidden;}).map(function(s){
+    var value=pipeValue(s,params);
+    return '<div class="pipe-param"><dt>'+escHtml(s.label||s.key)+'</dt><dd title="'+escHtml(value)+'">'+escHtml(value)+'</dd></div>';
+  }).join('')||'<div class="pipe-muted">暂无解析参数</div>';
+  var artifacts=p.parse_artifacts||[];
+  var links=artifacts.map(function(name){
+    return '<a class="btn mini ghost" target="_blank" rel="noopener" href="/files/'+id+'/'+
+      String(name).split('/').map(encodeURIComponent).join('/')+'">'+escHtml(name.replace(/\.html$/,'').replace(/\.json$/,''))+'</a>';
+  }).join(' ');
+  return '<section class="pipe-card pipe-parse"><div class="pipe-card-head"><div><span class="pipe-kicker">01 · 解析</span>'+
+    '<h3>解析参数与产物</h3></div><div class="pipe-actions">'+links+
+    pipeAction('/process?file='+id+'&node=parse&embed=drawer','解析详情','lg','配置 / 重新解析',true)+'</div></div>'+
+    '<dl class="pipe-params">'+fields+'</dl></section>';
+}
 function renderChain(r,p){
-  var id=r.extract_result_id||r.id,fields=resultFields(r),load=r.load_binding,counts=r.review_counts||{};
-  var rule='<div class="chain-step chain-rule"><div class="chain-kicker">抽取规则</div>'+
-    '<div class="chain-title">'+escHtml(r.rule_name||'规则 #'+r.rule_id)+'</div>'+
-    '<div class="chain-meta">规则 #'+escHtml(r.rule_id)+'</div>'+
-    '<div class="chain-field-label">输出字段 · '+fields.length+'</div>'+
-    '<div class="chain-fields">'+(fields.length?fields.map(function(f){return '<span>'+escHtml(f)+'</span>';}).join(''):
-      '<span class="chain-muted">未定义输出字段</span>')+'</div>'+
-    '<div class="chain-actions">'+chainActions('/process?file='+p.file_id+'&node=extract&result='+id+'&embed=drawer','配置 / 重新抽取','lg','配置规则',true)+'</div></div>';
-  var result='<div class="chain-step chain-result"><div class="chain-kicker">抽取结果</div>'+
-    '<div class="chain-title">结果 #'+escHtml(id)+'</div>'+
-    '<div class="chain-meta">状态 '+escHtml(r.status||'—')+'</div>'+
-    '<div class="chain-record-count"><b>'+escHtml(r.record_count||0)+'</b><span>条记录</span></div>'+
-    '<div class="chain-counts">'+countTag('已确认',counts.confirmed,'ok')+countTag('已修改',counts.edited,'warn')+
-      countTag('已拒绝',counts.rejected,'bad')+countTag('待确认',counts.pending,'')+'</div>'+
-    (r.error?'<div class="chain-error">'+escHtml(r.error)+'</div>':'')+
-    '<div class="chain-actions">'+chainActions('/preview?file='+p.file_id+'&result='+id+'&embed=drawer','数据预览 · '+r.rule_name,'xl','查看数据')+
-      chainActions('/preview?file='+p.file_id+'&result='+id+'&view=review&embed=drawer','数据校验 · '+r.rule_name,'xl','开始校验',true)+'</div></div>';
-  var target;
-  if(!load){
-    target='<div class="chain-step chain-target is-empty"><div class="chain-kicker">入库目标</div>'+
-      '<div class="chain-title chain-muted">尚未配置</div><div class="chain-meta">该结果还没有绑定业务表</div>'+
-      '<div class="chain-actions">'+chainActions('/process?file='+p.file_id+'&node=load&result='+id+'&embed=drawer','配置入库 · '+r.rule_name,'lg','配置入库')+'</div></div>';
-  }else{
-    var map=load.field_map_json||load.field_map||{},pairs=Object.keys(map).slice(0,4);
-    target='<div class="chain-step chain-target"><div class="chain-kicker">入库目标</div>'+
-      '<div class="chain-title mono">'+escHtml(load.target_table||'—')+'</div>'+
-      '<div class="chain-meta">'+escHtml(load.datasource_name||load.datasource_code||'—')+' · '+escHtml(load.status||'—')+'</div>'+
-      '<div class="chain-map-label">字段映射 · '+Object.keys(map).length+'</div>'+
-      '<div class="chain-map">'+(pairs.length?pairs.map(function(f){return '<div><span>'+escHtml(f)+'</span><i>→</i><b>'+escHtml(map[f])+'</b></div>';}).join(''):
-        '<span class="chain-muted">未配置字段映射</span>')+
-      (Object.keys(map).length>pairs.length?'<small>另有 '+(Object.keys(map).length-pairs.length)+' 项</small>':'')+'</div>'+
-      '<div class="chain-actions">'+chainActions('/process?file='+p.file_id+'&node=load&result='+id+'&embed=drawer','入库配置 · '+r.rule_name,'lg','入库配置',true)+
-      chainActions('/dashboard?ds='+encodeURIComponent(load.datasource_id||'')+'&table='+encodeURIComponent(load.target_table||'')+'&file='+p.file_id+'&result='+id+'&embed=drawer','数据看板 · '+load.target_table,'xl','数据看板')+'</div></div>';
-  }
-  return '<article class="chain-card">'+rule+'<div class="chain-arrow" aria-hidden="true">→</div>'+result+
-    '<div class="chain-arrow" aria-hidden="true">→</div>'+target+'</article>';
+  var id=r.extract_result_id||r.id,fileId=p.file_id||pipeFileId,fields=resultFields(r);
+  var load=r.load_binding,counts=r.review_counts||{},map=load&&(load.field_map_json||load.field_map||{});
+  var pairs=load?Object.keys(map).map(function(k){
+    return '<div class="pipe-map-row"><span title="'+escHtml(k)+'">'+escHtml(k)+'</span><i>→</i><b title="'+escHtml(map[k])+'">'+escHtml(map[k])+'</b></div>';
+  }).join(''):'';
+  var ruleSpec=r.rule_snapshot_json&&(r.rule_snapshot_json.extraction_spec_json||r.rule_snapshot_json.extraction_spec);
+  var actions='';
+  if(p.state!=='loaded'&&r.status!=='running')
+    actions+=pipeAction('/process?file='+fileId+'&node=extract&result='+id+'&embed=drawer','配置 / 重新抽取','lg','配置规则',true);
+  actions+=pipeAction('/preview?file='+fileId+'&result='+id+'&embed=drawer',r.status==='failed'?'抽取错误 · '+r.rule_name:'数据预览 · '+r.rule_name,'xl',r.status==='failed'?'查看错误':'查看数据');
+  if(r.status==='ready'&&p.state!=='loaded')
+    actions+=pipeAction('/preview?file='+fileId+'&result='+id+'&view=review&embed=drawer','数据校验 · '+r.rule_name,'xl','开始校验',true);
+  var loadActions=r.status==='ready'?pipeAction('/process?file='+fileId+'&node=load&result='+id+'&embed=drawer','入库配置 · '+r.rule_name,'lg',load?'入库配置':'配置入库',true):'';
+  return '<article class="pipe-card pipe-result-card"><div class="pipe-card-head"><div><span class="pipe-kicker">抽取结果 #'+escHtml(id)+'</span>'+
+    '<h3>'+escHtml(r.rule_name||'规则 #'+r.rule_id)+'</h3></div><div class="pipe-actions">'+actions+
+    '</div></div><div class="pipe-result-grid">'+
+    '<section class="pipe-detail"><h4>抽取规则</h4><div class="pipe-kv"><span>规则 ID</span><b>'+escHtml(r.rule_id)+'</b></div>'+
+      '<div class="pipe-kv"><span>输出字段</span><b>'+fields.length+'</b></div>'+
+      '<div class="pipe-tags">'+(fields.length?fields.map(function(f){return '<span title="'+escHtml(f)+'">'+escHtml(f)+'</span>';}).join(''):'<span class="pipe-muted">未定义输出字段</span>')+'</div>'+
+      (ruleSpec?'<details class="pipe-spec"><summary>查看规则定义</summary><pre>'+escHtml(JSON.stringify(ruleSpec,null,2))+'</pre></details>':'')+
+    '</section>'+
+    '<section class="pipe-detail"><h4>抽取与校验结果</h4><div class="pipe-result-number"><b>'+escHtml(r.record_count||0)+'</b><span>条记录</span>'+
+      '<span class="badge '+(r.status==='failed'?'red':'blue')+'">'+escHtml(r.status==='failed'?'抽取失败':(r.status==='running'?'抽取中':'已抽取'))+'</span></div>'+
+      '<div class="pipe-counts">'+pipeCount('已确认',counts.confirmed,'ok')+pipeCount('已修改',counts.edited,'warn')+
+      pipeCount('已拒绝',counts.rejected,'bad')+pipeCount('待确认',counts.pending,'')+'</div>'+
+      (r.error?'<div class="pipe-error">'+escHtml(r.error)+'</div>':'')+
+    '</section>'+
+    '<section class="pipe-detail"><h4>入库目标</h4>'+(load?
+      '<div class="pipe-kv"><span>业务库</span><b title="'+escHtml(load.datasource_name||load.datasource_code||'—')+'">'+escHtml(load.datasource_name||load.datasource_code||'—')+'</b></div>'+
+      '<div class="pipe-kv"><span>目标表</span><b class="mono" title="'+escHtml(load.target_table||'—')+'">'+escHtml(load.table_code||load.target_table||'—')+'</b></div>'+
+      '<div class="pipe-kv"><span>写入方式</span><b>'+escHtml(modeLabel(load.write_mode))+'</b></div>'+
+      '<div class="pipe-kv"><span>绑定状态</span><b>'+escHtml(load.status||'—')+'</b></div>'+
+      '<div class="pipe-map-label">字段映射 · '+Object.keys(map).length+'</div><div class="pipe-map">'+(pairs||'<span class="pipe-muted">未配置字段映射</span>')+'</div>'+
+      '<div class="pipe-actions">'+loadActions+
+      pipeAction('/dashboard?ds='+encodeURIComponent(load.datasource_id||'')+'&table='+encodeURIComponent(load.target_table||'')+(load.table_code?'&lt='+encodeURIComponent(load.table_code):'')+'&file='+fileId+'&result='+id+'&embed=drawer','数据看板 · '+load.target_table,'xl','数据看板')+'</div>':
+      '<div class="pipe-target-empty">'+(r.status==='ready'?'尚未绑定业务表':(r.status==='running'?'抽取完成后可配置入库':'请先成功抽取'))+'</div><div class="pipe-actions">'+loadActions+'</div>')+
+    '</section></div></article>';
 }
 function renderPipe(){
   var p=pipeData||{},list=p.results||[];
   var records=list.reduce(function(n,r){return n+Number(r.record_count||0);},0);
   var bound=list.filter(function(r){return r.load_binding;}).length;
   var confirmed=list.reduce(function(n,r){return n+Number((r.review_counts||{}).confirmed||0);},0);
-  document.getElementById('pipeBody').innerHTML='<div class="pipe-overview">'+
-    '<div class="pipe-doc-icon" aria-hidden="true">DOC</div><div class="pipe-doc-copy"><div class="pipe-doc-name">'+escHtml(p.name||'资料')+'</div>'+
-    '<div class="pipe-doc-meta">资料 #'+escHtml(p.file_id)+' · '+stateBadge(p.state)+'</div></div>'+
+  document.getElementById('pipeBody').innerHTML='<div class="pipe-overview"><div class="pipe-doc-icon" aria-hidden="true">DOC</div>'+
+    '<div class="pipe-doc-copy"><div class="pipe-doc-name">'+escHtml(p.name||'资料')+'</div><div class="pipe-doc-meta">资料 #'+escHtml(p.file_id)+' · '+stateBadge(p.state)+'</div></div>'+
     '<div class="pipe-metrics"><div><b>'+list.length+'</b><span>抽取规则</span></div><div><b>'+records+'</b><span>抽取记录</span></div>'+
-    '<div><b>'+confirmed+'</b><span>已确认</span></div><div><b>'+bound+'</b><span>已绑定表</span></div></div>'+
-    '<div class="pipe-overview-actions">'+chainActions('/process?file='+p.file_id+'&node=parse&embed=drawer','解析详情','lg','解析详情',true)+'</div></div>'+
-    '<div class="pipe-section-head"><b>规则到入库</b><span>每条规则独立展示结果与落表。</span></div>'+
-    (list.length?'<div class="chain-list">'+list.map(function(r){return renderChain(r,p);}).join('')+'</div>':
+    '<div><b>'+confirmed+'</b><span>已确认</span></div><div><b>'+bound+'</b><span>已绑定表</span></div></div></div>'+
+    '<div class="pipe-flow">'+pipeStages(p.state)+'</div>'+renderParse(p)+
+    '<div class="pipe-section-head"><b>规则与结果</b><span>每条规则独立展示参数、校验进度与落表映射。</span></div>'+
+    (list.length?'<div class="pipe-results">'+list.map(function(r){return renderChain(r,p);}).join('')+'</div>':
       '<div class="pipe-empty"><b>还没有抽取结果</b><span>完成解析后选择抽取规则。</span>'+
-      chainActions('/process?file='+p.file_id+'&node=extract&embed=drawer','前往抽取','lg','前往抽取')+'</div>');
+      pipeAction('/process?file='+p.file_id+'&node=extract&embed=drawer','前往抽取','lg','前往抽取')+'</div>');
   bindPipeActions();
 }
 function bindPipeActions(){
@@ -323,7 +358,6 @@ function bindPipeActions(){
       var url=b.getAttribute('data-drawer-url');
       closePipe();
       setTimeout(function(){openFrameDrawer(b.getAttribute('data-drawer-title'),url,{width:b.getAttribute('data-drawer-width')||'lg'});},270);
-      return;
     }
   };
 }
@@ -360,9 +394,21 @@ document.getElementById('pipeProcess').onclick=function(){
 document.getElementById('pipe').addEventListener('click',function(e){if(e.target===this)closePipe();});
 document.addEventListener('keydown',function(e){if(e.key==='Escape'&&!document.getElementById('pipe').hidden)closePipe();});
 
-/* 深链 ?state= 过滤（工作台卡片跳转） */
+/* 深链：工作台按状态过滤；结果台账定位资料并直接打开查看抽屉 */
 var qs=new URLSearchParams(location.search);
 if(qs.get('state')){ fstate=qs.get('state'); var sel=document.getElementById('fstate'); if(sel) sel.value=fstate; }
+var focusId=qs.get('focus');
+if(focusId){
+  fetch('/api/sources/'+encodeURIComponent(focusId)).then(function(r){
+    if(!r.ok)throw new Error('资料不存在');return r.json();
+  }).then(function(j){
+    if(j.ok&&j.file)openPipe(j.file.id,j.file.name);
+  }).catch(function(e){
+    document.getElementById('pipeTitle').textContent='查看资料';
+    document.getElementById('pipeBody').innerHTML='<div class="empty">'+escHtml(e.message)+'</div>';
+    var d=document.getElementById('pipe');if(typeof animDrawerOpen==='function')animDrawerOpen(d);else d.hidden=false;
+  });
+}
 
 bindLightbox();
 loadProjects();

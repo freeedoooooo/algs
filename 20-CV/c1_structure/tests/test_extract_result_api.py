@@ -3,16 +3,18 @@ import unittest
 from unittest.mock import Mock, patch
 
 from fastapi.testclient import TestClient
+from unittest.mock import MagicMock
 from c1_structure import app as app_mod, stage_summary
+from c1_structure.store import loader as loader_mod
 
 
 class _Catalog:
     def __init__(self):
         self.results = {
             31: {'id': 31, 'doc_id': 1, 'rule_id': 7, 'status': 'ready',
-                 'rule_name': '设备规则', 'record_count': 1},
+                 'rule_name': '设备规则', 'record_count': 1, 'error': None},
             32: {'id': 32, 'doc_id': 1, 'rule_id': 8, 'status': 'ready',
-                 'rule_name': '日期规则', 'record_count': 1},
+                 'rule_name': '日期规则', 'record_count': 1, 'error': None},
         }
         self.bindings = {
             31: {'id': 501, 'extract_result_id': 31, 'doc_id': 1,
@@ -23,7 +25,10 @@ class _Catalog:
         self.receipt_queries = []
 
     def get_file(self, file_id):
-        return {'id': file_id, 'name': 'a.pdf'} if file_id == 1 else None
+        if file_id != 1:
+            return None
+        return {'id': file_id, 'file_id': file_id, 'name': 'a.pdf', 'state': 'to_review',
+                'params_json': {'dpi': 180}, 'extract_results': [31, 32]}
 
     def get_extract_result(self, result_id):
         return self.results.get(result_id)
@@ -59,7 +64,9 @@ class ExtractResultApiTest(unittest.TestCase):
         self.content_db.record_id_map.side_effect = lambda result_id: {
             (result_id, 0): 910 if result_id == 31 else 911}
         self.content_db.gate_counts.side_effect = lambda result_id: {
-            'records_n': 1, 'pending': 1 if result_id == 31 else 0}
+            'records_n': 1, 'pending': 1 if result_id == 31 else 0,
+            'edited': 0, 'confirmed': 0 if result_id == 31 else 1,
+            'rejected': 0}
         self.content_db.set_review.return_value = 1
         self.planner = Mock()
         self.planner.get_plan.side_effect = lambda result_id: {
@@ -67,7 +74,11 @@ class ExtractResultApiTest(unittest.TestCase):
         self.planner.plan_for_extract_result.return_value = {'status': 'ready'}
         self.auto = Mock()
         self.auto.apply_plan.return_value = {'ok': True}
+        self.loader = Mock()
+        self.loader.query_rows.return_value = {
+            'items': [], 'total': 0, 'columns': [], 'page': 1, 'per_page': 20}
         self.modules = {'store.catalog': self.catalog,
+                        'store.loader': self.loader,
                         'store.content_db': self.content_db,
                         'store.load_planner': self.planner,
                         'auto_service': self.auto,
@@ -95,6 +106,25 @@ class ExtractResultApiTest(unittest.TestCase):
                                     for r in data['extract']])
         self.assertEqual(['设备名称'], data['extract'][0]['fields'])
         self.assertEqual(['客户'], data['extract'][1]['fields'])
+
+    def test_source_detail_and_pipeline_support_preview_and_trace_drawers(self):
+        detail = self.client.get('/api/sources/1')
+        self.assertEqual(200, detail.status_code)
+        self.assertEqual(1, detail.json()['file']['id'])
+        self.assertEqual([31, 32], detail.json()['file']['extract_results'])
+        self.assertEqual(404, self.client.get('/api/sources/99').status_code)
+        self.content_db.ledger.return_value = [{'doc_id': 1, 'extract_result_id': 31}]
+        ledger = self.client.get('/api/sources/ledger')
+        self.assertEqual(200, ledger.status_code)
+        self.assertEqual(31, ledger.json()['items'][0]['extract_result_id'])
+
+        pipeline = self.client.get('/api/sources/1/pipeline')
+        self.assertEqual(200, pipeline.status_code)
+        data = pipeline.json()['pipeline']
+        self.assertEqual(180, data['parse_params']['dpi'])
+        self.assertTrue(data['parse_schema'])
+        self.assertEqual([31, 32], [r['extract_result_id'] for r in data['results']])
+        self.assertEqual(501, data['results'][0]['load_binding']['id'])
 
     def test_result_list_and_detail_keep_independent_bindings(self):
         response = self.client.get('/api/sources/1/extract-results')
@@ -147,6 +177,19 @@ class ExtractResultApiTest(unittest.TestCase):
         self.assertEqual([31, 32], [c.args[0]
                                     for c in self.content_db.record_id_map.call_args_list[-2:]])
 
+    def test_dashboard_rows_filter_by_the_selected_extract_result(self):
+        ds = object()
+        with patch.object(app_mod, '_ds_or_404', return_value=ds):
+            response = self.client.get(
+                '/api/load/datasources/5/rows?table=biz_demo_3'
+                '&file_id=1&extract_result_id=31&page=2&per_page=20')
+        self.assertEqual(200, response.status_code)
+        self.loader.query_rows.assert_called_once_with(
+            ds, 'biz_demo_3', page=2, per_page=20, file_id='1', record_ids=[910])
+        with patch.object(app_mod, '_ds_or_404', return_value=ds):
+            self.assertEqual(404, self.client.get(
+                '/api/load/datasources/5/rows?table=biz_demo_3&extract_result_id=99').status_code)
+
     def test_rerun_uses_result_snapshot_route_and_literal_force(self):
         with patch.object(app_mod.service, 'run_extract',
                           return_value={'ok': True}) as run:
@@ -192,6 +235,30 @@ class ExtractResultApiTest(unittest.TestCase):
         second = self.client.get('/api/extract-results/32/load-log').json()['items']
         self.assertEqual([{'load_binding_id': 502, 'record_index': 0}], second)
         self.assertEqual([(501, None), (502, None)], self.catalog.receipt_queries)
+
+
+class QueryRowsFilterTest(unittest.TestCase):
+    def test_record_filter_uses_parameterized_in_clause_with_file_filter(self):
+        conn = MagicMock()
+        cur = conn.cursor.return_value.__enter__.return_value
+        cur.fetchone.return_value = (1,)
+        cur.fetchall.return_value = [(9, 910, '泵机')]
+        with patch.object(loader_mod, 'list_tables', return_value=['biz_demo_3']), \
+                patch.object(loader_mod, 'list_columns', return_value=[
+                    {'name': 'file_id'}, {'name': 'record_id'}, {'name': 'name'}]), \
+                patch.object(loader_mod, 'connect_datasource', return_value=conn):
+            result = loader_mod.query_rows(
+                {'id': 5}, 'biz_demo_3', file_id='9', record_ids=[910, 910])
+        self.assertEqual(
+            'SELECT COUNT(*) FROM `biz_demo_3` '
+            'WHERE `file_id`=%s AND `record_id` IN (%s)',
+            cur.execute.call_args_list[0].args[0])
+        self.assertEqual([9, 910], cur.execute.call_args_list[0].args[1])
+        self.assertEqual([9, 910, 100, 0],
+                         cur.execute.call_args_list[1].args[1])
+        self.assertEqual(9, result['file_id'])
+        self.assertTrue(result['record_filtered'])
+        conn.close.assert_called_once_with()
 
 
 if __name__ == '__main__':

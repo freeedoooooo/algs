@@ -12,8 +12,8 @@
 <nav class="topnav" aria-label="全局导航"></nav>
 <div class="pagebody">
   <div class="stage-tabs" data-stage-tabs role="tablist" aria-label="抽取">
-    <button type="button" data-stage-tab="rules" role="tab" aria-controls="extractRulesPanel" aria-selected="true">规则<span class="hint" tabindex="0" data-tip="定义文档读取方式与中文逻辑字段，不关联业务表。">?</span></button>
-    <button type="button" data-stage-tab="results" role="tab" aria-controls="extractResultsPanel" aria-selected="false">结果</button>
+    <button type="button" data-stage-tab="rules" role="tab" aria-controls="extractRulesPanel" aria-selected="true">抽取规则<span class="hint" tabindex="0" data-tip="定义文档读取方式与中文逻辑字段，不关联业务表。">?</span></button>
+    <button type="button" data-stage-tab="results" role="tab" aria-controls="extractResultsPanel" aria-selected="false">抽取结果</button>
   </div>
   <div class="banner err" id="err" hidden></div>
   <div class="banner info" id="ok" hidden></div>
@@ -121,8 +121,8 @@
         </div>
       </div>
       <div class="fsec">
-        <label class="flab">规则模式
-          <span class="hint" tabindex="0" data-tip="简单抽取：沿用选表选列方式。&#10;复杂抽取：用场景模板生成配置，也可直接编辑抽取定义。">?</span>
+        <label class="flab">抽取模式
+          <span class="hint" tabindex="0" data-tip="简单抽取：选表选列。&#10;复杂抽取：组合文本、表格和转换规则。&#10;智能抽取：按字段说明理解文档内容。">?</span>
         </label>
         <div class="modetabs">
           <button type="button" class="tab on" id="modeSimple">简单抽取</button>
@@ -142,9 +142,9 @@
         </select>
         <div id="tplForm" class="tplform"></div>
         <span><button type="button" class="btn mini" id="genJson">生成配置</button>
-          <span class="hint" tabindex="0" data-tip="生成配置会覆盖下方 JSON；生成后仍可手动微调。&#10;JSON 须为对象且含 spec_version=2；保存直接更新规则，已有结果不受影响。&#10;此处不做算子级校验，写错算子会在抽取时报错。">?</span></span>
+          <span class="hint" tabindex="0" data-tip="生成配置会覆盖下方 JSON；生成后仍可手动微调。&#10;新规则使用 extraction_mode=complex；保存直接更新规则，已有结果不受影响。&#10;此处不做算子级校验，写错算子会在抽取时报错。">?</span></span>
         <div class="flab" style="margin-top:10px">配置预览</div>
-        <textarea class="tin jsonarea" id="jsonspec" spellcheck="false" placeholder='{"spec_version":2,"tables":[],"records":{"strategy":"row"},"fields":[]}'></textarea>
+        <textarea class="tin jsonarea" id="jsonspec" spellcheck="false" placeholder='{"extraction_mode":"complex","tables":[],"records":{"strategy":"row"},"fields":[]}'></textarea>
       </div>
       <div class="fsec" id="smartSec" hidden>
         <div class="tplform smartform">

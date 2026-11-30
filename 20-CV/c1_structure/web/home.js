@@ -4,6 +4,7 @@
 var hpicked=[];
 var hdrop=document.getElementById('hdrop'), hpick=document.getElementById('hpick');
 var hlist=document.getElementById('hlist'), hgo=document.getElementById('hgo');
+var hproject=document.getElementById('hproject');
 var hmsg=document.getElementById('hmsg');
 var items=[], led=[];
 var pollT=null, loopT=null, lastFileId=null;
@@ -44,7 +45,7 @@ function renderPicked(){
       '<span>'+ (f.size/1024).toFixed(0)+' KB</span>'+
       '<button type="button" class="fdel" data-i="'+i+'" title="移除">×</button></li>';
   }).join('');
-  hgo.disabled=hpicked.length===0;
+  hgo.disabled=hpicked.length===0||!hproject.value;
 }
 hlist.addEventListener('click',function(e){
   var b=e.target.closest?e.target.closest('.fdel'):null;
@@ -54,14 +55,20 @@ hlist.addEventListener('click',function(e){
   if(!hpicked.length) say('未选择文件');
 });
 
+hproject.onchange=function(){
+  localStorage.setItem('c1_project_id',hproject.value);
+  renderPicked();
+  say(hproject.value?'已选择项目':'请先选择项目',hproject.value?'':'err');
+};
 hgo.onclick=function(){
+  if(!hproject.value){say('请先选择项目','err');return;}
   hgo.disabled=true; say('正在读取文件…','run');
   Promise.all(hpicked.map(function(f){
     return b64(f).then(function(d){ return {name:f.name,data:d}; });
   })).then(function(files){
     return fetch('/api/upload',{method:'POST',
       headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({files:files})
+      body:JSON.stringify({files:files,project_id:Number(hproject.value)})
     }).then(function(r){return r.json();});
   }).then(function(j){
     if(!j.ok) throw new Error(j.error||'提交失败');
@@ -77,11 +84,11 @@ function pollStatus(){
     clearTimeout(pollT); pollT=null;
     if(s.error){
       sayHtml('解析失败，未生成暂存：'+escHtml(s.error)+
-        '　<a class="linkbtn" href="/sources">查看详情</a>','err'); refresh(); return; }
+        '　<a class="linkbtn" href="/sources?focus='+encodeURIComponent(s.file_id||lastFileId||'')+'">查看详情</a>','err'); refresh(); return; }
     if(s.ready&&s.file_id){
       lastFileId=s.file_id;
       sayHtml('解析完成，资料 #'+s.file_id+
-        '　<a class="linkbtn" href="/preview?file='+s.file_id+'">预览数据</a>','ok');
+        '　<a class="linkbtn" href="/sources?focus='+encodeURIComponent(s.file_id)+'">查看资料</a>','ok');
       hpicked=[]; renderPicked(); refresh();
     }
   }).catch(function(){ pollT=setTimeout(pollStatus,1500); });
@@ -119,10 +126,10 @@ function renderCards(){
   var l4=document.getElementById('l4');
   if(v.loadTasks.length===1){
     var task=v.loadTasks[0];
-    l4.textContent='立即入库 #'+task.file_id+' →';
-    l4.href='/process?file='+task.file_id+'&node=load'+(task.extract_result_id?'&result='+task.extract_result_id:'');
-    l4.onclick=null;
-  }else{ l4.textContent='前往入库 →'; l4.href='/rules'; l4.onclick=null; }
+    l4.textContent='立即入库 #'+task.doc_id+' →';
+    l4.href='/process?file='+task.doc_id+'&node=load'+(task.extract_result_id?'&result='+task.extract_result_id:'')+'&embed=drawer';
+    l4.onclick=function(e){e.preventDefault();openFrameDrawer('入库 · '+task.name,l4.href,{width:'xl'});};
+  }else{ l4.textContent='前往入库 →'; l4.href='/rules?tab=results'; l4.onclick=null; }
   return v;
 }
 
@@ -132,26 +139,34 @@ function todoRow(seq,fileId,name,what,act,href,warn){
     '<td class="mono">#'+fileId+'</td>'+
     '<td class="left"><span class="desc" title="'+escHtml(name)+'">'+escHtml(name||'—')+'</span></td>'+
     '<td class="left'+(warn?' warn':'')+'">'+escHtml(what)+'</td>'+
-    '<td style="white-space:nowrap">'+act+'</td></tr>';
+    '<td><div class="ledger-actions">'+act+'</div></td></tr>';
 }
+document.getElementById('todorows').addEventListener('click',function(e){
+  var link=e.target.closest?e.target.closest('.ledger-actions a'):null;
+  if(!link)return;
+  var href=link.getAttribute('href')||'';
+  if(href.indexOf('/preview?')!==0&&href.indexOf('/process?')!==0)return;
+  e.preventDefault();
+  openFrameDrawer(link.textContent.trim()+' · '+link.closest('tr').querySelector('.desc').textContent,href,{width:'xl'});
+});
 function renderTodo(v){
   var rows=[];
   v.toExtract.forEach(function(t){
     rows.push({id:t.id,name:t.name,what:'② 解析完成，待抽取',
-      act:'<a class="linkbtn" href="/preview?file='+t.id+'">执行抽取</a>',
+      act:'<a class="linkbtn" href="/process?file='+t.id+'&node=extract">执行抽取</a>',
       t:t.created_at});
   });
   led.forEach(function(t){
     if(t.file_state!=='to_review') return;
     var pend=t.pending_n+t.edited_n;
-    if(pend>0) rows.push({id:t.file_id,name:t.name,
+    if(pend>0) rows.push({id:t.doc_id,name:t.name,
       what:'③ 尚有 '+pend+' 条记录待校验',
-      act:'<a class="linkbtn" href="/preview?file='+t.file_id+'">前往校验</a>',
+      act:'<a class="linkbtn" href="/preview?file='+t.doc_id+'&result='+t.extract_result_id+'&view=review">前往校验</a>',
       t:t.created_at});
   });
   v.loadTasks.forEach(function(t){
-    rows.push({id:t.file_id,name:t.name,what:'④ 校验完成，待入库',
-      act:'<a class="linkbtn" href="/process?file='+t.file_id+'&node=load'+(t.extract_result_id?'&result='+t.extract_result_id:'')+'">前往入库</a>',
+    rows.push({id:t.doc_id,name:t.name,what:'④ 校验完成，待入库',
+      act:'<a class="linkbtn" href="/process?file='+t.doc_id+'&node=load'+(t.extract_result_id?'&result='+t.extract_result_id:'')+'">前往入库</a>',
       t:t.created_at});
   });
   v.busy.forEach(function(t){
@@ -164,7 +179,7 @@ function renderTodo(v){
   });
   v.failed.forEach(function(t){
     rows.push({id:t.id,name:t.name,what:'① 解析失败',
-      act:'<a class="linkbtn" href="/sources">查看详情</a>',t:t.created_at});
+      act:'<a class="linkbtn" href="/sources?focus='+t.id+'">查看详情</a>',t:t.created_at});
   });
   rows.sort(function(a,b){ return (a.t<b.t?1:(a.t>b.t?-1:0)); });
   var info=pageSlice(rows,todoPage,todoSize); todoPage=info.page;
@@ -181,6 +196,24 @@ function render(){
   var v=renderCards();
   renderTodo(v);
 }
+function loadProjects(){
+  return fetch('/api/projects').then(function(r){return r.json();}).then(function(j){
+    var projects=j.items||[],saved=localStorage.getItem('c1_project_id');
+    var selected=projects.some(function(p){return String(p.id)===saved;})?saved:
+      (projects[0]?String(projects[0].id):'');
+    hproject.disabled=!projects.length;
+    hproject.innerHTML=projects.map(function(p){
+      return '<option value="'+escHtml(p.id)+'">'+escHtml(p.name)+'</option>';
+    }).join('')||'<option value="">暂无项目，请先在资料页创建</option>';
+    hproject.value=selected;
+    if(selected)localStorage.setItem('c1_project_id',selected);else localStorage.removeItem('c1_project_id');
+    renderPicked();
+    if(!projects.length)say('请先在资料页创建项目','err');
+  }).catch(function(){
+    hproject.disabled=true;hproject.innerHTML='<option value="">项目加载失败</option>';
+    renderPicked();say('项目加载失败，请刷新重试','err');
+  });
+}
 function refresh(){
   Promise.all([
     fetch('/api/sources/state').then(function(r){return r.json();}),
@@ -195,6 +228,7 @@ function refresh(){
   });
 }
 
+loadProjects();
 refresh();
 document.addEventListener('visibilitychange',function(){
   if(document.hidden){ clearTimeout(pollT); pollT=null; return; }

@@ -49,6 +49,7 @@ function createRules(bindings = []) {
     modeLabel: value => ({upsert: '覆盖或新增', insert: '仅新增', update: '仅更新'}[value] || value),
     openLoadWizard: opts => calls.push({type: 'wizard', opts}),
     openReceiptDrawer: (...args) => calls.push({type: 'receipt', args}),
+    openFrameDrawer: (title, url, options) => calls.push({type: 'drawer', title, url, options}),
     confirm: () => true,
     fetch(url) {
       requests.push({url});
@@ -81,6 +82,9 @@ test('入库工作台合并全部抽取结果，无需先选业务库', async ()
   assert.match(elements.workrows.innerHTML, /去校验/);
   assert.match(elements.workrows.innerHTML, /配置入库/);
   assert.match(elements.workrows.innerHTML, /未配置/);
+  assert.match(elements.workrows.innerHTML, /ledger-actions/);
+  assert.match(elements.workrows.innerHTML, /embed=drawer/);
+  assert.doesNotMatch(elements.workrows.innerHTML, /cellsub/);
   assert.doesNotMatch(elements.workrows.innerHTML, /data-configure="6"/);
 });
 
@@ -111,11 +115,21 @@ test('执行中、完成与失败结果分别进入进度、回执和重新规�
   assert.match(elements.workrows.innerHTML, /查看进度/);
   assert.match(elements.workrows.innerHTML, /重新规划/);
   assert.ok((elements.workrows.innerHTML.match(/node=load/g) || []).length >= 2);
+  elements.workrows.events.click({preventDefault() {}, target: {closest(selector) {
+    return selector === '.ledger-actions a' ? {
+      getAttribute: () => '/process?file=27&node=load&result=7&embed=drawer',
+      textContent: '执行入库',
+    } : null;
+  }}});
+  assert.equal(calls[0].type, 'drawer');
+  assert.equal(calls[0].title, '执行入库');
+  assert.equal(calls[0].url, '/process?file=27&node=load&result=7&embed=drawer');
+  assert.equal(calls[0].options.width, 'xl');
   elements.workrows.events.click({target: click('data-receipt', 8)});
-  assert.deepEqual(calls[0], {type: 'receipt', args: [28, 8]});
+  assert.deepEqual(calls[1], {type: 'receipt', args: [28, 8]});
   elements.workrows.events.click({target: click('data-retry', 6)});
-  assert.equal(calls[1].type, 'wizard');
-  assert.equal(calls[1].opts.result.load_binding.status, 'failed');
+  assert.equal(calls[2].type, 'wizard');
+  assert.equal(calls[2].opts.result.load_binding.status, 'failed');
 });
 
 test('业务表操作改为只读查看，不再提供映射编辑抽屉', async () => {

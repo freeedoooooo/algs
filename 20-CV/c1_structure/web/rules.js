@@ -22,7 +22,7 @@ function fieldMapOf(b){return b&&(b.field_map_json||b.field_map)||{};}
 function businessKeysOf(b){return b&&(b.business_keys_json||b.business_keys)||[];}
 function gateOf(r){return {records_n:r.records_n||0,pending:r.pending_n||0,edited:r.edited_n||0,confirmed:r.confirmed_n||0,rejected:r.rejected_n||0};}
 function gatePassed(r){return r.records_n>0&&!r.rejected_n&&!(r.pending_n+r.edited_n);}
-function resultUrl(r,page){return '/'+page+'?file='+encodeURIComponent(r.doc_id)+'&result='+encodeURIComponent(r.extract_result_id)+(page==='process'?'&node=load':'');}
+function resultUrl(r,page){return '/'+page+'?file='+encodeURIComponent(r.doc_id)+'&result='+encodeURIComponent(r.extract_result_id)+(page==='process'?'&node=load':'')+'&embed=drawer';}
 function workStatus(r,b){
   if(b)return {label:{pending:'待确认',confirmed:'待执行',running:'入库中',ready:'已入库',failed:'入库失败'}[b.status]||b.status,cls:b.status};
   return gatePassed(r)?{label:'待配置入库',cls:'pending'}:{label:'待校验',cls:'review'};
@@ -47,13 +47,13 @@ function renderWork(){
   document.getElementById('workrows').innerHTML=info.rows.map(function(r,i){
     var b=bindingOf(r.extract_result_id),st=workStatus(r,b),gate=gateOf(r);
     return '<tr><td class="seq">'+seqNo(info,i)+'</td>'+
-      '<td class="left"><b>抽取结果 #'+r.extract_result_id+'</b><div class="cellsub">'+escHtml((r.rule&&r.rule.name)||'规则 #'+r.rule_id)+'</div></td>'+
+      '<td class="left"><b>抽取结果 #'+r.extract_result_id+'</b><span class="cell-meta"> · '+escHtml((r.rule&&r.rule.name)||'规则 #'+r.rule_id)+'</span></td>'+
       '<td class="left"><a class="linkbtn" href="/sources?focus='+encodeURIComponent(r.doc_id)+'">#'+r.doc_id+' · '+escHtml(r.name||'—')+'</a></td>'+
-      '<td class="num">'+gate.records_n+'<div class="cellsub">'+(gate.rejected_n?'已拒 '+gate.rejected_n:'待审 '+(gate.pending_n+gate.edited_n))+'</div></td>'+
-      '<td class="left">'+(b?escHtml(b.datasource_code)+'<div class="cellsub mono">'+escHtml(b.target_table)+'</div>':'<span class="muted">未配置</span>')+'</td>'+
-      '<td>'+(b?escHtml(modeLabel(b.write_mode))+'<div class="cellsub mono">'+escHtml(businessKeysOf(b).join(', ')||'—')+'</div>':'—')+'</td>'+
+      '<td class="num">'+gate.records_n+'<span class="cell-meta">'+(gate.records_n?' · '+(gate.rejected_n?'已拒 '+gate.rejected_n:'待审 '+(gate.pending_n+gate.edited_n)):'')+'</span></td>'+
+      '<td class="left">'+(b?escHtml(b.datasource_code)+'<span class="cell-meta"> · '+escHtml(b.target_table)+'</span>':'<span class="muted">未配置</span>')+'</td>'+
+      '<td>'+(b?escHtml(modeLabel(b.write_mode))+'<span class="cell-meta"> · '+escHtml(businessKeysOf(b).join(', ')||'—')+'</span>':'—')+'</td>'+
       '<td><span class="wstatus '+st.cls+'">'+escHtml(st.label)+'</span></td>'+
-      '<td style="white-space:nowrap">'+workActions(r,b)+'</td></tr>';
+      '<td><div class="ledger-actions">'+workActions(r,b)+'</div></td></tr>';
   }).join('');pgWork.render(info);
 }
 function openWorkWizard(r,b){
@@ -64,7 +64,14 @@ function openWorkWizard(r,b){
   }catch(e){showErr(e.message);}
 }
 document.getElementById('workrows').addEventListener('click',function(e){
-  var t=e.target,configure=t.closest?t.closest('[data-configure]'):null;
+  var t=e.target,link=t.closest?t.closest('.ledger-actions a'):null;
+  if(link){
+    var href=link.getAttribute('href')||'';
+    if(href.indexOf('/preview?')===0||href.indexOf('/process?')===0){
+      e.preventDefault();openFrameDrawer(link.textContent.trim(),href,{width:'xl'});return;
+    }
+  }
+  var configure=t.closest?t.closest('[data-configure]'):null;
   var retry=t.closest?t.closest('[data-retry]'):null;
   var receipt=t.closest?t.closest('[data-receipt]'):null;
   var target=configure||retry||receipt;if(!target)return;
@@ -92,8 +99,8 @@ function renderMaps(){
       '<td class="left"><button type="button" class="linkbtn" data-viewmap="'+m.id+'">'+escHtml(m.target_table)+'</button></td>'+
       '<td class="left mono">'+escHtml(m.code)+'</td>'+
       '<td class="num">'+(m.fields||[]).length+'</td><td class="num">'+bindings.filter(function(b){return b.table_code===m.code;}).length+'</td>'+
-      '<td style="white-space:nowrap"><button type="button" class="linkbtn" data-viewmap="'+m.id+'">查看</button>'+
-      '<button type="button" class="linkbtn danger" data-delmap="'+m.id+'" data-name="'+escHtml(m.target_table)+'">删除</button></td></tr>';
+      '<td><div class="ledger-actions"><button type="button" class="linkbtn" data-viewmap="'+m.id+'">查看</button>'+
+      '<button type="button" class="linkbtn danger" data-delmap="'+m.id+'" data-name="'+escHtml(m.target_table)+'">删除</button></div></td></tr>';
   }).join('');pgMap.render(info);
 }
 function loadAll(keepSel){

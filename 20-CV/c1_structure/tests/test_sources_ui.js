@@ -65,6 +65,7 @@ function createSources(responses = []) {
     fmtTime: value => String(value || '—'),
     fmtSize: value => String(value),
     stateBadge: () => '状态',
+    modeLabel: value => value || '覆盖或新增',
     thumbHtml: () => '',
     KIND_LABEL: {pdf: 'PDF'},
     openPipe() {},
@@ -185,12 +186,18 @@ test('资料详情展示规则、抽取结果和入库目标的完整链路', as
     {ok: true, total: 1, items: [{id: 7, name: '设备台账.pdf', kind: 'pdf', size: 100,
       state: 'to_review', created_at: '2026-11-30', projects: [{id: 1, name: '巡检项目'}]}]},
     {ok: true, pipeline: {state: 'to_review', file_id: 7,
+      parse_params: {'page': 'all', 'table_strategy': 'text', 'dpi': 180},
+      parse_schema: [{key: 'page', label: 'PDF 页码'}, {key: 'table_strategy', label: '表格识别策略'},
+        {key: 'dpi', label: 'PDF 渲染 DPI'}],
       parse_artifacts: ['解析报告.html'],
       results: [{id: 8, extract_result_id: 8, doc_id: 7, rule_id: 2, rule_name: '巡检抽取',
-        rule_snapshot_json: {output_schema: {fields: [{name: '设备名称'}, {name: '巡检日期'}]}},
+        rule_snapshot_json: {output_schema: {fields: [{name: '设备名称'}, {name: '巡检日期'}]},
+          extraction_spec: {description: '读取设备台账'}},
         status: 'ready', record_count: 3, review_counts: {confirmed: 2, pending: 1},
         load_binding: {id: 9, extract_result_id: 8, datasource_code: 'biz',
-          target_table: 'inspection_record', status: 'confirmed', field_map_json: {'设备名称': 'device_name'}}}]}},
+          target_table: 'inspection_record', status: 'confirmed', field_map_json: {
+            '设备名称': 'device_name', '巡检日期': 'inspection_date', '巡检人员': 'inspector',
+            '设备编号': 'device_code', '备注': 'remark'}}}]}},
   ]);
   await flush();
   await flush();
@@ -203,13 +210,25 @@ test('资料详情展示规则、抽取结果和入库目标的完整链路', as
   await flush();
   assert.equal(elements.pipe.hidden, false);
   assert.match(elements.pipeTitle.textContent, /查看 · 设备台账\.pdf/);
-  assert.match(elements.pipeBody.innerHTML, /巡检抽取/);
+  assert.match(elements.pipeBody.innerHTML, /解析参数与产物/);
+  assert.match(elements.pipeBody.innerHTML, /PDF 页码/);
+  assert.match(elements.pipeBody.innerHTML, /全部页/);
+  assert.match(elements.pipeBody.innerHTML, /text/);
+  assert.match(elements.pipeBody.innerHTML, /180/);
+  assert.match(elements.pipeBody.innerHTML, /查看规则定义/);
+  assert.match(elements.pipeBody.innerHTML, /pipe-result-grid/);
   assert.match(elements.pipeBody.innerHTML, /设备名称/);
   assert.match(elements.pipeBody.innerHTML, /结果 #8/);
   assert.match(elements.pipeBody.innerHTML, /inspection_record/);
   assert.match(elements.pipeBody.innerHTML, /device_name/);
+  assert.match(elements.pipeBody.innerHTML, /inspector/);
+  assert.match(elements.pipeBody.innerHTML, /device_code/);
+  assert.match(elements.pipeBody.innerHTML, /remark/);
   assert.match(elements.pipeBody.innerHTML, /\/preview\?file=7&result=8&embed=drawer/);
   assert.match(elements.pipeBody.innerHTML, /\/dashboard\?ds=&table=inspection_record&file=7&result=8&embed=drawer/);
+  assert.match(elements.rows.innerHTML, /ledger-actions/);
+  const css = fs.readFileSync(path.join(__dirname, '..', 'web', 'sources.css'), 'utf8');
+  assert.match(css, /\.drawer \.pipe-panel\{width:min\(1440px,97vw\)\}/);
   elements.pipeClose.onclick();
   assert.equal(elements.pipe.hidden, true);
 });

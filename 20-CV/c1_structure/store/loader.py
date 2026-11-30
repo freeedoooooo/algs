@@ -395,13 +395,15 @@ def write_record(cur, table, column_map, values, write_mode, business_key,
     return 'insert', pk
 
 
-def query_rows(ds, table, page=1, per_page=100, trace_cols=None, file_id=None):
+def query_rows(ds, table, page=1, per_page=100, trace_cols=None, file_id=None,
+               record_ids=None):
     """只读分页查询目标业务表（数据看板）。
 
     表名经 information_schema 白名单校验，列名经 list_columns 白名单＋
     _ident 转义，值/分页参数一律参数化；绝不拼接用户输入进 SQL 标识符。
     trace_cols＝溯源列白名单（默认 TRACE_COLS），查询时优先置顶。
     file_id＝按平台溯源列 file_id 精确过滤（值参数化），避免多文件数据混杂。
+    record_ids＝按当前抽取结果写入的 record_id 精确过滤；空列表返回空结果。
     返回 {'items':[dict], 'total':int, 'columns':[str], 'page', 'per_page'}。
     """
     if not is_business_table(table):
@@ -413,7 +415,8 @@ def query_rows(ds, table, page=1, per_page=100, trace_cols=None, file_id=None):
         raise BadRequest('目标表不存在或无列：{}'.format(table))
     trace = [c for c in (trace_cols or TRACE_COLS) if c in cols]
     ordered = trace + [c for c in cols if c not in trace]
-    where, args = '', []
+    clauses, args = [], []
+    fid = None
     if file_id not in (None, ''):
         if 'file_id' not in cols:
             raise BadRequest('该业务表没有 file_id 列，无法按资料ID筛选')
@@ -421,8 +424,19 @@ def query_rows(ds, table, page=1, per_page=100, trace_cols=None, file_id=None):
             fid = int(file_id)
         except (TypeError, ValueError):
             raise BadRequest('资料ID须为整数')
-        where = ' WHERE {}=%s'.format(_ident('file_id'))
-        args = [fid]
+        clauses.append('{}=%s'.format(_ident('file_id')))
+        args.append(fid)
+    if record_ids is not None:
+        if 'record_id' not in cols:
+            raise BadRequest('该业务表没有 record_id 列，无法按抽取结果筛选')
+        ids = list(dict.fromkeys(int(value) for value in record_ids))
+        if ids:
+            clauses.append('{} IN ({})'.format(
+                _ident('record_id'), ','.join(['%s'] * len(ids))))
+            args.extend(ids)
+        else:
+            clauses.append('1=0')
+    where = ' WHERE ' + ' AND '.join(clauses) if clauses else ''
     per_page = max(1, min(200, int(per_page or 100)))
     page = max(1, int(page or 1))
     conn = connect_datasource(ds)
@@ -445,7 +459,7 @@ def query_rows(ds, table, page=1, per_page=100, trace_cols=None, file_id=None):
                 elif isinstance(v, bytes):
                     it[k] = '<binary {} bytes>'.format(len(v))
         return {'items': items, 'total': total, 'columns': ordered,
-                'page': page, 'per_page': per_page, 'file_id': args[0] if args else None,
-                'has_trace': bool(trace)}
+                'page': page, 'per_page': per_page, 'file_id': fid,
+                'record_filtered': record_ids is not None, 'has_trace': bool(trace)}
     finally:
         conn.close()

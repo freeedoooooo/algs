@@ -23,7 +23,7 @@ def _doc():
 
 def _spec(header_contains='设备名称'):
     return {
-        'spec_version': 2,
+        'extraction_mode': 'complex',
         'tables': [{'ref': 't0', 'role': 'record_source', 'index': 0,
                     'header_contains': header_contains}],
         'records': {'strategy': 'row', 'source_ref': 't0'},

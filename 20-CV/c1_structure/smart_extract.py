@@ -1,4 +1,4 @@
-"""smart_extract — 智能抽取（spec_version=3）。
+"""smart_extract — 智能抽取（extraction_mode=intelligent）。
 
 与 collect_logic 的纯函数规则引擎平级：完全跳过算子管道，把 parse.json 里的
 文本行/表格格序列化给大模型，要求返回“值 + 证据原文”。证据必须匹配回原文，
@@ -293,7 +293,7 @@ def build_row_fallback(doc, tpl, records, *, llm=None, max_rows=50):
 
 
 def build_smart(doc, tpl=None, llm=None):
-    """spec_version=3 入口：c1-structure 信封 → records（每文件一条）。
+    """智能抽取入口：c1-structure 信封 → records（每文件一条）。
 
     llm 仅用于测试注入；生产路径调用 OpenAI 兼容端点。
     """
@@ -320,19 +320,19 @@ def build_smart(doc, tpl=None, llm=None):
     prompt = _prompt(fields, candidates, smart.get('prompt_template'))
     started = time.perf_counter()
     emit_event('stage', 'extract', 'smart_extract_start', '智能模型抽取开始',
-               spec_version=3, candidates=len(candidates),
+               extraction_mode='intelligent', candidates=len(candidates),
                prompt_chars=len(prompt), truncated=len(candidates) > 1200
                or len(prompt) > 24000)
     try:
         payload = llm(prompt, smart) if llm is not None else _call_llm(prompt, smart)
     except Exception as exc:
         emit_event('error', 'extract', 'smart_extract_failed', '智能模型抽取失败',
-                   started=started, spec_version=3,
+                   started=started, extraction_mode='intelligent',
                    error_type=type(exc).__name__)
         raise
     items = _items(payload)
     emit_event('info', 'extract', 'smart_extract_complete', '智能模型抽取返回',
-               started=started, spec_version=3, returned_fields=len(items))
+               started=started, extraction_mode='intelligent', returned_fields=len(items))
 
     values, original, lineage = {}, {}, {}
     for field in fields:
@@ -349,7 +349,7 @@ def build_smart(doc, tpl=None, llm=None):
                '证据核验：{} 字段，{} 字段无有效证据留空'.format(
                    len(fields), sum(1 for target in fields
                                     if not lineage[str(target['target'])])),
-               spec_version=3, rejected_fields=sum(
+               extraction_mode='intelligent', rejected_fields=sum(
                    1 for target in fields if not lineage[str(target['target'])]))
     return [{
         'index': 0,

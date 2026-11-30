@@ -26,11 +26,22 @@ class _Catalog:
                     {'target': '信用代码', 'description': '18 位码'}]}},
             8: {'id': 8, 'name': '另一结果',
                 'output_schema_json': {'fields': [{'name': '客户名称'}]},
-                'extraction_spec_json': {'spec_version': 3, 'fields': [
+                'extraction_spec_json': {'extraction_mode': 'complex', 'fields': [
                     {'target': '客户名称'}]}},
+            9: {'id': 9, 'name': '新智能抽取',
+                'output_schema_json': {'fields': [{'name': '客户名称'}]},
+                'extraction_spec_json': {'extraction_mode': 'intelligent', 'fields': [
+                    {'target': '客户名称'}]}},
+            10: {'id': 10, 'name': '新简单抽取',
+                 'output_schema_json': {'fields': [{'name': '客户名称'}]},
+                 'extraction_spec_json': {'extraction_mode': 'simple',
+                     'tables': [{'ref': 'main', 'role': 'record_source', 'index': 0}],
+                     'records': {'strategy': 'row', 'source_ref': 'main'},
+                     'fields': [{'target': '客户名称', 'pipeline': [
+                         {'op': 'cell', 'source': 'main', 'column': {'name': '客户名称'}}]}]}},
         }
         self.results = {}
-        self.next_ids = {7: 31, 8: 32}
+        self.next_ids = {7: 31, 8: 32, 9: 33, 10: 34}
         self.states = []
         self.finished = []
         self.record_counts = {}
@@ -144,6 +155,19 @@ class ServiceSmartDispatchTest(unittest.TestCase):
         self.assertEqual({'ok': True, 'doc_id': 1, 'rule_id': 7,
                           'extract_result_id': 31, 'records_n': 1}, result)
         self.assertEqual((1, 'to_review', None), self.catalog.states[-1])
+
+    def test_new_intelligent_mode_uses_smart_extract(self):
+        result = service.run_extract(1, rule_id=9)
+        self.assertEqual(33, result['extract_result_id'])
+        self.assertEqual('intelligent', self.smart.calls[-1][1][
+            'extraction_spec_json']['extraction_mode'])
+        self.assertEqual({'客户名称': '客户甲'}, self.content_db.records[33][0]['values'])
+
+    def test_new_simple_mode_uses_structured_engine(self):
+        result = service.run_extract(1, rule_id=10)
+        self.assertEqual(34, result['extract_result_id'])
+        self.assertEqual([], self.smart.calls)
+        self.assertEqual({'records_n': 0}, self.content_db.gate_counts(34))
 
     def test_rerun_uses_result_snapshot_after_rule_changes(self):
         service.run_extract(1, rule_id=7)

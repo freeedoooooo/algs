@@ -25,7 +25,7 @@ FIELD_SCHEMA = {
 def generation_schema(multiple_rules=False):
     """模型输出契约（供 prompt 展示；实际校验在 agent.validate.validate_spec）。"""
     spec = {
-        'spec_version': 2,
+        'extraction_mode': 'complex',
         'tables': [{'ref': 't0', 'role': 'record_source',
                     'index': 0,
                     'region': '可选：{page: 1, rect: [x0,y0,x1,y1]}'}],

@@ -287,7 +287,7 @@ def _records_one_per_page(doc, spec, fields, by_ref):
 
 
 def build_logic(doc, tpl=None):
-    """spec_version=2 入口：c1-structure 信封 → records（信封形态不变）。"""
+    """结构化抽取入口：c1-structure 信封 → records（信封形态不变）。"""
     doc = doc or {}
     spec = ((tpl or {}).get('extraction_spec_json') or {})
     fields = [f for f in (spec.get('fields') or [])

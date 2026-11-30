@@ -44,9 +44,10 @@ function pfNodeState(st,key){
             loading:5,loaded:6}[st];
   if(rank==null) return '';
   var need={parse:1,extract:2,review:3,load:4}[key];
-  if(st==='parsing'&&key==='parse') return 'doing';
+  if((st==='pending'||st==='parsing')&&key==='parse') return 'doing';
   if(st==='loading'&&key==='load') return 'doing';
-  return rank>=need?'done':'';
+  if(rank>need) return 'done';
+  return rank===need?'doing':'';
 }
 function pfNodeDesc(key,p){
   if(key==='parse') return (p.parse_artifacts||[]).indexOf('解析报告.html')>=0
@@ -385,6 +386,12 @@ function pfLoadRuleDetail(){
   pfRuleDetail=meta;
   pfRenderRuleDetail(meta);
 }
+function pfExtractionMode(mapping){
+  if(mapping.extraction_mode) return {simple:'简单抽取',complex:'复杂抽取',intelligent:'智能抽取'}[mapping.extraction_mode]||mapping.extraction_mode;
+  if(mapping.spec_version===3) return '智能抽取';
+  if(mapping.spec_version===2) return mapping.origin==='simple'?'简单抽取':'复杂抽取';
+  return '简单抽取';
+}
 function pfRenderRuleDetail(meta){
   var box=document.getElementById('pfRuleDetail');
   if(!box) return;
@@ -420,7 +427,7 @@ function pfRenderRuleDetail(meta){
     '<a class="linkbtn" target="_blank" rel="noopener" href="/extract?rule='+
     meta.id+'">打开详情编辑 →</a></div>'+
     row('规则名称',d.name||meta.name)+
-    row('抽取规格',mapping.spec_version?('v'+mapping.spec_version):'v1（默认）')+
+    row('抽取模式',pfExtractionMode(mapping))+
     row('参考文件',refFile)+
     row('表定位',tbl)+
     row('输出字段',fields)+
@@ -587,14 +594,14 @@ function pfActionHtml(){
         ?'仅重新运行解析并生成 test/ 下的新报告；业务数据、正式产物、暂存、回执和已入库状态全部保留。'
         :'按当前解析参数执行解析；已有全部抽取结果、产物、回执与校验结论会被清除。');
   }else if(pfNode==='extract'){
-    label='执行抽取'; dis=busy;
-    tip=busy?'正在处理中，请稍候。'
+    label='执行抽取'; dis=busy||st==='loaded';
+    tip=st==='loaded'?'已入库资料不可重新抽取，请查看现有结果。':busy?'正在处理中，请稍候。'
       :'按所选单行规则执行；同资料同规则覆盖自己的结果与绑定，其他结果不变。';
   }else if(pfNode==='review'){
     var c=result&&result.review_counts||{}, pend=(c.pending||0)+(c.edited||0);
-    label='执行校验'; dis=busy||!result;
-    tip=busy?'正在处理中，请稍候。':(!result?'请先完成抽取。':
-      ('将所选结果全部 '+pend+' 条待审记录设为通过。'+
+    label='执行校验'; dis=busy||!result||st==='loaded'||result.status!=='ready';
+    tip=st==='loaded'?'已入库记录只读。':busy?'正在处理中，请稍候。':(!result?'请先完成抽取。':
+      (result.status!=='ready'?'抽取完成后才能校验。':'将所选结果全部 '+pend+' 条待审记录设为通过。'+
         (c.rejected?'另有 '+c.rejected+' 条已拒绝记录需人工处理。':'')));
   }else{
     var confirmed=binding&&binding.status==='confirmed';

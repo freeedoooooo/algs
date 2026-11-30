@@ -8,6 +8,7 @@ import traceback
 from . import service, collect
 from .store import catalog, content, content_db, load_planner
 from . import tasklog
+from .extract_mode import uses_logic_engine
 from .logging_config import emit_event, run_with_task_log
 from .store.errors import BadRequest, Conflict
 
@@ -122,7 +123,7 @@ def _extract_one(doc_id, doc, tpl, log):
                  extract_result_id=result_id)
         recs = service.extract_records(doc, tpl)
         spec = tpl.get('extraction_spec_json') or {}
-        if spec.get('spec_version') == 2:
+        if uses_logic_engine(spec):
             from . import smart_extract
             recs, fallback = smart_extract.build_row_fallback(doc, tpl, recs)
             if fallback.get('attempted'):

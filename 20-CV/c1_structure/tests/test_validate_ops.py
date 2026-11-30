@@ -65,7 +65,7 @@ class ValidateOpsTest(unittest.TestCase):
         self.assertEqual(recs[1]['review']['reason'], {'金额': ['range']})
 
     def test_record_source_contract(self):
-        spec = {'spec_version': 2,
+        spec = {'extraction_mode': 'complex',
                 'tables': [{'ref': 'main', 'index': 0,
                             'role': 'record_source'}],
                 'records': {'strategy': 'row', 'source_ref': 'main'},

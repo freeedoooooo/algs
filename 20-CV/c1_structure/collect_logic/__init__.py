@@ -1,4 +1,4 @@
-"""collect_logic — spec_version=2 抽取逻辑引擎（纯函数，无 DB / 无 I/O）。
+"""collect_logic — 结构化抽取逻辑引擎（纯函数，无 DB / 无 I/O）。
 
 C2：代码内 OPS 注册表 + 取值/变换族（含非表格 kv）；规则配置在调用处构造。
 config 描述业务、代码定义能力；不插件化、不 exec 字符串。

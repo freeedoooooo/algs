@@ -91,6 +91,12 @@ test('extraction result list shows empty and failed results with correct actions
   assert.match(elements.resultRows.innerHTML, /抽取失败/);
   assert.match(elements.resultRows.innerHTML, /data-result-drawer="\/process\?file=5&node=extract&result=2&embed=drawer"/);
   assert.doesNotMatch(elements.resultRows.innerHTML, /查看校验/);
+  const loaded = resultContext('extract', [
+    {extract_result_id: 2, doc_id: 5, file_state: 'loaded', status: 'ready', records_n: 3, rule_id: 8},
+  ]);
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.doesNotMatch(loaded.resultRows.innerHTML, /配置 \/ 重新抽取/);
+  assert.match(loaded.resultRows.innerHTML, /查看数据/);
   assert.equal(elements.resultEmpty.hidden, true);
 });
 
@@ -107,6 +113,8 @@ test('review result list distinguishes empty, rejected and pending results', asy
   assert.match(elements.resultRows.innerHTML, /待校验/);
   assert.match(elements.resultRows.innerHTML, /已通过/);
   assert.match(elements.resultRows.innerHTML, /view=review/);
+  assert.match(elements.resultRows.innerHTML, /ledger-actions/);
+  assert.doesNotMatch(elements.resultRows.innerHTML, /cellsub/);
 });
 
 test('空结果列表保持简洁，不注入长说明', async () => {
@@ -121,13 +129,63 @@ test('空结果列表保持简洁，不注入长说明', async () => {
 test('all stage pages load tab scripts and preserve tab state in HTML', () => {
   const expectations = {
     'extract.html': ['data-stage-panel="rules"', 'data-stage-panel="results"', 'stage-tabs.js', 'result-list.js'],
-    'review_home.html': ['data-stage-panel="results"', 'result-list.js', 'hint.js'],
+    'review_home.html': ['data-stage-panel="rules"', 'data-stage-panel="results"', 'stage-tabs.js', 'result-list.js', 'hint.js'],
     'rules.html': ['data-stage-panel="target"', 'data-stage-panel="results"', 'stage-tabs.js'],
   };
   for (const [file, needles] of Object.entries(expectations)) {
     const html = read(file);
     for (const needle of needles) assert.ok(html.includes(needle), `${file}: ${needle}`);
   }
+  const extract = read('extract.html');
+  const review = read('review_home.html');
+  assert.ok(extract.includes('>抽取规则<span'));
+  assert.ok(extract.includes('>抽取结果</button>'));
+  assert.ok(review.includes('>校验规则</button>'));
+  assert.ok(review.includes('>校验结果</button>'));
   assert.ok(read('extract.html').includes('data-result-kind="extract"'));
   assert.ok(read('review_home.html').includes('data-result-kind="review"'));
+});
+
+test('台账行渲染器统一使用单行摘要与操作组', () => {
+  for (const file of ['result-list.js', 'rules.js', 'extract.js', 'home.js', 'sources.js']) {
+    const source = read(file);
+    assert.doesNotMatch(source, /cellsub/, `${file} 不应生成双行单元格`);
+  }
+  assert.ok(read('result-list.js').includes('ledger-actions'));
+  assert.ok(read('rules.js').includes('ledger-actions'));
+  assert.ok(read('shell.css').includes('white-space:nowrap}'));
+});
+
+test('数据看板血缘保留抽取结果，失败预览展示后端错误', () => {
+  const dashboard = read('dashboard.js');
+  assert.match(dashboard, /resultId=qs\.get\('result'\)/);
+  assert.match(dashboard, /\/api\/extract-results\/'\+encodeURIComponent\(resultId\)\+'\/record-ids/);
+  assert.match(dashboard, /&extract_result_id='\+encodeURIComponent\(resultId\)/);
+  assert.match(dashboard, /&result='\+encodeURIComponent\(o\.j\.extract_result_id\)/);
+  assert.match(dashboard, /resultId=''; page=1/);
+  const preview = read('preview.js');
+  assert.match(preview, /resultDoc\.status==='failed'\|\|resultDoc\.error/);
+  assert.match(preview, /escHtml\(resultDoc\.error\|\|'未提供错误详情'\)/);
+  assert.match(preview, /return r\.ok\?r\.json\(\):null/);
+});
+
+test('处理节点把当前待处理环节标蓝，已完成标绿，未来环节保持灰色', () => {
+  const source = read('process.js');
+  const start = source.indexOf('function pfNodeState(');
+  const end = source.indexOf('\nfunction pfNodeDesc(', start);
+  const context = {};
+  vm.runInNewContext(source.slice(start, end), context);
+  const expected = {
+    to_extract: ['done', 'doing', '', ''],
+    to_review: ['done', 'done', 'doing', ''],
+    to_load: ['done', 'done', 'done', 'doing'],
+    loaded: ['done', 'done', 'done', 'done'],
+    pending: ['doing', '', '', ''],
+  };
+  const nodes = ['parse', 'extract', 'review', 'load'];
+  for (const [state, values] of Object.entries(expected)) {
+    assert.deepEqual(nodes.map(node => context.pfNodeState(state, node)), values, state);
+  }
+  assert.match(read('process.js'), /dis=busy\|\|st==='loaded'/);
+  assert.match(read('home.css'), /#todorows \.desc\{[^}]*white-space:nowrap/);
 });

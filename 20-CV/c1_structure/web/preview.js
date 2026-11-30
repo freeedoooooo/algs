@@ -13,11 +13,11 @@ var resultDoc=null;
 var traceRecord=new URLSearchParams(location.search).get('index')||'';
 var traceKey=new URLSearchParams(location.search).get('key')||'';
 var pendingTrace=null,pendingBatch=null,batchOn=false,batchItems=[];
+var reviewView=new URLSearchParams(location.search).get('view')==='review';
 document.getElementById('previewTitle').textContent=reviewView?'数据校验':'数据预览';
 document.title=(reviewView?'数据校验':'数据预览')+' · 结构化工具';
 var embedMode=new URLSearchParams(location.search).get('embed')==='1';
 var drawerMode=new URLSearchParams(location.search).get('embed')==='drawer';
-var reviewView=new URLSearchParams(location.search).get('view')==='review';
 var fileDoc=null, records=[], keys=[], selIdx=-1, selKey=null, stateFilter='';
 var srcMap={};
 var pageMap={}, allAnchors=[], pagesPresent=[], curPage=null, curView=null, allOn=false;
@@ -792,8 +792,7 @@ function loadStaging(){
   var eu='/api/sources/'+encodeURIComponent(wantedFile)+'/parse';
   Promise.all([
     fetch(u).then(function(r){
-      if(!r.ok) return r.json().then(function(j){throw new Error(j.error||('HTTP '+r.status));});
-      return r.json();
+      return r.ok?r.json():null;
     }),
     fetch('/api/extract-results/'+encodeURIComponent(wantedResult)).then(function(r){
       if(!r.ok) throw new Error('抽取结果不存在');return r.json();
@@ -811,9 +810,20 @@ function loadStaging(){
       if(fileDoc.results)fileDoc.results=list;else fileDoc.extract_results=list;
     }
     renderTabs();
+    if(resultDoc.status==='failed'||resultDoc.error){
+      records=[]; keys=[]; srcMap={}; stateFilter='';
+      mb.className='banner warn'; mb.textContent='抽取失败，未生成可校验记录';
+      document.getElementById('lineage').hidden=true;
+      document.getElementById('reviewbar').hidden=true;
+      document.getElementById('empty').hidden=false;
+      document.getElementById('empty').innerHTML='<b>抽取失败</b><span class="err">'+
+        escHtml(resultDoc.error||'未提供错误详情')+'</span>';
+      document.getElementById('summary').textContent='抽取失败，未生成暂存记录';
+      updateLoadButtons();updateExButton();return;
+    }
     pageMap={};
     ((ex&&ex.pages)||[]).forEach(function(p){ pageMap[p.index]=p; });
-    var f=(doc.files||[])[0]||{};
+    var f=((doc&&doc.files)||[])[0]||{};
     records=f.records||[];
     srcMap=sourceMapOf(resultDoc);
     if(reviewView&&!stateFilter){

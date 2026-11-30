@@ -629,6 +629,8 @@ def api_sources_pipeline(file_id: int):
         })
     return {'ok': True, 'file': f,
             'pipeline': {'file_id': file_id, 'state': f['state'],
+                         'parse_params': f.get('params_json') or {},
+                         'parse_schema': params_mod.public_schema(),
                          'parse_artifacts': arts, 'results': results}}
 
 
@@ -1425,13 +1427,19 @@ def api_load_datasource_columns(ds_id: int, table: str = None):
 @app.get('/api/load/datasources/{ds_id}/rows')
 def api_load_datasource_rows(ds_id: int, table: str = None,
                              page: int = 1, per_page: int = 100,
-                             file_id: str = None):
+                             file_id: str = None, extract_result_id: int = None):
     """数据看板：只读分页查询业务表（表名白名单＋列白名单＋参数化）。"""
     ds = _ds_or_404(ds_id)
     if not table:
         raise store_errors.BadRequest('table 参数必填')
+    record_ids = None
+    if extract_result_id is not None:
+        _result_or_404(extract_result_id)
+        mapping = _load('store.content_db').record_id_map(extract_result_id)
+        record_ids = list(mapping.values())
     return {'ok': True, **_load('store.loader').query_rows(
-        ds, table, page=page, per_page=per_page, file_id=file_id)}
+        ds, table, page=page, per_page=per_page, file_id=file_id,
+        record_ids=record_ids)}
 
 
 @app.get('/api/load/tables')
@@ -1583,6 +1591,11 @@ def api_sources_state(state: str = None, project_id: int = None):
 def api_sources_ledger():
     """校验台账：按资料聚合记录数与校验进度。"""
     return {'ok': True, 'items': _load('store.content_db').ledger()}
+
+
+@app.get('/api/sources/{file_id}')
+def api_sources_get(file_id: int):
+    return {'ok': True, 'file': _file_or_404(file_id)}
 
 
 @app.get('/api/sources/{file_id}/config')

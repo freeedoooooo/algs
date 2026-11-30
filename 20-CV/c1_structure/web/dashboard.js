@@ -2,7 +2,7 @@
 var qs=new URLSearchParams(location.search);
 if(qs.get('embed')==='drawer')document.body.classList.add('embed-drawer');
 var ds=qs.get('ds')||'', table=qs.get('table')||'',
-    fileId=qs.get('file')||'', lt=qs.get('lt')||'';
+    fileId=qs.get('file')||'', resultId=qs.get('result')||'', lt=qs.get('lt')||'';
 var page=1, perPage=getListPer(), lastData=null, selRid=null, selCol=null,
     fieldMap={}, ridByIndex={}, pg=null;
 
@@ -53,7 +53,8 @@ function load(){
   document.getElementById('err').hidden=true;
   closeLineage();
   ridByIndex={};
-  if(fileId) fetch('/api/sources/'+encodeURIComponent(fileId)+'/record-ids')
+  if(fileId) fetch(resultId?'/api/extract-results/'+encodeURIComponent(resultId)+'/record-ids':
+    '/api/sources/'+encodeURIComponent(fileId)+'/record-ids')
     .then(function(r){return r.json();}).then(function(j){
       (j.items||[]).forEach(function(x){ ridByIndex[x.index]=x.record_id; });
     }).catch(function(){});
@@ -61,6 +62,7 @@ function load(){
     '/rows?table='+encodeURIComponent(table)+
     '&page='+page+'&per_page='+perPage;
   if(fileId) url+='&file_id='+encodeURIComponent(fileId);
+  if(resultId) url+='&extract_result_id='+encodeURIComponent(resultId);
   fetch(url).then(function(r){return r.json().then(function(j){return {ok:r.ok,j:j};});})
   .then(function(o){
     if(!o.ok||!o.j.ok){ showErr((o.j&&o.j.error)||'查询失败'); return; }
@@ -70,7 +72,7 @@ function load(){
 
 function loadFiles(){
   var sel=document.getElementById('filesel');
-  sel.onchange=function(){ fileId=this.value; page=1; syncTag(); load(); };
+  sel.onchange=function(){ fileId=this.value; resultId=''; page=1; syncTag(); load(); };
   fetch('/api/sources/state').then(function(r){return r.json();}).then(function(j){
     var items=(j.items||[]).filter(function(f){
       var codes=(f.load_bindings||[]).map(function(b){return b.table_code;}).filter(Boolean);
@@ -135,9 +137,8 @@ function showLineage(rid,tr,col){
     }
     fieldMap=o.j.field_map||{};
     var key=o.j.field||col;
-    /* data-src 只记 file：同一资料内换任何行/单元格都不重建 iframe，
-       只发消息让预览切到对应 record_index 并钉住格子 */
-    var baseSrc='/preview?embed=1&file='+encodeURIComponent(o.j.file_id);
+    var baseSrc='/preview?embed=1&file='+encodeURIComponent(o.j.file_id)+
+      '&result='+encodeURIComponent(o.j.extract_result_id);
     if(frame.getAttribute('data-src')===baseSrc&&!frame.hidden){
       if(frame.contentWindow) frame.contentWindow.postMessage(
         {c1TraceKey:{key:key,index:o.j.record_index}},'*');

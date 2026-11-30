@@ -99,8 +99,8 @@ def _fake_sdk(batches):
 class LLMTest(unittest.TestCase):
     def test_injected_llm_no_network(self):
         obj, meta = llm.call_json(
-            'p', {}, llm=lambda p, s: {'spec_version': 2})
-        self.assertEqual(obj, {'spec_version': 2})
+            'p', {}, llm=lambda p, s: {'extraction_mode': 'complex'})
+        self.assertEqual(obj, {'extraction_mode': 'complex'})
         self.assertFalse(meta['stub'])
         self.assertEqual(meta['provider'], 'injected')
         self.assertEqual(meta['model'], 'injected')
@@ -485,20 +485,20 @@ class DocumentMapTest(unittest.TestCase):
 
 class ValidateTest(unittest.TestCase):
     def test_validate_spec_ok_and_bad(self):
-        good = {'spec_version': 2, 'fields': [
+        good = {'extraction_mode': 'complex', 'fields': [
             {'target': '金额', 'pipeline': [{'op': 'cell'}]}]}
         self.assertEqual(validate.validate_spec(good), [])
-        bad = {'spec_version': 3, 'fields': [
+        bad = {'extraction_mode': 'simple', 'fields': [
             {'target': '金额', 'pipeline': [{'op': 'bogus'}]},
             {'target': '金额', 'pipeline': []}]}
         issues = validate.validate_spec(bad)
-        self.assertTrue(any('spec_version' in x for x in issues))
+        self.assertTrue(any('extraction_mode' in x for x in issues))
         self.assertTrue(any('未知算子' in x for x in issues))
         self.assertTrue(any('target 重复' in x for x in issues))
 
     def test_dry_run_and_compare(self):
         doc = _doc()
-        spec = {'spec_version': 2, 'records': {'strategy': 'row'},
+        spec = {'extraction_mode': 'complex', 'records': {'strategy': 'row'},
                 'fields': [{'target': '金额',
                             'pipeline': [{'op': 'cell', 'source': 'main',
                                           'column': {'name': '金额'},
@@ -522,14 +522,15 @@ class ValidateTest(unittest.TestCase):
             {'index': 0, 'field': '编码', 'expected': '1', 'actual': '001'}])
 
     def test_dry_run_bad_spec_no_crash(self):
-        d = validate.dry_run({'spec_version': 2, 'fields': [],
+        d = validate.dry_run({'extraction_mode': 'complex', 'fields': [],
                               'records': {'strategy': 'bogus'}}, _doc())
         self.assertIn('error', d)
 
     def test_prompt_has_schema_and_version(self):
         text = rule_author_v1.render(
             context.doc_to_context(_doc()), [{'target': '金额'}])
-        self.assertIn('spec_version', text)
+        self.assertIn('extraction_mode', text)
+        self.assertNotIn('spec_version', text)
         self.assertIn('target', text)
         self.assertIn(rule_author_v1.PROMPT_VERSION, text)
 

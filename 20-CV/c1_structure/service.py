@@ -19,6 +19,7 @@ import threading
 import traceback
 
 from . import config
+from .extract_mode import extraction_mode, uses_logic_engine
 from .logging_config import emit_event, log_level, run_with_task_log
 
 logger = logging.getLogger(__name__)
@@ -343,7 +344,7 @@ def task_batch(paths, params=None, log=None, task_ctx=None, finalize=True):
 def extract_records(doc, tpl):
     """规则当前定义或结果快照 → 记录列表；保持纯编排边界。"""
     spec = tpl.get('extraction_spec_json') or {}
-    if spec.get('spec_version') == 3:
+    if extraction_mode(spec) == 'intelligent':
         return _load('smart_extract').build_smart(doc, tpl)
     return _load('collect').build(doc, tpl)
 
@@ -393,16 +394,16 @@ def run_extract(doc_id, force=False, rule_id=None, extract_result_id=None):
     result_id = catalog.ensure_extract_result(
         doc_id, rule_id, _rule_snapshot(tpl), status='running')
     started = time.perf_counter()
-    spec_version = (tpl.get('extraction_spec_json') or {}).get('spec_version')
+    spec = tpl.get('extraction_spec_json') or {}
+    mode = extraction_mode(spec)
     emit_event('stage', 'extract', 'extract_start', '规则抽取开始',
                doc_id=doc_id, rule_id=rule_id, extract_result_id=result_id,
-               force=force, spec_version=spec_version)
-    logger.info('event=extract_start doc_id=%s rule_id=%s extract_result_id=%s force=%s spec_version=%s',
-                doc_id, rule_id, result_id, force, spec_version)
+               force=force, extraction_mode=mode)
+    logger.info('event=extract_start doc_id=%s rule_id=%s extract_result_id=%s force=%s extraction_mode=%s',
+                doc_id, rule_id, result_id, force, mode)
     try:
         recs = extract_records(doc, tpl)
-        spec = tpl.get('extraction_spec_json') or {}
-        if spec.get('spec_version') == 2:
+        if uses_logic_engine(spec):
             from . import smart_extract
             recs, fallback = smart_extract.build_row_fallback(doc, tpl, recs)
             if fallback.get('attempted'):

@@ -43,7 +43,7 @@ function colSel(mode,raw){
   if(mode==='exact') return {name:raw};
   return {header_contains:raw};
 }
-/* 简单规则译为 v2：转换下沉到抽取阶段；restrict 限定仅所选表产出记录。 */
+/* 简单规则转为结构化定义；restrict 限定仅所选表产出记录。 */
 function transformOps(apply){
   var pipe=[];
   (apply||[]).forEach(function(name){
@@ -62,8 +62,7 @@ function simpleToV2Spec(table,fields,transforms){
   var fx={};
   (transforms||[]).forEach(function(t){if(t&&t.target) fx[t.target]=t.apply||[];});
   return {
-    spec_version:2,
-    origin:'simple',
+    extraction_mode:'simple',
     tables:[Object.assign({role:'record_source'},sel)],
     records:{strategy:'row',source_ref:'main'},
     fields:(fields||[]).map(function(f){
@@ -165,7 +164,7 @@ var TPL={
         fields.push({target:n,pipeline:pipe});
       }
       if(!fields.length) return null;
-      var spec={spec_version:2,records:{strategy:'row',source_ref:'main'},fields:fields};
+      var spec={extraction_mode:'complex',records:{strategy:'row',source_ref:'main'},fields:fields};
       var kw=tv('tk_table');
       spec.tables=[{ref:'main',role:'record_source'}];
       if(kw) spec.tables[0].header_contains=kw;
@@ -191,7 +190,7 @@ var TPL={
       if(!label) return null;
       var value={direction:tv('kv_dir')||'inline'}, re=tv('kv_regex');
       if(re) value.regex=re;
-      return {spec_version:2,records:{strategy:tv('kv_strategy')||'one_per_page'},
+      return {extraction_mode:'complex',records:{strategy:tv('kv_strategy')||'one_per_page'},
         fields:[{target:target,pipeline:[{op:'kv',source:'texts',
           label:{text:label,match:tv('kv_match')||'contains'},value:value}]}]};
     }
@@ -204,7 +203,7 @@ var TPL={
     },
     build:function(){
       var target=tv('pg_target')||'正文';
-      return {spec_version:2,
+      return {extraction_mode:'complex',
         records:{strategy:'one_per_page'},
         fields:[{target:target,pipeline:[{op:'page_text'}]}]};
     }
@@ -267,11 +266,11 @@ function render(){
         escHtml(r.description||'—')+'</span></td>'+
       '<td class="num">'+(((r.output_schema_json||{}).fields||[]).length)+'</td>'+
       '<td class="num">'+fmtTime(r.updated_at)+'</td>'+
-      '<td style="white-space:nowrap">'+
+      '<td><div class="ledger-actions">'+
         '<button type="button" class="linkbtn" data-edit="'+r.id+'">编辑</button>'+
         '<button type="button" class="linkbtn danger" data-del="'+r.id+
         '" data-name="'+escHtml(r.name)+'">删除</button>'+
-      '</td></tr>';
+      '</div></td></tr>';
   }).join('');
   pg.render(info);
 }
@@ -504,7 +503,7 @@ function openEditor(id){
     origName=j.name||''; origDesc=j.description||'';
     var mp=j.extraction_spec_json||{};
     validationReport=j.validation_report_json||null;
-    if(mp.spec_version===3){
+    if(mp.extraction_mode==='intelligent'||(!mp.extraction_mode&&mp.spec_version===3)){
       setMode('smart');
       var sfs=mp.fields||[];
       smartRows.innerHTML=sfs.length
@@ -516,18 +515,14 @@ function openEditor(id){
       smartPage.hidden=(smartScope.value!=='page');
       var sm=mp.smart||{};
       smartPrompt.value=sm.prompt_template||''; smartModel.value=sm.model||'';
-    }else if(mp.spec_version===2){
-      if(mp.origin==='simple'){
-        setMode('simple');
-        var sf=v2ToSimpleForm(mp);
-        pendingTable=sf.table;
-        if(typeof pendingTable.index==='number') tindex.value=pendingTable.index;
-        if(pendingTable.header_contains) tkw.value=pendingTable.header_contains;
-        sf.fields.forEach(function(f){addRow(f.target,f.column,f.fx);});
-        if(!sf.fields.length) addRow('',null);
-      }else{
-        setMode('json'); jsonspec.value=JSON.stringify(mp,null,2);
-      }
+    }else if(mp.extraction_mode==='simple'||(!mp.extraction_mode&&mp.spec_version===2&&mp.origin==='simple')){
+      setMode('simple');
+      var sf=v2ToSimpleForm(mp);
+      pendingTable=sf.table;
+      if(typeof pendingTable.index==='number') tindex.value=pendingTable.index;
+      if(pendingTable.header_contains) tkw.value=pendingTable.header_contains;
+      sf.fields.forEach(function(f){addRow(f.target,f.column,f.fx);});
+      if(!sf.fields.length) addRow('',null);
     }else{
       setMode('json'); jsonspec.value=JSON.stringify(mp,null,2);
     }
@@ -566,7 +561,7 @@ savebtn.onclick=function(){
     var sconf={};
     if(smartPrompt.value.trim()) sconf.prompt_template=smartPrompt.value.trim();
     if(smartModel.value.trim()) sconf.model=smartModel.value.trim();
-    spec={spec_version:3,records:srec,fields:sfields,smart:sconf};
+    spec={extraction_mode:'intelligent',records:srec,fields:sfields,smart:sconf};
     schema={fields:sfields.map(function(f){return {name:f.target,type:'text'};})};
     transform=null;
   }else if(mode==='json'){
@@ -576,8 +571,10 @@ savebtn.onclick=function(){
     if(!parsed || typeof parsed!=='object' || Array.isArray(parsed)){
       emsg.textContent='抽取定义须为 JSON 对象'; return;
     }
-    if(parsed.spec_version!==2&&parsed.spec_version!==3){
-      emsg.textContent='高级 JSON 模式要求 spec_version 为 2 或 3'; return;
+    if(parsed.spec_version!==undefined&&parsed.extraction_mode===undefined){
+      if(cur===null){emsg.textContent='新规则请使用 extraction_mode 指定抽取模式，不再使用 spec_version';return;}
+    }else if(parsed.extraction_mode!=='complex'){
+      emsg.textContent='复杂抽取配置须指定 extraction_mode 为 complex'; return;
     }
     schema={fields:(parsed.fields||[]).filter(function(f){
       return f && f.target;
@@ -767,7 +764,9 @@ aiGenBtn.onclick=function(){
     if(cmp.targets_n&&cmp.field_accuracy==null) msgs.push('暂无可比对字段');
     aiDiff.textContent=msgs.join('；');
     setMode('json');
-    jsonspec.value=JSON.stringify(j.spec,null,2);
+    var generated=Object.assign({},j.spec||{},{extraction_mode:'complex'});
+    delete generated.spec_version; delete generated.origin;
+    jsonspec.value=JSON.stringify(generated,null,2);
     validationReport=j.validation_report_json||{};
     showOk('已生成规则草稿，请在「复杂抽取」编辑器中审阅后保存规则。');
   }).catch(function(e){

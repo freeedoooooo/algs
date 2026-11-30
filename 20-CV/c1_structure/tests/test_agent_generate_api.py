@@ -33,7 +33,7 @@ class GenerateRuleApiTests(unittest.TestCase):
             schema={'fields': [{'name': '金额'}]},
             diagnostics={'records_n': 2}, rules=None,
             confidence=0.9, meta={'mode': 'natural', 'rules_n': 1},
-            as_dict=Mock(return_value={'spec': {'spec_version': 2}}))
+            as_dict=Mock(return_value={'spec': {'extraction_mode': 'complex'}}))
         generator = Mock(return_value=generated)
         agent = SimpleNamespace(generate_rule=generator)
         log = Mock()
@@ -87,7 +87,7 @@ class AutoGenerationIntegrationTests(unittest.TestCase):
         docs = {1: {'pages': []}, 2: {'pages': [{'index': 2}]}}
         files = {1: {'name': '主表.pdf', 'state': 'to_extract', 'doc_type': 'pdf'},
                  2: {'name': '参考.pdf', 'state': 'to_extract', 'doc_type': 'pdf'}}
-        spec = {'spec_version': 2, 'fields': [
+        spec = {'extraction_mode': 'complex', 'fields': [
             {'target': '金额', 'pipeline': []}]}
         generated = SimpleNamespace(
             spec=spec, schema={'fields': [{'name': '金额', 'type': 'text'}]})
