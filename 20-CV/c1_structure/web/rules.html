@@ -42,10 +42,11 @@
     </div>
   </section>
   <section class="panel workpanel" id="loadResultsPanel" data-stage-panel="results" role="tabpanel" hidden>
-    <div class="dshead"><b>入库结果</b><span class="flow">校验 → 映射 → 预检 → 写入</span><span class="spacer"></span></div>
+    <div class="dshead"><b>入库结果</b><span class="muted" id="workcount">共 0 条</span><span class="spacer"></span>
+      <button type="button" class="btn mini ghost" id="workrefresh">刷新</button></div>
     <table class="list" id="worktable" hidden>
-      <thead><tr><th class="seq">序号</th><th>抽取结果</th><th>所属资料</th><th>记录 / 门禁</th>
-        <th>目标表</th><th>写入 / 去重</th><th>状态</th><th>下一步</th></tr></thead>
+      <thead><tr><th class="seq">序号</th><th>结果 ID</th><th>规则</th><th>所属资料</th><th>记录</th>
+        <th>目标表</th><th>写入方式</th><th>状态</th><th>操作</th></tr></thead>
       <tbody id="workrows"></tbody>
     </table>
     <div class="empty" id="workempty" hidden><b>暂无可入库结果</b></div>

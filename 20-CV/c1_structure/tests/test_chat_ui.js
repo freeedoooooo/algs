@@ -1127,7 +1127,7 @@ test('聊天页已清理重复说明并使用居中人物头像', () => {
   const js = fs.readFileSync(path.join(__dirname, '..', 'web', 'chat.js'), 'utf8');
   const css = fs.readFileSync(path.join(__dirname, '..', 'web', 'chat.css'), 'utf8');
   assert.doesNotMatch(html, /管理业务表与入库映射|抽取规则的说明|composer-note|chat-foot/);
-  assert.match(html, /xiaowen-avatar-cartoon-v4\.png/);
+  assert.match(html, /xiaowen-avatar-corporate-classic-v9\.png/);
   assert.match(css, /--chat-side-width/);
   assert.match(css, /\.side-resize/);
   assert.match(html, /需要处理什么文档？/);

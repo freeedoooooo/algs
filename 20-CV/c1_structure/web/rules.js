@@ -27,31 +27,43 @@ function workStatus(r,b){
   if(b)return {label:{pending:'待确认',confirmed:'待执行',running:'入库中',ready:'已入库',failed:'入库失败'}[b.status]||b.status,cls:b.status};
   return gatePassed(r)?{label:'待配置入库',cls:'pending'}:{label:'待校验',cls:'review'};
 }
+function workButton(label,title,attrs,primary){
+  return '<button type="button" class="btn mini'+(primary?'':' ghost')+'" title="'+escHtml(title)+'" '+attrs+'>'+label+'</button>';
+}
+function workLink(label,title,url,primary){
+  return '<a class="btn mini'+(primary?'':' ghost')+'" title="'+escHtml(title)+'" data-drawer-title="'+escHtml(title)+'" href="'+url+'">'+label+'</a>';
+}
 function workActions(r,b){
   var rid=r.extract_result_id,status=b&&b.status,url=resultUrl(r,'process');
   if(status==='running'||status==='confirmed')
-    return '<a class="btn mini" href="'+url+'">'+(status==='confirmed'?'执行入库':'查看进度')+'</a> <button type="button" class="linkbtn" data-receipt="'+rid+'">回执</button>';
+    return workLink(status==='confirmed'?'执行':'进度','执行入库 · 结果 #'+rid,url,true)+workButton('回执','入库回执与隔离记录','data-receipt="'+rid+'"');
   if(status==='ready')
-    return '<a class="btn mini" href="'+url+'">查看结果</a> <button type="button" class="linkbtn" data-receipt="'+rid+'">回执</button>';
+    return workButton('回执','入库回执与隔离记录','data-receipt="'+rid+'"')+workLink('查看','查看抽取数据 · 结果 #'+rid,resultUrl(r,'preview'),false);
   if(status==='failed')
-    return '<button type="button" class="btn mini" data-retry="'+rid+'">重新规划</button> <button type="button" class="linkbtn" data-receipt="'+rid+'">先看回执</button>';
+    return workButton('回执','入库回执与隔离记录','data-receipt="'+rid+'"')+workButton('重试','重新规划入库 · 结果 #'+rid,'data-retry="'+rid+'"',true);
   if(!gatePassed(r))
-    return '<a class="btn mini" href="'+resultUrl(r,'preview')+'&view=review">去校验</a> <a class="linkbtn" href="'+resultUrl(r,'preview')+'">查看结果</a>';
-  return '<button type="button" class="btn mini" data-configure="'+rid+'">'+(b?'继续配置':'配置入库')+'</button> <a class="linkbtn" href="'+resultUrl(r,'preview')+'">查看结果</a>';
+    return workLink('校验','校验抽取数据 · 结果 #'+rid,resultUrl(r,'preview')+'&view=review',true)+workLink('查看','查看抽取数据 · 结果 #'+rid,resultUrl(r,'preview'),false);
+  return workButton(b?'继续':'配置',(b?'继续配置入库':'配置入库')+' · 结果 #'+rid,'data-configure="'+rid+'"',true)+workLink('查看','查看抽取数据 · 结果 #'+rid,resultUrl(r,'preview'),false);
 }
 function renderWork(){
   var rows=ledger.slice().sort(function(a,b){return b.extract_result_id-a.extract_result_id;});
   var info=pageSlice(rows,workPage,workSize);workPage=info.page;
   document.getElementById('worktable').hidden=!rows.length;
   document.getElementById('workempty').hidden=rows.length>0;
+  document.getElementById('workcount').textContent='共 '+rows.length+' 条';
   document.getElementById('workrows').innerHTML=info.rows.map(function(r,i){
     var b=bindingOf(r.extract_result_id),st=workStatus(r,b),gate=gateOf(r);
+    var ruleName=(r.rule&&r.rule.name)||('规则 #'+r.rule_id);
+    var ruleTitle='规则 #'+r.rule_id+' · '+ruleName;
+    var target=b?(b.table_code||b.target_table):'未配置';
+    var gateTitle=gate.rejected_n?'已拒绝 '+gate.rejected_n+' 条':'待确认 '+(gate.pending+gate.edited)+' 条';
     return '<tr><td class="seq">'+seqNo(info,i)+'</td>'+
-      '<td class="left"><b>抽取结果 #'+r.extract_result_id+'</b><span class="cell-meta"> · '+escHtml((r.rule&&r.rule.name)||'规则 #'+r.rule_id)+'</span></td>'+
-      '<td class="left"><a class="linkbtn" href="/sources?focus='+encodeURIComponent(r.doc_id)+'">#'+r.doc_id+' · '+escHtml(r.name||'—')+'</a></td>'+
-      '<td class="num">'+gate.records_n+'<span class="cell-meta">'+(gate.records_n?' · '+(gate.rejected_n?'已拒 '+gate.rejected_n:'待审 '+(gate.pending_n+gate.edited_n)):'')+'</span></td>'+
-      '<td class="left">'+(b?escHtml(b.datasource_code)+'<span class="cell-meta"> · '+escHtml(b.target_table)+'</span>':'<span class="muted">未配置</span>')+'</td>'+
-      '<td>'+(b?escHtml(modeLabel(b.write_mode))+'<span class="cell-meta"> · '+escHtml(businessKeysOf(b).join(', ')||'—')+'</span>':'—')+'</td>'+
+      '<td class="mono">'+r.extract_result_id+'</td>'+
+      '<td class="left work-rule" title="'+escHtml(ruleTitle)+'"><a class="linkbtn" href="/extract?rule='+encodeURIComponent(r.rule_id)+'">规则 #'+r.rule_id+' · '+escHtml(ruleName)+'</a></td>'+
+      '<td class="left work-doc" title="#'+r.doc_id+' · '+escHtml(r.name||'—')+'"><a class="linkbtn" href="/sources?focus='+encodeURIComponent(r.doc_id)+'">#'+r.doc_id+' · '+escHtml(r.name||'—')+'</a></td>'+
+      '<td class="num" title="'+gateTitle+'">'+gate.records_n+(gate.rejected_n?'<span class="cell-meta"> / 拒 '+gate.rejected_n+'</span>':(gate.pending+gate.edited?'<span class="cell-meta"> · 待 '+(gate.pending+gate.edited)+'</span>':''))+'</td>'+
+      '<td class="left work-target" title="'+escHtml(b?(b.datasource_code+' · '+b.target_table):'尚未配置目标表')+'">'+escHtml(target)+'</td>'+
+      '<td title="'+escHtml(b?('业务键：'+businessKeysOf(b).join('、')):'尚未配置写入方式')+'">'+(b?escHtml(modeLabel(b.write_mode)):'—')+'</td>'+
       '<td><span class="wstatus '+st.cls+'">'+escHtml(st.label)+'</span></td>'+
       '<td><div class="ledger-actions">'+workActions(r,b)+'</div></td></tr>';
   }).join('');pgWork.render(info);
@@ -68,7 +80,7 @@ document.getElementById('workrows').addEventListener('click',function(e){
   if(link){
     var href=link.getAttribute('href')||'';
     if(href.indexOf('/preview?')===0||href.indexOf('/process?')===0){
-      e.preventDefault();openFrameDrawer(link.textContent.trim(),href,{width:'xl'});return;
+      e.preventDefault();openFrameDrawer(link.getAttribute('data-drawer-title')||link.textContent.trim(),href,{width:'xl'});return;
     }
   }
   var configure=t.closest?t.closest('[data-configure]'):null;
@@ -193,4 +205,5 @@ document.getElementById('maprows').addEventListener('click',function(e){
   api('DELETE','/api/load/tables/'+del.getAttribute('data-delmap')).then(function(){showOk('已删除目标表配置。');loadAll(true);}).catch(showErr);
 });
 document.addEventListener('keydown',function(e){if(e.key!=='Escape')return;if(!dds.hidden)closeDs();if(!dmap.hidden)closeDmap();});
+document.getElementById('workrefresh').onclick=function(){loadAll(true);};
 loadAll(false);

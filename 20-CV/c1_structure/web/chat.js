@@ -75,7 +75,7 @@
     var owner=docId===undefined?fileId:docId;
     var row=document.createElement('div');row.className='msg '+role;
     var avatar=document.createElement(role==='assistant'?'img':'div');avatar.className='avatar';
-    if(role==='assistant'){avatar.src='/static/assets/xiaowen-avatar-cartoon-v4.png';avatar.alt='小文';}
+    if(role==='assistant'){avatar.src='/static/assets/xiaowen-avatar-corporate-classic-v9.png';avatar.alt='小文';}
     else avatar.textContent='我';
     var body=document.createElement('div');body.className=cls||'bubble';
     if(owner&&threadDocuments.length>1){

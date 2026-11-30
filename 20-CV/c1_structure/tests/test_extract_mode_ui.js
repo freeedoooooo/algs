@@ -14,6 +14,7 @@ test('抽取规则页使用三种模式并生成无版本号的新配置', () =>
   assert.match(js, /extraction_mode:'complex'/);
   assert.match(js, /extraction_mode:'intelligent'/);
   assert.doesNotMatch(js, /spec_version:\s*[123]/);
+  assert.match(js, /setMode\('legacySimple'\)/);
 });
 
 test('处理页按抽取模式展示中文名称并兼容历史规则', () => {

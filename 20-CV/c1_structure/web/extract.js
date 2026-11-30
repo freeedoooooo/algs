@@ -22,13 +22,13 @@ var smartPrompt=document.getElementById('smartPrompt'), smartModel=document.getE
 var mode='simple';
 function setMode(m){
   mode=m;
-  modeSimple.className='tab'+(m==='simple'?' on':'');
+  modeSimple.className='tab'+((m==='simple'||m==='legacySimple')?' on':'');
   modeJson.className='tab'+(m==='json'?' on':'');
   modeSmart.className='tab'+(m==='smart'?' on':'');
   simpleSec.hidden=(m!=='simple');
-  jsonsec.hidden=(m!=='json');
+  jsonsec.hidden=(m!=='json'&&m!=='legacySimple');
   smartSec.hidden=(m!=='smart');
-  if(m==='simple') emsg.textContent='';
+  if(m==='simple'||m==='legacySimple') emsg.textContent='';
 }
 modeSimple.onclick=function(){setMode('simple');};
 modeJson.onclick=function(){setMode('json');};
@@ -524,7 +524,7 @@ function openEditor(id){
       sf.fields.forEach(function(f){addRow(f.target,f.column,f.fx);});
       if(!sf.fields.length) addRow('',null);
     }else{
-      setMode('json'); jsonspec.value=JSON.stringify(mp,null,2);
+      setMode('legacySimple'); jsonspec.value=JSON.stringify(mp,null,2);
     }
     delbtn.hidden=false;
     document.getElementById('versec').hidden=false;
@@ -564,7 +564,7 @@ savebtn.onclick=function(){
     spec={extraction_mode:'intelligent',records:srec,fields:sfields,smart:sconf};
     schema={fields:sfields.map(function(f){return {name:f.target,type:'text'};})};
     transform=null;
-  }else if(mode==='json'){
+  }else if(mode==='json'||mode==='legacySimple'){
     var parsed;
     try{ parsed=JSON.parse(jsonspec.value); }
     catch(e){ emsg.textContent='JSON 语法错误：'+e.message; return; }

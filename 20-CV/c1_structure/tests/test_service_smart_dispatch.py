@@ -108,7 +108,8 @@ class _Content:
         return {'pages': [{'index': 1, 'space': 'source',
                            'texts': [{'text': '代码 91310115MA1K3PQ45X',
                                       'box': [[1, 1], [50, 1], [50, 9], [1, 9]]}],
-                           'tables': []}],
+                           'tables': [{'headers': ['客户名称'], 'rows': [['客户甲']],
+                                       'cells': [], 'coord': {'space': 'source'}}]}],
                 'stitched_tables': []}
 
 
@@ -167,7 +168,8 @@ class ServiceSmartDispatchTest(unittest.TestCase):
         result = service.run_extract(1, rule_id=10)
         self.assertEqual(34, result['extract_result_id'])
         self.assertEqual([], self.smart.calls)
-        self.assertEqual({'records_n': 0}, self.content_db.gate_counts(34))
+        self.assertEqual({'records_n': 1}, self.content_db.gate_counts(34))
+        self.assertEqual({'客户名称': '客户甲'}, self.content_db.records[34][0]['values'])
 
     def test_rerun_uses_result_snapshot_after_rule_changes(self):
         service.run_extract(1, rule_id=7)

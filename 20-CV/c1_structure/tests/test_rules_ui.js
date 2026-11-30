@@ -29,11 +29,11 @@ function createRules(bindings = []) {
     addEventListener() {},
   };
   const ledger = [
-    {extract_result_id: 8, doc_id: 28, name: '巡检.pdf', rule: {name: '设备巡检'},
+    {extract_result_id: 8, doc_id: 28, name: '巡检.pdf', rule_id: 3, rule: {name: '设备巡检'},
       records_n: 5, pending_n: 2, edited_n: 0, confirmed_n: 3, rejected_n: 0},
-    {extract_result_id: 7, doc_id: 27, name: '发票.pdf', rule: {name: '发票'},
+    {extract_result_id: 7, doc_id: 27, name: '发票.pdf', rule_id: 2, rule: {name: '发票'},
       records_n: 5, pending_n: 0, edited_n: 0, confirmed_n: 5, rejected_n: 0},
-    {extract_result_id: 6, doc_id: 26, name: '合同.pdf', rule: {name: '合同'},
+    {extract_result_id: 6, doc_id: 26, name: '合同.pdf', rule_id: 1, rule: {name: '合同'},
       records_n: 0, pending_n: 0, edited_n: 0, confirmed_n: 0, rejected_n: 0},
   ];
   const calls = [];
@@ -78,14 +78,23 @@ test('入库工作台合并全部抽取结果，无需先选业务库', async ()
   const {elements, requests} = createRules();
   await flush();
   assert.equal(elements.worktable.hidden, false);
-  assert.match(elements.workrows.innerHTML, /结果 #8/);
-  assert.match(elements.workrows.innerHTML, /去校验/);
-  assert.match(elements.workrows.innerHTML, /配置入库/);
+  assert.match(elements.workrows.innerHTML, /<td class="mono">8<\/td>/);
+  assert.match(elements.workrows.innerHTML, /规则 #3 · 设备巡检/);
+  assert.match(elements.workrows.innerHTML, />校验<\/a>/);
+  assert.match(elements.workrows.innerHTML, />配置<\/button>/);
+  assert.match(elements.workrows.innerHTML, />查看<\/a>/);
   assert.match(elements.workrows.innerHTML, /未配置/);
+  assert.match(elements.workrows.innerHTML, /title="待确认 2 条">5<span class="cell-meta"> · 待 2<\/span>/);
+  assert.doesNotMatch(elements.workrows.innerHTML, /NaN/);
   assert.match(elements.workrows.innerHTML, /ledger-actions/);
   assert.match(elements.workrows.innerHTML, /embed=drawer/);
   assert.doesNotMatch(elements.workrows.innerHTML, /cellsub/);
   assert.doesNotMatch(elements.workrows.innerHTML, /data-configure="6"/);
+  const html = fs.readFileSync(path.join(__dirname, '..', 'web', 'rules.html'), 'utf8');
+  assert.match(html, /<th>结果 ID<\/th><th>规则<\/th>/);
+  assert.doesNotMatch(html, /校验 → 映射 → 预检 → 写入/);
+  const css = fs.readFileSync(path.join(__dirname, '..', 'web', 'rules.css'), 'utf8');
+  assert.match(css, /#worktable\{width:100%;min-width:1080px\}/);
 });
 
 test('待确认结果复用四步向导并携带门禁与单结果绑定', async () => {
@@ -94,7 +103,7 @@ test('待确认结果复用四步向导并携带门禁与单结果绑定', async
   const {elements, calls} = createRules([binding]);
   await flush();
   assert.match(elements.workrows.innerHTML, /待确认/);
-  assert.match(elements.workrows.innerHTML, /继续配置/);
+  assert.match(elements.workrows.innerHTML, />继续<\/button>/);
   elements.workrows.events.click({target: click('data-configure', 7)});
   assert.equal(calls[0].type, 'wizard');
   assert.equal(calls[0].opts.extractResultId, 7);
@@ -111,18 +120,18 @@ test('执行中、完成与失败结果分别进入进度、回执和重新规�
     Object.assign({id: 3}, base, {extract_result_id: 6, status: 'failed'}),
   ]);
   await flush();
-  assert.match(elements.workrows.innerHTML, /执行入库/);
-  assert.match(elements.workrows.innerHTML, /查看进度/);
-  assert.match(elements.workrows.innerHTML, /重新规划/);
+  assert.match(elements.workrows.innerHTML, />执行<\/a>/);
+  assert.match(elements.workrows.innerHTML, />进度<\/a>/);
+  assert.match(elements.workrows.innerHTML, />重试<\/button>/);
   assert.ok((elements.workrows.innerHTML.match(/node=load/g) || []).length >= 2);
   elements.workrows.events.click({preventDefault() {}, target: {closest(selector) {
     return selector === '.ledger-actions a' ? {
-      getAttribute: () => '/process?file=27&node=load&result=7&embed=drawer',
-      textContent: '执行入库',
+      getAttribute: name => name === 'href' ? '/process?file=27&node=load&result=7&embed=drawer' : '执行入库 · 结果 #7',
+      textContent: '执行',
     } : null;
   }}});
   assert.equal(calls[0].type, 'drawer');
-  assert.equal(calls[0].title, '执行入库');
+  assert.equal(calls[0].title, '执行入库 · 结果 #7');
   assert.equal(calls[0].url, '/process?file=27&node=load&result=7&embed=drawer');
   assert.equal(calls[0].options.width, 'xl');
   elements.workrows.events.click({target: click('data-receipt', 8)});
@@ -130,6 +139,18 @@ test('执行中、完成与失败结果分别进入进度、回执和重新规�
   elements.workrows.events.click({target: click('data-retry', 6)});
   assert.equal(calls[2].type, 'wizard');
   assert.equal(calls[2].opts.result.load_binding.status, 'failed');
+});
+
+test('已入库结果的查看按钮固定为数据预览，样式与位置保持一致', async () => {
+  const binding = {id: 5, extract_result_id: 7, status: 'ready', datasource_code: 'biz',
+    target_table: 'records', write_mode: 'insert'};
+  const {elements} = createRules([binding]);
+  await flush();
+  const rows = elements.workrows.innerHTML.split('</tr>');
+  const row = rows.find(item => item.includes('<td class="mono">7</td>'));
+  assert.match(row, /data-receipt="7">回执<\/button><a class="btn mini ghost"/);
+  assert.match(row, /data-drawer-title="查看抽取数据 · 结果 #7" href="\/preview\?file=27&result=7&embed=drawer">查看<\/a>/);
+  assert.doesNotMatch(row, /node=load/);
 });
 
 test('业务表操作改为只读查看，不再提供映射编辑抽屉', async () => {
