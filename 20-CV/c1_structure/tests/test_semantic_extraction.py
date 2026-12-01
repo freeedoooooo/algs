@@ -100,6 +100,21 @@ class SemanticPlanTest(unittest.TestCase):
         labels = {item['scope_label'] for item in matched['candidates'][:2]}
         self.assertEqual(labels, {'合并报表', '公司单体报表'})
 
+    def test_ocr_scope_variant_uses_raw_context_for_execution(self):
+        doc = _equity_doc()
+        doc['pages'][1]['texts'][0]['text'] = '合井股东权益变动表'
+        plan = semantic.build_plan(
+            doc, '合并股东权益变动表，只需要 2025 年上半年的数据。')
+        self.assertFalse(plan['needs_clarification'])
+        self.assertEqual(plan['selected']['page'], 2)
+        self.assertIn('合井股东权益变动表', [
+            rule.get('context_contains')
+            for rule in plan['table_selector']['match']['all']
+        ])
+        records = build_logic(doc, {
+            'extraction_spec_json': semantic.plan_to_spec(plan)})
+        self.assertEqual(len(records), 5)
+
     def test_scoped_plans_execute_only_the_requested_period(self):
         doc = _equity_doc()
         cases = [

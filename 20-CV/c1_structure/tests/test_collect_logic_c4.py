@@ -49,7 +49,7 @@ class CollectLogicC4Test(unittest.TestCase):
             spec = {'spec_version': 2}
             if records_cfg:
                 spec['records'] = records_cfg
-            got = collect.build(doc, {'extraction_spec_json': spec})
+            got = build_logic(doc, {'extraction_spec_json': spec})
             self.assertEqual(got, expected)
 
     def test_key_value(self):

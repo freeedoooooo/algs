@@ -13,7 +13,6 @@ for _p in (PARENT, ROOT):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
-from c1_structure import collect
 from c1_structure.collect_logic import OPS, apply_pipeline, build_logic
 
 
@@ -72,7 +71,7 @@ class CollectLogicTest(unittest.TestCase):
                           {'op': 'regex', 'pattern': r'[\d,]+\.\d+'},
                           {'op': 'number', 'strip': ','}]},
         ]}
-        records = collect.build(doc, {'extraction_spec_json': spec})
+        records = build_logic(doc, {'extraction_spec_json': spec})
         self.assertEqual(len(records), 2)
         r = records[0]
         self.assertEqual(set(r), {'index', 'values', 'original',

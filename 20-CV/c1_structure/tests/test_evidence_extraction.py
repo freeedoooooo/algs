@@ -110,8 +110,16 @@ class EvidenceExtractionTest(unittest.TestCase):
         self.assertEqual('p2:t1', route['targets'][0]['source_id'])
         self.assertIn('合并股东权益变动表', document_map.regions[1]['text'])
 
-    def test_license_fields_route_to_repeated_forms_with_dual_anchors(self):
+    def test_complete_multi_page_forms_route_to_repeated_forms_with_dual_anchors(self):
         doc = _license_doc()
+        for page in doc['pages'][1:]:
+            page['texts'].extend([
+                {'text': '统一社会信用代码',
+                 'box': [0, 190, 500, 215]},
+                {'text': '91310000EXAMPLE{}'.format(page['index']),
+                 'box': [0, 220, 500, 245]},
+            ])
+            page['plain_text'] = '\n'.join(item['text'] for item in page['texts'])
         document_map = build_document_map(doc)
         prompt = '抽取其中的 社会信用代码 、 企业名称'
         route = route_document(doc, prompt, document_map)
@@ -126,15 +134,41 @@ class EvidenceExtractionTest(unittest.TestCase):
         self.assertEqual(anchors[0]['source_id'], 'p1:l3')
         self.assertEqual(records[1]['values']['企业名称'], '示例企业2')
 
-    def test_multi_page_license_requires_instance_clarification(self):
+    def test_credit_code_wording_uses_fuzzy_label_matching(self):
         doc = _license_doc()
-        for page in doc['pages']:
-            page['plain_text'] = '营业执照\n' + page['plain_text']
         document_map = build_document_map(doc)
-        route = route_document(doc, '抽取营业执照中的社会信用代码、企业名称', document_map)
+        prompt = '抽取其中的社会信用编码'
+        route = route_document(doc, prompt, document_map)
+        self.assertEqual(route['task_shape'], 'field_form')
+        self.assertEqual(route['field_labels'], ['社会信用代码'])
+        plan = build_extraction_plan(doc, prompt, route, document_map)
+        records, gate, _ = execute_plan(doc, plan, route, document_map)
+        self.assertEqual(gate['status'], 'passed')
+        self.assertEqual(records[0]['values']['社会信用代码'], '91310000EXAMPLE1')
+
+    def test_unlisted_field_label_uses_generic_ocr_matching(self):
+        doc = {'pages': [{'index': 1, 'size': [1000, 1400], 'space': 'source',
+                          'plain_text': '注册资本：1000万元',
+                          'texts': [{'text': '注册资本：1000万元',
+                                     'box': [0, 100, 500, 130]}],
+                          'tables': []}], 'stitched_tables': []}
+        document_map = build_document_map(doc)
+        prompt = '抽取其中的注册资本'
+        route = route_document(doc, prompt, document_map)
+        self.assertEqual(route['task_shape'], 'field_form')
+        self.assertEqual(route['field_labels'], ['注册资本'])
+        plan = build_extraction_plan(doc, prompt, route, document_map)
+        records, gate, _ = execute_plan(doc, plan, route, document_map)
+        self.assertEqual(gate['status'], 'passed')
+        self.assertEqual(records[0]['values']['注册资本'], '1000万元')
+
+    def test_multi_page_split_form_fields_require_instance_clarification(self):
+        doc = _license_doc()
+        document_map = build_document_map(doc)
+        prompt = '抽取其中的社会信用代码、企业名称'
+        route = route_document(doc, prompt, document_map)
         self.assertTrue(route['needs_clarification'])
-        plan = build_extraction_plan(doc, '抽取营业执照中的社会信用代码、企业名称',
-                                     route, document_map)
+        plan = build_extraction_plan(doc, prompt, route, document_map)
         records, gate, _ = execute_plan(doc, plan, route, document_map)
         self.assertEqual([], records)
         self.assertEqual('clarification_required', gate['status'])

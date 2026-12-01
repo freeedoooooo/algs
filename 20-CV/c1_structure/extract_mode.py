@@ -14,11 +14,3 @@ def extraction_mode(spec):
     if spec.get('spec_version') == 2:
         return 'simple' if spec.get('origin') == 'simple' else 'complex'
     return 'simple'
-
-
-def uses_logic_engine(spec):
-    if not isinstance(spec, dict):
-        return False
-    if 'extraction_mode' in spec:
-        return extraction_mode(spec) in ('simple', 'complex')
-    return spec.get('spec_version') == 2

@@ -1,6 +1,6 @@
 """生成结果的确定性校验：静态 spec 校验 + 内存干跑 + 中间层对拍。
 
-只读、不写 DB；干跑调 collect.build_logic（纯函数），绝不调 service.run_extract
+只读、不写 DB；干跑调 collect_logic.build_logic（纯函数），绝不调 service.run_extract
 （后者 _purge 先删后插会抹掉中间层人工成果）。
 """
 import datetime as dt

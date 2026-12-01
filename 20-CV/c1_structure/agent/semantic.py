@@ -10,8 +10,9 @@ from ..collect_logic.temporal import extract_temporal_markers, parse_period
 from .document_map import build_document_map, table_source_id
 
 _TABLE_NOUN = re.compile(r'表|报表|清单|明细|台账|记录')
-_SCOPE_CONSOLIDATED = re.compile(r'合[併并]|consolidated', re.I)
+_SCOPE_CONSOLIDATED = re.compile(r'合并|consolidated', re.I)
 _SCOPE_PARENT = re.compile(r'母公司|单体|parent', re.I)
+_SCOPE_OCR_TRANSLATION = str.maketrans({'井': '并', '並': '并', '弁': '并'})
 _FIELD_STOP = {
     '数据', '的记录', '的数据', '记录', '行', '内容',
     '所有数据', '全部数据', '完整数据', '所有字段', '全部字段',
@@ -21,6 +22,10 @@ _FIELD_STOP = {
 
 def _normalize(value):
     return re.sub(r'\s+', '', str(value or '')).casefold()
+
+
+def _scope_normalize(value):
+    return _normalize(value).translate(_SCOPE_OCR_TRANSLATION)
 
 
 def _terms(value):
@@ -102,7 +107,8 @@ def _header_paths(table):
 
 
 def _scope_label(table, context):
-    text = ' '.join([as_text(table.get('title')), ' '.join(context)])
+    text = _scope_normalize(' '.join(
+        [as_text(table.get('title')), ' '.join(context)]))
     if _SCOPE_CONSOLIDATED.search(text):
         return '合并报表'
     if _SCOPE_PARENT.search(text):
@@ -224,30 +230,39 @@ def _selector(requirement, profile):
     header = _distinctive_header(profile)
     if header:
         rules.append({'header_contains': header})
-    context = ' '.join(profile.get('context') or [])
+    context_values = profile.get('context') or []
     scope = requirement.get('scope')
     scope_text = None
     if scope == 'consolidated':
-        match = re.search(r'合[併并井]', context)
-        scope_text = match.group(0) if match else None
+        scope_text = next((value for value in context_values
+                           if _SCOPE_CONSOLIDATED.search(
+                               _scope_normalize(value))), None)
     elif scope == 'parent':
-        scope_text = '母公司' if '母公司' in context else None
-        if not scope_text and re.search(r'公司.{0,12}(?:权益|资产负债|利润|现金流|变动).*表', context):
-            scope_text = re.search(r'公司.{0,12}(?:权益|资产负债|利润|现金流|变动).*表', context).group(0)
+        scope_text = next((value for value in context_values
+                           if '母公司' in value), None)
+        if not scope_text:
+            scope_text = next((value for value in context_values
+                               if re.search(
+                                   r'公司.{0,12}(?:权益|资产负债|利润|现金流|变动).*表',
+                                   _scope_normalize(value))), None)
     if not scope_text:
         label = profile.get('scope_label')
         if label == '合并报表':
-            scope_text = '合并'
+            scope_text = next((value for value in context_values
+                               if _SCOPE_CONSOLIDATED.search(
+                                   _scope_normalize(value))), None)
         elif label in ('公司单体报表', '母公司单体报表'):
-            match = re.search(r'公司.{0,12}(?:权益|资产负债|利润|现金流|变动).*表', context)
-            scope_text = match.group(0) if match else None
+            scope_text = next((value for value in context_values
+                               if re.search(
+                                   r'公司.{0,12}(?:权益|资产负债|利润|现金流|变动).*表',
+                                   _scope_normalize(value))), None)
     if scope_text:
         rules.append({'context_contains': scope_text})
     elif profile.get('title'):
         rules.append({'title_contains': profile['title']})
     else:
         target_terms = _terms(requirement.get('target'))
-        context_candidates = [value for value in profile.get('context') or []
+        context_candidates = [value for value in context_values
                               if _TABLE_NOUN.search(value)]
         if context_candidates:
             evidence = max(context_candidates,

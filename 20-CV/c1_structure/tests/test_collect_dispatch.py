@@ -1,12 +1,7 @@
-"""C1 golden：spec_version 分发正确 + 老规则逐字段输出不变。
-
-运行（用项目环境）：
-    D:/miniforge3/envs/paddle/python.exe -m unittest discover -s c1_structure/tests -v
-"""
+"""C1 golden：表格透传与结构化引擎输出一致性。"""
 import os
 import sys
 import unittest
-from unittest.mock import patch
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PARENT = os.path.dirname(ROOT)
@@ -72,41 +67,15 @@ GOLDEN_PASSTHROUGH = [
 ]
 GOLDEN_PASSTHROUGH[1]['index'] = 2
 
-GOLDEN_MAPPING = [
-    _expected(
-        {'项目': '甲', '数量': '10'},
-        {'项目': [_anchor([1, 1, 2, 2], '甲', 1, 1)],
-         '数量': [_anchor([3, 1, 4, 2], '10', 1, 2)]}),
-    _expected(
-        {'项目': '乙', '数量': '20'},
-        {'项目': [_anchor([1, 3, 2, 4], '乙', 2, 1)],
-         '数量': [_anchor([3, 3, 4, 4], '20', 2, 2)]}),
-]
-GOLDEN_MAPPING[1]['index'] = 2
-
-MAPPING_V1 = {'table': {'index': 1}, 'fields': [
-    {'target': '项目', 'column': {'name': '名称'}},
-    {'target': '数量', 'column': {'index': 2}},
-]}
-
-
 class CollectDispatchTest(unittest.TestCase):
 
     def setUp(self):
         self.doc = _doc()
 
     def test_passthrough_golden(self):
-        """无 extraction_spec_json：老透传输出逐字段等于 C1 前的 golden。"""
-        self.assertEqual(collect.build(self.doc), GOLDEN_PASSTHROUGH)
+        self.assertEqual(collect.passthrough(self.doc), GOLDEN_PASSTHROUGH)
 
-    def test_explicit_v1_golden(self):
-        """spec_version=1 与缺省 v1 映射输出均等于 golden。"""
-        for mapping in (MAPPING_V1,
-                        dict(MAPPING_V1, spec_version=1)):
-            got = collect.build(self.doc, {'extraction_spec_json': mapping})
-            self.assertEqual(got, GOLDEN_MAPPING)
-
-    def test_page_lineage_uses_container_page_for_legacy_artifacts(self):
+    def test_page_lineage_uses_container_page(self):
         doc = {'pages': [
             {'index': page, 'tables': [{
                 'page': 1, 'headers': ['名称'],
@@ -119,19 +88,9 @@ class CollectDispatchTest(unittest.TestCase):
         self.assertEqual([2, 3], [r['lineage']['名称'][0]['page']
                                   for r in records])
 
-    def test_v2_dispatches_to_build_logic(self):
-        """spec_version=2 只走新引擎，不碰老分支。"""
-        sentinel = [{'sentinel': True}]
-        tpl = {'extraction_spec_json': {'spec_version': 2, 'fields': []}}
-        with patch.object(collect_logic, 'build_logic',
-                          return_value=sentinel) as stub:
-            got = collect.build(self.doc, tpl)
-        stub.assert_called_once_with(self.doc, tpl, document_map=None)
-        self.assertIs(got, sentinel)
-
-    def test_v2_empty_spec_is_passthrough(self):
-        """C4 起默认 row 策略在无 fields 时与老 passthrough 逐字段相等。"""
-        records = collect.build(self.doc, {'extraction_spec_json': {'spec_version': 2}})
+    def test_empty_logic_spec_matches_passthrough(self):
+        records = collect_logic.build_logic(
+            self.doc, {'extraction_spec_json': {'spec_version': 2}})
         self.assertEqual(records, GOLDEN_PASSTHROUGH)
 
 

@@ -87,7 +87,8 @@ class ResultRepositoryIsolationTest(unittest.TestCase):
                         'raw_text': '泵机'}]},
                     'review': {'state': 'confirmed'}}]
         with patch.object(content_db.db, 'connect', return_value=conn):
-            self.assertEqual(1, content_db.save_records(31, records))
+            self.assertEqual(1, content_db.save_records(
+                31, records, parse_fingerprint='fp-test'))
         deletes = [(sql, args) for sql, args in cur.calls
                    if sql.startswith('DELETE')]
         self.assertIn(('DELETE FROM c1_load_receipt'
@@ -100,6 +101,7 @@ class ResultRepositoryIsolationTest(unittest.TestCase):
         lineage_insert = next(args for sql, args in cur.calls
                               if sql.startswith('INSERT INTO c1_extract_record_lineage'))
         self.assertEqual((911, '设备名称', 1), lineage_insert[:3])
+        self.assertEqual('fp-test', lineage_insert[6])
         self.assertEqual(('UPDATE c1_extract_result SET record_count=%s,'
                           ' updated_at=NOW() WHERE id=%s', (1, 31)), cur.calls[-1])
         self.assertEqual(1, conn.commits)

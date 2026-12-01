@@ -9,7 +9,6 @@ for _p in (PARENT, ROOT):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
-from c1_structure import collect
 from c1_structure.collect_logic import apply_pipeline, build_logic
 from c1_structure.collect_logic.engine import _tables_by_ref
 

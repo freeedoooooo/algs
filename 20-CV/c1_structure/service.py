@@ -514,8 +514,7 @@ def run_extract(doc_id, force=False, rule_id=None, extract_result_id=None, *,
             reasons = (gate.get('blocking_errors') or []) + (gate.get('warnings') or [])
             raise errors.BadRequest('抽取门禁未通过：{}'.format('；'.join(reasons)))
         content_db.save_records(
-            result_id, recs, parse_fingerprint=document_map.fingerprint,
-            output=plan.get('output'), route_snapshot=route)
+            result_id, recs, parse_fingerprint=document_map.fingerprint)
         catalog.finish_extract_result(result_id, status='ready')
         catalog.set_state(doc_id, 'to_review', None)
     except Exception as exc:

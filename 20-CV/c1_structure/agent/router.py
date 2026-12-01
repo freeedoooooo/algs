@@ -1,11 +1,70 @@
 """文档路由：确定性特征候选优先，歧义交给用户澄清。"""
+import difflib
 import re
 
 from . import semantic
-_FINANCIAL = re.compile(r'资产负债|利润|现金流|股东权益|财务|报表|科目')
-_LICENSE = re.compile(r'营业执照|统一社会信用代码|社会信用代码')
-_FIELD_WORDS = re.compile(r'代码|名称|地址|电话|日期|金额|账号|开户|法定代表人|邮箱')
+
 _TABLE_WORDS = re.compile(r'表|报表|清单|明细|台账|记录')
+_FIELD_REQUEST = re.compile(r'(?:抽取|提取|读取|识别)(?:出|一下)?\s*(.+)$')
+_FIELD_PREFIX = re.compile(r'^.*?(?:中的|里的|当中|里面|里边|其中)\s*')
+_FIELD_SPLIT = re.compile(r'[、,，/]|以及?|和')
+_LABEL_NORMALIZE = re.compile(r'[\s：:，,。；;|]+')
+
+
+def _normalize_label(value):
+    return _LABEL_NORMALIZE.sub('', str(value or '')).casefold()
+
+
+def _requested_labels(prompt):
+    match = _FIELD_REQUEST.search(prompt or '')
+    if not match:
+        return []
+    value = _FIELD_PREFIX.sub('', match.group(1)).strip()
+    value = re.sub(r'^(?:其中|当中|里面|里边|中|里)(?:的)?\s*', '', value)
+    labels = []
+    for item in _FIELD_SPLIT.split(value):
+        item = re.sub(r'的(?:所有|全部)?(?:数据|内容|信息)$', '', item).strip(' ：:')
+        if not item or _TABLE_WORDS.search(item):
+            continue
+        if semantic.parse_requirement(item).get('period'):
+            continue
+        labels.append(item)
+    return list(dict.fromkeys(labels))
+
+
+def _label_candidates(text):
+    text = str(text or '').strip()
+    if not text:
+        return []
+    parts = [text]
+    parts.extend(re.split(r'[：:\s|]+', text))
+    return list(dict.fromkeys(part.strip(' ：:') for part in parts if part.strip(' ：:')))
+
+
+def _match_label(label, text):
+    needle = _normalize_label(label)
+    if len(needle) < 2:
+        return None
+    best = None
+    for candidate in _label_candidates(text):
+        normalized = _normalize_label(candidate)
+        if not normalized:
+            continue
+        windows = [candidate]
+        for size in range(max(2, len(needle) - 1), len(needle) + 3):
+            if size <= len(candidate):
+                windows.extend(candidate[i:i + size]
+                               for i in range(len(candidate) - size + 1))
+        for window in windows:
+            score = difflib.SequenceMatcher(None, needle, _normalize_label(window)).ratio()
+            if best is None or score > best[0]:
+                best = (score, window)
+    if best is None:
+        return None
+    threshold = 0.75 if len(needle) >= 6 else 0.8 if len(needle) >= 4 else 0.95
+    if best[0] < threshold:
+        return None
+    return best
 
 
 def _output(task_shape):
@@ -20,17 +79,12 @@ def _output(task_shape):
 
 
 def _document_types(doc, prompt, profiles):
-    text = ' '.join([prompt or ''] + [
-        (profile.get('title') or '') + ' ' +
-        ' '.join(profile.get('context') or []) for profile in profiles])
     types = []
-    if _FINANCIAL.search(text):
-        types.append({'code': 'financial_statement', 'label': '财务报表'})
-    if _LICENSE.search(text):
-        types.append({'code': 'business_license', 'label': '营业执照'})
-    if not types:
-        types.append({'code': 'generic_document', 'label': '通用文档'})
-    return types
+    if (doc or {}).get('pages'):
+        types.append({'code': 'form_document', 'label': '表单型文档'})
+    if profiles or (doc or {}).get('stitched_tables'):
+        types.append({'code': 'tabular_document', 'label': '表格型文档'})
+    return types or [{'code': 'generic_document', 'label': '通用文档'}]
 
 
 def _inside_box(inner, outer):
@@ -39,40 +93,47 @@ def _inside_box(inner, outer):
 
 
 def _field_targets(document_map, prompt):
-    labels = []
-    match = re.search(r'(?:抽取|提取|读取|识别)(?:出|一下)?\s*(.+)$', prompt or '')
-    if match:
-        value = re.sub(r'^(?:(?:其中|当中|里面|里边|中|里)(?:的)?|的)\s*',
-                       '', match.group(1)).strip()
-        for value in re.split(r'[、,，/]|以及?|和', value):
-            value = re.sub(r'的(?:所有|全部)?(?:数据|内容|信息)$', '', value).strip(' ：:')
-            if value and _FIELD_WORDS.search(value):
-                labels.append(value)
-    if not labels:
-        for value in re.findall(r'[\u4e00-\u9fff]{2,12}(?:代码|名称|地址|电话|日期|金额|账号|开户行|法定代表人)',
-                                prompt or ''):
-            if value not in labels:
-                labels.append(value)
-    targets = []
-    for page in document_map.pages:
-        page_no = page.get('index')
+    requested = _requested_labels(prompt)
+    if not requested:
+        return [], []
+    best_matches = {label: None for label in requested}
+    matched_pages = set()
+    for line in document_map.lines:
+        page_no = line.get('page')
         table_boxes = [table.get('bbox') for table in document_map.tables
                        if table.get('page') == page_no and table.get('bbox')]
-        texts = [line.get('text') or '' for line in document_map.lines
-                 if line.get('page') == page_no and not any(
-                     _inside_box(line.get('bbox'), box) for box in table_boxes)]
-        if not texts:
-            texts = [document_map.resolve('p{}:g1'.format(page_no)).get('text') or '']
-        if any(label in text for label in labels for text in texts):
-            targets.append({'source_id': 'p{}:g1'.format(page_no), 'kind': 'region',
-                            'role': 'form_instance'})
-    if labels and not targets:
-        for table in document_map.tables:
-            if any(label in str(header or '') for label in labels
-                   for header in table.get('headers') or []):
-                targets.append({'source_id': table['id'], 'kind': 'table',
-                                'role': 'record_source'})
-    return labels, targets
+        if any(_inside_box(line.get('bbox'), box) for box in table_boxes):
+            continue
+        for label in requested:
+            matched = _match_label(label, line.get('text'))
+            if matched is None:
+                continue
+            matched_pages.add(page_no)
+            if best_matches[label] is None or matched[0] > best_matches[label][0]:
+                best_matches[label] = matched
+    if matched_pages:
+        labels = [best_matches[label][1] if best_matches[label] else label
+                  for label in requested]
+        targets = [{'source_id': 'p{}:g1'.format(page_no), 'kind': 'region',
+                    'role': 'form_instance'} for page_no in sorted(matched_pages)]
+        return list(dict.fromkeys(labels)), targets
+    matched_tables = []
+    for table in document_map.tables:
+        for header in table.get('headers') or []:
+            for label in requested:
+                matched = _match_label(label, header)
+                if matched is None:
+                    continue
+                matched_tables.append(table['id'])
+                if best_matches[label] is None or matched[0] > best_matches[label][0]:
+                    best_matches[label] = matched
+    if matched_tables:
+        labels = [best_matches[label][1] if best_matches[label] else label
+                  for label in requested]
+        targets = [{'source_id': table_id, 'kind': 'table',
+                    'role': 'record_source'} for table_id in dict.fromkeys(matched_tables)]
+        return list(dict.fromkeys(labels)), targets
+    return [], []
 
 
 def route_document(doc, prompt, document_map, *, selected_source_id=None,
@@ -145,12 +206,14 @@ def route_document(doc, prompt, document_map, *, selected_source_id=None,
                             question='目标字段命中多张表，请选择目标表。')
         return decision
     if len(field_targets) > 1:
-        region_text = ' '.join((document_map.resolve(item['source_id']) or {}).get('text') or ''
-                               for item in field_targets)
-        if '营业执照' in prompt or '营业执照' in region_text:
+        region_texts = [(document_map.resolve(item['source_id']) or {}).get('text') or ''
+                        for item in field_targets]
+        complete_instances = bool(labels) and all(
+            all(label in text for label in labels) for text in region_texts)
+        if not complete_instances:
             decision.update({
                 'status': 'ambiguous', 'needs_clarification': True,
-                'question': '多页都可能包含营业执照字段，请确认是每页一份执照，还是一份执照跨页，避免重复建单。',
+                'question': '目标字段分布在多个页面区域，请确认是每页一份表单，还是一份表单跨页，避免重复或漏抽。',
                 'candidates': [{'task_shape': 'field_form',
                                 'targets': [item['source_id'] for item in field_targets],
                                 'reasons': ['一份跨页表单'], 'rejected': []},

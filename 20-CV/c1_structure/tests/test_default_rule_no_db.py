@@ -48,7 +48,7 @@ class TestDefaultRuleNoDb(unittest.TestCase):
             {'headers': ['名称'], 'rows': [['甲'], ['乙']],
              'cells': [[box(0)], [box(0)]], 'coord': {'space': 'source'}}
         ]}]}
-        recs = collect.build(doc, tpl)
+        recs = collect.passthrough(doc)
         self.assertEqual(len(recs), 2)
         self.assertEqual(recs[0]['values']['名称'], '甲')
 

@@ -9,7 +9,7 @@ for _p in (PARENT, ROOT):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
-from c1_structure.extract_mode import extraction_mode, uses_logic_engine
+from c1_structure.extract_mode import extraction_mode
 from c1_structure.store.catalog.rules import _extraction_spec
 from c1_structure.store.errors import BadRequest
 
@@ -20,20 +20,18 @@ class ExtractModeTest(unittest.TestCase):
             with self.subTest(mode=mode):
                 spec = {'extraction_mode': mode, 'fields': []}
                 self.assertEqual(mode, extraction_mode(spec))
-                self.assertEqual(mode != 'intelligent', uses_logic_engine(spec))
 
     def test_legacy_modes_keep_engine_boundaries(self):
         cases = [
-            ({'spec_version': 3}, 'intelligent', False),
-            ({'spec_version': 2, 'origin': 'simple'}, 'simple', True),
-            ({'spec_version': 2}, 'complex', True),
-            ({'spec_version': 1, 'fields': []}, 'simple', False),
-            ({}, 'simple', False),
+            ({'spec_version': 3}, 'intelligent'),
+            ({'spec_version': 2, 'origin': 'simple'}, 'simple'),
+            ({'spec_version': 2}, 'complex'),
+            ({'spec_version': 1, 'fields': []}, 'simple'),
+            ({}, 'simple'),
         ]
-        for spec, mode, logic in cases:
+        for spec, mode in cases:
             with self.subTest(spec=spec):
                 self.assertEqual(mode, extraction_mode(spec))
-                self.assertEqual(logic, uses_logic_engine(spec))
 
     def test_new_write_removes_legacy_markers(self):
         value = {'extraction_mode': 'simple', 'spec_version': 1,

@@ -323,7 +323,7 @@ def purge_records(extract_result_id):
         conn.close()
 
 
-def save_records(extract_result_id, records):
+def save_records(extract_result_id, records, *, parse_fingerprint=None):
     """原子替换单结果记录；只清当前结果及其 binding/receipt。"""
     if not isinstance(records, list):
         raise BadRequest('records 须为数组')
@@ -376,7 +376,8 @@ def save_records(extract_result_id, records):
                             (rid, key, seq, geo.get('source_kind') or 'cell',
                              geo.get('source_id') or '',
                              geo.get('anchor_role') or 'value',
-                             geo.get('parse_fingerprint'), geo.get('page'),
+                             geo.get('parse_fingerprint') or parse_fingerprint,
+                             geo.get('page'),
                              geo.get('space') or 'source',
                              json.dumps(geo['bbox']) if geo.get('bbox') is not None
                              else None, geo.get('raw_text'),
