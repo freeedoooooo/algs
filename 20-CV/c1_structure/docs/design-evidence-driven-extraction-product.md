@@ -1,6 +1,7 @@
 # 证据驱动的文档抽取：产品设计 + 技术契约
 
 > 状态：设计稿，尚未实施。更新日期：2026-12-01。
+> 本轮复审：补充生成结果的逐条证据契约；资源 ID、记录序号和算子列号统一 1 基；取消历史数据兼容，只验证最新链路。
 >
 > 本文把分类器、提取器、证据定位和入库接口收敛为一套可实施契约。当前阶段只重点解决“分类器 + 提取器”；规范、业务校验、置信度、人工复核和异常隔离后置。
 >
@@ -37,7 +38,7 @@
 
 - **重复表单不是第三种输出形状**，它是“表单记录列表”。
 - **自由文本不是第三种输出形状**，它是字段值来源或字段类型。
-- “总结”“改写”“生成结论”不是直接抽取，应标记为生成结果，不能伪装成原文抽取值。
+- “总结”“改写”“生成结论”不是直接抽取，应标记为生成结果，不能伪装成原文抽取值；但生成结果必须记录每条结论依据的原文证据。
 - 一份文档需要同时输出一张明细表和一个表单时，使用两条规则、两个抽取结果，不把两种记录结构塞进同一个结果。
 
 ### 2. 四个问题的明确结论
@@ -51,11 +52,13 @@
 | 提取表格全部数据 | `table_records` | `list[table_row]` | 每条表格记录映射为目标表一行 |
 | 提取合同中的违约条款原文 | `text_selection` | `form`，字段为长文本 | 映射到目标表的 `TEXT` 列 |
 | 提取每份合同中的甲方、乙方和违约条款 | `repeated_forms` 或 `list[form]` | `list[form]` | 每份合同映射为目标表一行 |
-| 总结这份合同的风险 | 生成任务，不属于直接抽取 | 单独的生成结果 | 本期不承诺自动入库 |
+| 总结这份合同的风险 | 生成任务，不属于直接抽取 | 单独的生成结果，逐条结论绑定证据 | 本期不承诺自动入库 |
+
+生成结果使用独立的 `GeneratedResult` 契约：总结文本是生成值，`claims[].evidence_refs` 指向原文证据，`basis` 保存解析后的完整锚点。这样既知道“这是模型生成的”，也知道“每句话依据哪几段原文”。没有证据支撑的结论必须删除或标记为无依据，不能混入 RecordSet。
 
 “自由文本”可以继续作为路由候选，因为它能提醒规划器不要强行套表格；但进入执行和入库层之前，必须落成一个明确字段，例如“违约条款”“备注”“异常描述”。
 
-执行层增加通用的 `form_instances` 记录迭代策略：`field_form` 选择一个文档或区域实例，`repeated_forms` 选择多个页面或区域实例。它只是记录切分方式，不是第三种输出形状；现有 `row/key_value/group_by/one_per_page` 继续兼容。
+执行层增加通用的 `form_instances` 记录迭代策略：`field_form` 选择一个文档或区域实例，`repeated_forms` 选择多个页面或区域实例。它只是记录切分方式，不是第三种输出形状。新版本只保留 `row/key_value/group_by/one_per_page/form_instances` 的明确语义，不为旧规则增加兼容分支。
 
 入库层不关心原文开始是表格还是自由文本，只关心三件事：
 
@@ -65,25 +68,50 @@
 
 长文本应映射到 `TEXT` 列。若内容很长、需要独立检索或独立授权，应显式配置独立内容表；系统不自动拆表，也不自动建表。
 
-#### 2.2 `p1:t1:r3:c2` 从哪里来，有什么用
+#### 2.2 `p1:t1:r3:c2` 从哪里来，有什么用，旧格式又是什么
 
 它不是某个商业产品的专有格式，而是常见的“资源层级地址”设计：用路径表达父子资源，类似页面 → 表格 → 行 → 单元格。
 
-项目现有代码已经有相同思路。`agent/semantic.py:83` 的 `_table_id()` 已生成 `p2.t1`、`stitched.t0` 这类表格引用；现有血缘也保存页码、表序号和单元格坐标。
+**旧格式当前长这样：**
 
-本文建议把这一思路统一扩展为：
+`agent/semantic.py:83` 的 `_table_id()` 生成两种点号 ID：
 
 ```text
-p1          第 1 页
-p1:b2       第 1 页的第 3 个版面块
-p1:t1       第 1 页的第 2 张表
-p1:t1:r3:c2 第 1 页第 2 张表第 4 行第 3 列
-s0          第 1 张跨页合并表
-s0:r3:c2    跨页合并表的单元格，实际页码由单元格自己的 page 决定
-p1:g4       第 1 页的第 5 个文本区域
+p2.t1          页面表中的表格引用
+stitched.t0    跨页合并表引用
 ```
 
-索引统一采用 **0 基**，页码从 1 开始。新的冒号格式与旧点号格式通过映射兼容，旧格式只作为展示兼容，不再作为长期主键。
+旧格式有两个容易误解的地方：
+
+1. 它只定位到表格，不定位到单元格；
+2. 它的数字来自候选表的 **0 基全局序号**，不是页面内的 1 基序号。`p2.t1` 应理解为“第 2 页来源的、候选列表中第 2 张表”，不能直观理解成“第 2 页第 2 张表”。
+
+旧血缘也没有单元格 ID，而是把位置拆成多个字段：
+
+```json
+{
+  "page": 2,
+  "table_index": 1,
+  "table_scope": "page",
+  "cell_bbox": [80, 220, 600, 260],
+  "raw_text": "上年年末余额"
+}
+```
+
+**新版本统一改成冒号格式，所有数字统一从 1 开始：**
+
+```text
+p1             第 1 页
+p1:b3          第 1 页的第 3 个版面块
+p1:t1          第 1 页的第 1 张表
+p1:t1:r3:c2    第 1 页第 1 张表的第 3 行第 2 列
+p1:l1          第 1 页的第 1 个文本行
+s1             第 1 张跨页合并表
+s1:r3:c2       跨页合并表的第 3 行第 2 列，实际页码由单元格 page 决定
+p1:g4          第 1 页的第 4 个文本区域
+```
+
+新格式中，页码、块号、表号、行号、列号、行 ID、区域号、合并表号和记录序号全部采用 **1 基**。执行算子参数中的 `column.index`、`row_filter.column.index` 也统一使用 1 基，不再出现“ID 从 1 开始、算子下标从 0 开始”的双轨规则。
 
 这个 ID 的作用是：
 
@@ -98,7 +126,7 @@ p1:g4       第 1 页的第 5 个文本区域
 (parse_fingerprint, source_id)
 ```
 
-重新解析后，即使 local ID 相同，只要解析指纹变化，旧证据也不能静默绑定到新解析结果。
+重新解析后，即使 local ID 相同，只要解析指纹变化，旧证据也不能静默绑定到新解析结果。按照探索阶段“轻装上阵”的决定，新版本不兼容旧点号 ID，也不做旧格式映射；新版本直接重新解析、重新规划和重新抽取。
 
 #### 2.3 资料 34 的“彻底解决”如何定义
 
@@ -113,7 +141,7 @@ p1:g4       第 1 页的第 5 个文本区域
 3. 单文档执行计划可以保存具体的 `p2:t1`、行筛选条件和字段映射，因为那是本次计划快照，不是通用规则；
 4. 最终确认依赖选择器唯一命中、字段映射、行范围诊断和证据完整性，不依赖某个魔法分数单独放行；
 5. OCR 把“合并”识别成“合井”、标题缺失、增加相似报表时，仍能通过多证据判断或进入澄清；
-6. 历史规则快照和结果快照不被改写；
+6. 本次执行的规则、计划和结果快照保持同一解析指纹，重跑时不混用旧计划；
 7. 用自动化审计和扰动回归证明样本特征没有重新溜进生产逻辑。
 
 因此，资料 34 的具体表 ID 可以出现在 **ExtractionPlan 和测试夹具** 中，但不能出现在 **RuleTemplate、评分公式、路由规则或执行器分支** 中。
@@ -203,6 +231,8 @@ flowchart TD
 
 证据完整只说明“值来自哪里”，不代表 OCR 一定识别正确，也不代表业务一定成立。业务正确性由后续校验和人工复核负责。
 
+如果用户要求生成总结，结果页使用独立的“结论—证据”视图：每条结论展示引用的原文块、单元格或文本区域。生成值不进入表单/列表的业务字段，也不自动入库。
+
 ### 5. 当前阶段明确不做
 
 - 不执行模型生成的任意 Python 或 Shell；
@@ -212,7 +242,7 @@ flowchart TD
 - 不自动拆分为多个入库目标；
 - 不实现统一社会信用代码、金额勾稽等业务校验；
 - 不建设人工复核队列、异常隔离和质量看板；
-- 不把模型总结当作原文抽取值。
+- 本期不实现总结生成，只保留 `GeneratedResult` 的证据契约。
 
 ---
 
@@ -273,12 +303,12 @@ parse.json
       "space": "source",
       "text_count": 86,
       "block_count": 12,
-      "table_ids": ["p1:t0", "p1:t1"]
+      "table_ids": ["p1:t1", "p1:t2"]
     }
   ],
   "blocks": [
     {
-      "id": "p1:b2",
+      "id": "p1:b3",
       "page": 1,
       "role": "text",
       "bbox": [120, 80, 900, 140],
@@ -287,7 +317,7 @@ parse.json
   ],
   "lines": [
     {
-      "id": "p1:l0",
+      "id": "p1:l1",
       "page": 1,
       "bbox": [120, 80, 900, 140],
       "box": [[120, 80], [900, 80], [900, 140], [120, 140]],
@@ -321,13 +351,14 @@ parse.json
 约束：
 
 - 上述 JSON 为节省篇幅只展示部分页、块和表，实际响应包含当前解析的全部资源；
+- 所有资源 ID 的数字段统一使用 1 基索引；
 - `parse_fingerprint` 由原件 SHA-256、解析器版本、解析参数和规范化后的结构内容共同计算；
 - 指纹计算排除耗时、运行时间等易变字段；
 - ID 只在同一解析指纹内有效；
 - 块、表、区域都保留 `page`、`space` 和 `bbox`；
 - 文本行保留原始四点 `box`，同时提供由其计算的轴对齐 `bbox`；
 - 区域可以是页、块、表或相邻文本的确定性组合；几何区域的 ID 由页码和量化 bbox 生成，区域定义随计划快照保存；
-- 跨页合并表使用 `s0`，其单元格实际页码来自单元格 `page`；
+- 跨页合并表使用 `s1`，其单元格实际页码来自单元格 `page`；
 - 摘要只放标题、表头、少量样例和计数，不把整份文档无界塞给模型；
 - DocumentMap 可由 parse.json 随时重建，不增加 `c1_parse_run`。
 
@@ -401,7 +432,7 @@ parse.json
   "fields": [
     {
       "target": "项目",
-      "pipeline": [{"op": "cell", "source": "main", "column": {"index": 0}}]
+      "pipeline": [{"op": "cell", "source": "main", "column": {"index": 1}}]
     }
   ],
   "records": {
@@ -447,12 +478,12 @@ parse.json
   "fields": [
     {
       "target": "项目",
-      "pipeline": [{"op": "cell", "source": "main", "column": {"index": 0}}]
+      "pipeline": [{"op": "cell", "source": "main", "column": {"index": 1}}]
     }
   ],
   "row_filter": {
     "where": [
-      {"column": {"index": 0}, "op": "date_between", "start": "2025-01-01", "end": "2025-06-30"}
+      {"column": {"index": 1}, "op": "date_between", "start": "2025-01-01", "end": "2025-06-30"}
     ]
   },
   "gate": {"status": "passed", "blocking_errors": []}
@@ -463,11 +494,11 @@ parse.json
 
 ### 11. `RecordSet` 标准输出契约
 
-继续使用 `c1-structure-records/1`，以可选扩展字段保持旧数据兼容。
+新版本使用 `c1-structure-records/2`。本阶段不兼容旧 records 契约，统一采用 1 基记录序号、标准输出形状和完整证据字段。
 
 ```json
 {
-  "schema": "c1-structure-records/1",
+  "schema": "c1-structure-records/2",
   "extract_result_id": 60,
   "parse_fingerprint": "sha256:...",
   "output": {
@@ -481,7 +512,7 @@ parse.json
   },
   "records": [
     {
-      "index": 0,
+      "index": 1,
       "record_kind": "form",
       "values": {
         "企业名称": "示例公司",
@@ -501,7 +532,6 @@ parse.json
             "page": 1,
             "space": "source",
             "bbox": [1100, 180, 2300, 230],
-            "cell_bbox": [1100, 180, 2300, 230],
             "raw_text": "示例公司",
             "input_refs": [],
             "transforms": [{"op": "trim", "args": {}}]
@@ -516,7 +546,6 @@ parse.json
             "page": 1,
             "space": "source",
             "bbox": [1100, 260, 2300, 310],
-            "cell_bbox": [1100, 260, 2300, 310],
             "raw_text": "913XXXXXXXXXXXXXX",
             "input_refs": [],
             "transforms": [{"op": "trim", "args": {}}]
@@ -542,7 +571,7 @@ parse.json
       "name": "示例资料.pdf",
       "records": [
         {
-          "index": 0,
+          "index": 1,
           "record_kind": "form",
           "values": {
             "企业名称": "示例公司",
@@ -562,7 +591,6 @@ parse.json
                 "page": 1,
                 "space": "source",
                 "bbox": [1100, 180, 2300, 230],
-                "cell_bbox": [1100, 180, 2300, 230],
                 "raw_text": "示例公司",
                 "input_refs": [],
                 "transforms": [{"op": "trim", "args": {}}]
@@ -577,7 +605,6 @@ parse.json
                 "page": 1,
                 "space": "source",
                 "bbox": [1100, 260, 2300, 310],
-                "cell_bbox": [1100, 260, 2300, 310],
                 "raw_text": "913XXXXXXXXXXXXXX",
                 "input_refs": [],
                 "transforms": [{"op": "trim", "args": {}}]
@@ -624,7 +651,6 @@ parse.json
 | `page` | 是 | 实际来源页码 |
 | `space` | 是 | `source/rectified` |
 | `bbox` | 是 | 当前坐标空间中的 `[x0,y0,x1,y1]` |
-| `cell_bbox` | 兼容保留 | 与 `bbox` 相同，旧前端和旧接口继续使用 |
 | `raw_text` | 是 | OCR 或文本层原文 |
 | `input_refs` | 派生值必填 | 输入证据 ID 列表 |
 | `transforms` | 派生值必填 | 按执行顺序记录的转换算子及参数 |
@@ -641,6 +667,66 @@ KV 抽取通常保留两个锚点：
 ```
 
 前端可以同时高亮标签和值，但业务值必须来自 `value` 锚点。
+
+#### 12.1 `GeneratedResult`：生成结果也必须有依据
+
+总结、改写和风险分析使用独立契约，不写入 RecordSet 的 `values`。每条结论必须引用至少一条原文证据；无法找到依据的结论不进入最终生成结果。
+
+```json
+{
+  "schema": "c1-generated-result/1",
+  "kind": "risk_summary",
+  "value": "合同约定的违约责任不够明确，建议补充具体赔偿计算方式。",
+  "claims": [
+    {
+      "claim_id": "c1",
+      "text": "违约责任约定不明确",
+      "status": "supported",
+      "evidence_refs": ["p2:b5", "p2:t1:r3:c2"]
+    },
+    {
+      "claim_id": "c2",
+      "text": "建议补充赔偿计算方式",
+      "status": "supported",
+      "evidence_refs": ["p2:b5"]
+    }
+  ],
+  "basis": {
+    "p2:b5": {
+      "source_kind": "block",
+      "source_id": "p2:b5",
+      "parse_fingerprint": "sha256:...",
+      "page": 2,
+      "space": "source",
+      "bbox": [100, 300, 900, 520],
+      "raw_text": "违约方应承担相应责任。"
+    },
+    "p2:t1:r3:c2": {
+      "source_kind": "cell",
+      "source_id": "p2:t1:r3:c2",
+      "parse_fingerprint": "sha256:...",
+      "page": 2,
+      "space": "source",
+      "bbox": [80, 220, 600, 260],
+      "raw_text": "违约责任"
+    }
+  },
+  "generation": {
+    "model": "configured-model",
+    "prompt_version": "risk-summary-v1",
+    "created_at": "2026-12-01T08:00:00Z"
+  },
+  "warnings": []
+}
+```
+
+约束：
+
+- `claims[].evidence_refs` 只能引用当前解析指纹下可解析的证据；
+- `basis` 保存完整锚点，避免只有 ID、没有原文；
+- 生成值不能伪装成抽取值，也不能自动写入业务表；
+- 聊天场景可暂存到现有 `c1_chat_message.payload_json`，本期不新增生成结果表；
+- 本期只保留契约，不实现总结模型或生成 API。
 
 ### 13. `GateResult` 结构门禁契约
 
@@ -700,7 +786,7 @@ KV 抽取通常保留两个锚点：
 
 ### 14. 总体原则
 
-本期优先扩展现有 JSON/文本字段和结果快照，不新增表：
+新版本直接使用最终表结构，不建设历史兼容层、双读双写或旧数据迁移：
 
 - 不增加 `c1_extract_plan`；
 - 不增加 `c1_parse_run`；
@@ -709,7 +795,7 @@ KV 抽取通常保留两个锚点：
 - 不改变“同一文档同一规则只保留一个当前结果”；
 - 不改变“一个抽取结果最多绑定一个入库目标”。
 
-数据库继续是唯一事实源。历史 `rule_snapshot_json`、`values_json`、`original_json` 和血缘不被静默改写。
+数据库继续是唯一事实源。本次执行的 `rule_snapshot_json`、`route_snapshot_json`、`plan_snapshot_json`、`values_json`、`original_json` 和血缘必须保持同一解析指纹。
 
 ### 15. `c1_extract_rule`
 
@@ -764,33 +850,23 @@ KV 抽取通常保留两个锚点：
 
 ### 16. `c1_extract_result`
 
-建议新增以下列，全部可为空以兼容历史结果：
+新版本 `c1_extract_result` 直接包含以下快照字段：
 
 | 列 | 类型 | 说明 |
 |---|---|---|
 | `route_snapshot_json` | JSON | 本次路由决策快照 |
 | `plan_snapshot_json` | JSON | 本次 ExtractionPlan 快照 |
-| `parse_fingerprint` | `char(64)` 或 `varchar(80)` | 计划绑定的解析指纹；允许带 `sha256:` 前缀 |
+| `parse_fingerprint` | `varchar(80)` | 计划绑定的解析指纹，带 `sha256:` 前缀 |
 | `gate_result_json` | JSON | 本次结构门禁结果 |
 
 现有字段继续使用：
 
 | 列 | 说明 |
 |---|---|
-| `rule_snapshot_json` | 执行时完整规则快照，历史结果不改写 |
+| `rule_snapshot_json` | 执行时完整规则快照，本次执行不再修改 |
 | `status` | `pending/running/ready/failed`，门禁未通过不进入 `ready` |
 | `record_count` | 当前记录数 |
 | `error` | 执行或门禁失败原因 |
-
-空库基线 DDL 增量示例：
-
-```sql
-ALTER TABLE `c1_extract_result`
-  ADD COLUMN `route_snapshot_json` json DEFAULT NULL COMMENT '本次路由决策快照',
-  ADD COLUMN `plan_snapshot_json` json DEFAULT NULL COMMENT '本次抽取计划快照',
-  ADD COLUMN `parse_fingerprint` varchar(80) DEFAULT NULL COMMENT '计划绑定的解析指纹',
-  ADD COLUMN `gate_result_json` json DEFAULT NULL COMMENT '结构门禁结果';
-```
 
 执行顺序：
 
@@ -804,18 +880,13 @@ ALTER TABLE `c1_extract_result`
 
 ### 17. `c1_extract_record`
 
-建议增加一个 JSON  payload 列：
+建议增加一个 JSON payload 列：
 
 | 列 | 类型 | 说明 |
 |---|---|---|
 | `derivation_json` | JSON | 字段级输入证据和转换链 |
 
-现有 `values_json`、`original_json`、`review_reason_json` 保持不变。
-
-```sql
-ALTER TABLE `c1_extract_record`
-  ADD COLUMN `derivation_json` json DEFAULT NULL COMMENT '字段输入证据与转换链';
-```
+`values_json`、`original_json`、`review_reason_json` 继续承担当前值、原值和审核原因；`record_index` 从 1 开始，与 API 中的 `records[].index` 一致。
 
 ```json
 {
@@ -833,42 +904,37 @@ ALTER TABLE `c1_extract_record`
 
 ### 18. `c1_extract_record_lineage`
 
-现有列保留，增加通用证据定位列：
+新版本直接使用统一证据结构，不再保留 `table_index/table_scope/cell_bbox` 等旧定位字段：
 
-| 新列 | 类型 | 说明 |
+| 列 | 类型 | 说明 |
 |---|---|---|
-| `source_kind` | `varchar(16)` | `cell/row/block/text_line/region/page/derived` |
-| `source_id` | `varchar(160)` | DocumentMap 资源 ID |
-| `anchor_role` | `varchar(16)` | `value/label/input` |
-| `parse_fingerprint` | `varchar(80)` | 该证据对应的解析指纹 |
+| `record_id` | bigint | 所属抽取记录 |
+| `field_name` | varchar(128) | 中文字段名 |
+| `region_seq` | int | 证据顺序，从 1 开始 |
+| `source_kind` | varchar(16) | `cell/row/block/text_line/region/page/derived` |
+| `source_id` | varchar(160) | DocumentMap 资源 ID |
+| `anchor_role` | varchar(16) | `value/label/input` |
+| `parse_fingerprint` | varchar(80) | 该证据对应的解析指纹 |
+| `page` | int | 实际来源页码，从 1 开始 |
+| `space` | varchar(16) | `source/rectified` |
+| `bbox` | varchar(128) | `[x0,y0,x1,y1]` JSON 字符串 |
+| `raw_text` | text | OCR 或文本层原文 |
 | `input_refs_json` | JSON | 派生值输入 ID |
 | `transforms_json` | JSON | 转换链 |
 
-继续复用 `cell_bbox` 作为通用 bbox 存储，API 同时暴露 `bbox` 和旧字段 `cell_bbox`。这是为了兼容现有前端和溯源接口，避免为改名字段再做一轮无价值迁移。
+唯一键为 `(record_id, field_name, region_seq)`，`region_seq` 从 1 开始。
 
-```sql
-ALTER TABLE `c1_extract_record_lineage`
-  ADD COLUMN `source_kind` varchar(16) DEFAULT NULL COMMENT '证据资源类型',
-  ADD COLUMN `source_id` varchar(160) DEFAULT NULL COMMENT 'DocumentMap 资源 ID',
-  ADD COLUMN `anchor_role` varchar(16) DEFAULT NULL COMMENT 'value/label/input',
-  ADD COLUMN `parse_fingerprint` varchar(80) DEFAULT NULL COMMENT '证据解析指纹',
-  ADD COLUMN `input_refs_json` json DEFAULT NULL COMMENT '派生值输入证据',
-  ADD COLUMN `transforms_json` json DEFAULT NULL COMMENT '字段转换链';
-```
+### 19. 新版本切换原则
 
-### 19. 历史兼容规则
+本期不兼容历史数据，也不设计旧格式映射、默认值推断或双读层：
 
-| 历史数据 | 兼容行为 |
-|---|---|
-| 旧规则没有 `task_shape` | 按旧 `records.strategy` 推断；无法推断则为 `unknown`，不静默当作新路由 |
-| 旧规则没有 `output.shape` | 旧 `row/key_value/group_by/one_per_page` 结果按 `list` 展示；单页 KV 可兼容展示为表单 |
-| 旧结果没有路由和计划快照 | API 返回 `null`，页面显示“历史结果无计划快照” |
-| 旧结果没有解析指纹 | 显示“历史结果无解析指纹”，不伪造指纹 |
-| 旧血缘没有 `source_kind/source_id` | 有表信息时兼容为 `cell`，ID 为空；前端退回页码和 bbox |
-| 旧结果没有门禁 | 返回 `not_evaluated`，不能显示为“新门禁已通过” |
-| 旧点号表格 ID | 读取时映射展示，不批量改写历史快照 |
+- 旧点号 ID 不转换，直接重新解析；
+- 旧规则不自动升级，直接按新契约重新生成；
+- 旧抽取结果不混入新结果，直接重新抽取；
+- 旧血缘不回填，直接由新执行器生成；
+- 新环境以最新表结构和最新契约为准，验证通过后再逐步替换旧环境。
 
-本期不升级 `c1-structure-records/1` 的主版本。新增字段均为可选；只有当未来出现不兼容字段语义时，才引入新契约版本。
+这样可以把实现范围收敛到一条最新链路，避免为探索阶段付出长期兼容成本。
 
 ---
 
@@ -966,10 +1032,10 @@ Content-Type: application/json
     "sources": [{"ref": "main", "source_kind": "table", "source_id": "p2:t1"}],
     "record_unit": "table_row",
     "fields": [
-      {"target": "项目", "pipeline": [{"op": "cell", "source": "main", "column": {"index": 0}}]}
+      {"target": "项目", "pipeline": [{"op": "cell", "source": "main", "column": {"index": 1}}]}
     ],
     "row_filter": {
-      "where": [{"column": {"index": 0}, "op": "date_between", "start": "2025-01-01", "end": "2025-06-30"}]
+      "where": [{"column": {"index": 1}, "op": "date_between", "start": "2025-01-01", "end": "2025-06-30"}]
     }
   },
   "gate": {
@@ -980,10 +1046,10 @@ Content-Type: application/json
   },
   "sample_records": [
     {
-      "index": 0,
+      "index": 1,
       "values": {"项目": "上年年末余额"},
       "lineage": {
-        "项目": [{"source_id": "p2:t1:r1:c0", "page": 2, "bbox": [80, 220, 600, 260], "raw_text": "上年年末余额"}]
+        "项目": [{"source_id": "p2:t1:r1:c1", "page": 2, "bbox": [80, 220, 600, 260], "raw_text": "上年年末余额"}]
       }
     }
   ]
@@ -1017,7 +1083,7 @@ POST /api/extract-rules
     "task_shape": "table_records",
     "selector_policy": {"mode": "semantic_multi_evidence", "require_unique": true},
     "records": {"strategy": "row", "source_ref": "main"},
-    "fields": [{"target": "项目", "pipeline": [{"op": "cell", "source": "main", "column": {"index": 0}}]}]
+    "fields": [{"target": "项目", "pipeline": [{"op": "cell", "source": "main", "column": {"index": 1}}]}]
   },
   "reference_doc_ids_json": [34],
   "validation_report_json": {"dry_run": {"record_count": 15}, "gate": {"status": "passed"}}
@@ -1081,11 +1147,11 @@ POST /api/sources/34/extract
     "status": "ready",
     "parse_fingerprint": "sha256:...",
     "route_snapshot": {"task_shape": "repeated_forms", "status": "confirmed"},
-    "plan_snapshot": {"sources": [{"ref": "main", "source_id": "p1:t0"}]},
+    "plan_snapshot": {"sources": [{"ref": "main", "source_id": "p1:t1"}]},
     "gate_result": {"status": "passed", "blocking_errors": []}
   },
   "record_set": {
-    "schema": "c1-structure-records/1",
+    "schema": "c1-structure-records/2",
     "output": {"shape": "list", "item_kind": "form", "record_unit": "form_instance"},
     "records": []
   },
@@ -1103,7 +1169,6 @@ POST /api/sources/34/extract
 | `404` | `not_found` | 文档、规则或结果不存在 |
 | `409` | `parse_fingerprint_mismatch` | 当前解析与计划快照不一致 |
 | `409` | `selector_not_unique` | 目标表或目标区域不再唯一 |
-| `409` | `result_not_replayable` | 旧结果没有计划快照，不能按新流程重跑 |
 | `422` | `gate_blocked` | 结构门禁阻断 |
 | `422` | `clarification_required` | 需要用户选择候选 |
 | `503` | `dependency_unavailable` | 数据库或必要模型服务不可用 |
@@ -1138,11 +1203,11 @@ POST /api/sources/34/extract
 
 | 模块 | 改造内容 |
 |---|---|
-| `agent/semantic.py` | 保留表格画像、期间解析和通用匹配；移除规划器对 `row` 的强制；旧 `_table_id` 接入 DocumentMap |
+| `agent/semantic.py` | 保留表格画像、期间解析和通用匹配；移除规划器对 `row` 的强制；旧 `_table_id` 由 DocumentMap 的 1 基冒号 ID 替代 |
 | `agent/rule_author.py` | 改为 `route → plan → materialize rule → dry-run/gate`；不再先让模型自由生成完整规则 |
 | `agent/validate.py` | 复用现有 `dry_run` 和锚点覆盖率，升级为 GateResult；区分结构问题和业务问题 |
 | `agent/rule_reuse.py` | 复用前检查任务形态、输出形状、选择策略和文档匹配；不复用文档专属计划 |
-| `collect.py` | 扩展 `_anchor`，写入 source ID、指纹、角色和空间；保留旧字段 |
+| `collect.py` | 重写 `_anchor`，统一写入 source ID、指纹、角色、空间和 bbox，不保留旧定位字段 |
 | `collect_logic/_common.py` | 统一 EvidenceAnchor 构造和去重 |
 | `collect_logic/engine.py` | 记录增加 `record_kind`、`derivation`；增加 `form_instances` 实例迭代，允许表单和列表标准输出 |
 | `collect_logic/ops/source.py` | `block/region_text/page_text/row/cell` 产生通用证据 |
@@ -1160,72 +1225,82 @@ POST /api/sources/34/extract
 
 | 测试层 | 必测内容 |
 |---|---|
-| DocumentMap 单测 | ID 唯一、0 基索引、跨页表、指纹稳定性 |
+| DocumentMap 单测 | ID 唯一、1 基索引、跨页表、指纹稳定性 |
 | 路由单测 | 文档类型与任务形态分离、候选澄清、无标题文档 |
 | 规划器单测 | 表格、表单、重复表单、文本字段四类计划 |
-| 执行器单测 | 旧 spec 兼容、KV 双锚点、派生输入、空值规则 |
+| 执行器单测 | 1 基列号、KV 双锚点、派生输入、空值规则 |
 | 门禁单测 | 无证据、错指纹、重复选择器、形状不符、未注册算子 |
-| 存储单测 | 新列往返、历史空值兼容、原子替换、人工编辑不改原值 |
+| 存储单测 | 新结构往返、原子替换、人工编辑不改原值和证据 |
 | API 测试 | 预览不写库、执行保存快照、重跑指纹冲突、错误码 |
 | UI 测试 | 表单/列表展示、原文高亮、矫正图切换、澄清流程 |
 | 硬编码审计 | 生产代码和可复用规则不含样本 ID、OCR 字符串、固定位置 |
+| 生成结果契约测试 | 每条结论至少一个证据，basis 可解析，无依据结论不输出 |
 | 扰动回归 | 标题变化、OCR 错字、相似表、跨页表、无标题、版式变化 |
 
 ---
 
-## 第七部分：两个 bad case 的目标行为
+## 第七部分：两个目标 case 的方案复查
 
-### 31. 资料 34：合并股东权益变动表
+### 31. 资料 34：抽取 2024 年上半年所有数据
 
 原始需求：
 
-> 抽取 合并股东权益变动表 25年上半年的所有数据
+> 抽取 合并股东权益变动表 2024年上半年的所有数据
 
-目标路由：
+**复查结论：目标方案在契约层面可以满足，但当前尚未实现，不能宣称已经实测通过。** 关键不是把 2025 改成 2024，而是期间必须作为通用参数进入路由、规划和门禁。
+
+实现逻辑：
+
+1. Paddle 解析后生成 DocumentMap，所有资源使用 1 基冒号 ID，并计算解析指纹。
+2. 需求解析把“2024年上半年”转为 `2024-01-01` 至 `2024-06-30`，不把年份写进代码。
+3. 路由综合表标题、表头、上下文、报表口径和期间特征生成候选；“合并”与“合井”只作为当前 OCR 证据，不写成固定选择器。
+4. 只有唯一目标表通过时才确认；如果合并表和单体表都有 2024 年数据，必须利用口径证据区分，证据不足则澄清。
+5. 规划器检查实际布局并编译具体行/列策略：
+   - 期间作为行标签：定位 `2024年1月1日` 与 `2024年6月30日`，保留两者及中间全部行；
+   - 期间作为列：选择 2024 年上半年对应列；
+   - 每行有业务日期：使用 `date_between(2024-01-01, 2024-06-30)`。
+6. “所有数据”展开为目标期间内的全部业务字段。多层表头保留完整路径，辅助空列和序号列按字段契约排除。
+7. 干跑检查首行、末行、中间行、字段数和样例；记录数由文档决定，不把 15 行写死。
+8. 结构门禁检查目标唯一、期间边界、输出形状、字段映射和每个值的单元格证据。
+9. 执行器生成 `list[table_row]`，计划快照保存本次具体 source ID 和期间条件。
+
+如果文档中不存在 2024 年期间证据，门禁必须阻断并提示“目标期间不存在或无法定位”，不能静默返回 2025 年数据。
+
+假设目标表恰好是第 2 页第 1 张表，计划片段可示意为：
 
 ```json
 {
-  "document_types": [{"code": "financial_statement", "label": "财务报表"}],
   "task_shape": "table_records",
-  "output": {"shape": "list", "item_kind": "table_row", "record_unit": "table_row"}
+  "output": {"shape": "list", "item_kind": "table_row", "record_unit": "table_row"},
+  "sources": [{"ref": "main", "source_kind": "table", "source_id": "p2:t1"}],
+  "period": {"start": "2024-01-01", "end": "2024-06-30"},
+  "row_filter": {
+    "kind": "period_block",
+    "period": {"start": "2024-01-01", "end": "2024-06-30"},
+    "label_column": {"index": 1}
+  }
 }
 ```
 
-目标计划：
+这里的 `p2:t1` 只是示例，实际 ID 必须由 DocumentMap 得出。
 
-- 通过标题、表头、上下文、期间和口径等多重证据定位目标表；
-- 不把“合井”或“合并”其中一个 OCR 字符串写成固定选择器；
-- 将“25年上半年”通过通用时间解析转为 2025-01-01 至 2025-06-30；
-- 根据实际布局选择行区间或日期条件；
-- 保留目标期间内全部明细和小计，不遗漏中间行；
-- 展开多层表头，保留中文字段名；
-- 为每个值保存单元格证据。
-
-验收结果：
+验收重点：
 
 | 项目 | 要求 |
 |---|---|
 | 目标表 | 选中合并股东权益变动表，不混入单体或无关表 |
-| 记录数 | 目标期间 15 行 |
-| 字段数 | 10 个字段 |
-| 首行 | 2025 年 1 月 1 日期初/上年年末余额行 |
-| 末行 | 2025 年 6 月 30 日期末余额行 |
-| 中间行 | 全部保留，无截断 |
-| 血缘 | 全部指向正确页面、表格和单元格 |
-| 规则 | 不含资料号、文件名、页码、表序号、行号和“合井” |
-| 计划快照 | 可以包含本次具体 source ID 和行筛选条件 |
-| 历史快照 | 不改写 |
+| 期间 | 只包含 2024-01-01 至 2024-06-30 |
+| 记录数 | 由实际期间块决定，不硬编码 15 行 |
+| 字段 | 覆盖目标期间全部业务列；版式不变时预期仍为 10 个字段 |
+| 首尾边界 | 首行和末行与 2024 年期间标签一致 |
+| 中间行 | 全部保留，无截断、无其他期间混入 |
+| 血缘 | 全部指向正确页面、表格、1 基行号列号和 bbox |
+| 规则 | 不含资料号、文件名、固定页码、表号、行号和样本 OCR 字符串 |
+| 计划快照 | 可以包含本次具体 source ID 和期间条件 |
 
-必须额外报告：
+原来的 2025 年上半年需求继续作为回归样本，但生产逻辑不能区分 2024 和 2025。
 
-- 原始用户话术；
-- 文档上下文和候选表；
-- 实际 RouteDecision；
-- 实际 ExtractionPlan；
-- 门禁结果；
-- 验证层级：单测、干跑、真实产物还是页面验收。
-
-### 32. 营业执照扫描件
+### 32. 营业执照：抽取企业名称和社会信用代码
 
 原始样本：`C:\Users\Administrator\Desktop\bad_case\营业执照 - 扫描图.pdf`。已确认该 PDF 为 5 页图片页，没有可提取文本层。
 
@@ -1233,27 +1308,54 @@ POST /api/sources/34/extract
 
 > 提取企业名称和统一社会信用代码。
 
-目标路由：
+**复查结论：目标方案可以满足字段抽取；但必须先解决“5 页是 1 份证照还是 5 份证照”的实例歧义。** 如果每页是不同营业执照而用户只问单数，系统应澄清，不能静默取第一页。
+
+实现逻辑：
+
+1. 继续由 Paddle 解析 5 个图片页，得到文本行、版面块、区域和坐标。
+2. 路由根据证照版式、标签文本和值区域判断为表单任务，而不是因为看到表格容器就强制走 `table_records`。
+3. 实例规划：
+   - 1 份证照分布在多页：`field_form → form`；
+   - 每页 1 份证照：`repeated_forms → list[form]`；
+   - 检测到多份证照但用户意图不明确：`clarification_required`。
+4. 字段规划使用 OCR 标签候选和几何关系寻找值：
+   - “企业名称”通过标签语义匹配，不匹配样本中的具体公司名；
+   - “社会信用代码”允许匹配“统一社会信用代码”等语义表达，不写死样本值；
+   - 优先取标签右侧或下方区域，区域不唯一时进入澄清。
+5. 执行器通过 `kv`、`region_text` 或文本块读取 OCR 原文，不接受模型凭空给出的企业名称或信用代码。
+6. 每个字段保留标签锚点和值锚点，值锚点必须包含页码、1 基 source ID、space、bbox 和 raw_text。
+7. 结构门禁检查实例数量、字段非空、来源唯一和证据完整。
+8. 输出：
+   - 单份：一条 `form` 记录；
+   - 多份：`list[form]`，每份证照一条记录。
+
+目标路由示例：
 
 ```json
 {
   "document_types": [{"code": "business_license", "label": "营业执照"}],
-  "task_shape": "field_form",
-  "output": {"shape": "form", "item_kind": "form", "record_unit": "document_form"}
+  "task_shape": "repeated_forms",
+  "output": {"shape": "list", "item_kind": "form", "record_unit": "form_instance"},
+  "needs_clarification": false,
+  "targets": [
+    {"source_id": "p1:g1", "kind": "region", "role": "form_instance"},
+    {"source_id": "p2:g1", "kind": "region", "role": "form_instance"}
+  ]
 }
 ```
 
-目标行为：
+验收重点：
 
-1. 继续由 Paddle 解析扫描页；
-2. 路由根据证照版式、标签文本和值区域判断为表单任务；
-3. 规划器使用 `kv`、`region_text` 或文本块来源；
-4. 执行器读取 OCR 原文，不接受模型凭空给出的企业名称或信用代码；
-5. 每个字段保留标签和值锚点；
-6. 输出一条 KV 表单记录；
-7. 统一社会信用代码格式和校验码检查属于后续 validator，本期不混入结构门禁。
-
-如果一份 PDF 每页都是不同营业执照，则路由为 `repeated_forms`，输出 `list[form]`，每页一条记录。
+| 项目 | 要求 |
+|---|---|
+| 解析 | 继续使用 Paddle，不更换解析层 |
+| 实例 | 正确识别单份或多份，多份歧义时澄清 |
+| 路由 | 营业执照进入表单规划器，不强制逐行表格 |
+| 字段 | 企业名称、统一社会信用代码均从 OCR 原文取值 |
+| 证据 | 标签和值都能高亮，值锚点完整 |
+| 输出 | 单份为 `form`，多份为 `list[form]` |
+| 泛化 | 不依赖样本公司名、样本信用代码或固定页码 |
+| 边界 | 统一社会信用代码合法性校验属于后续 validator，本期只保证抽取与证据 |
 
 ### 33. 去硬编码的自动化审计
 
@@ -1286,30 +1388,29 @@ POST /api/sources/34/extract
 
 ---
 
-## 第八部分：迁移、实施顺序与验收
+## 第八部分：新版本初始化、实施顺序与验收
 
-### 34. 数据迁移步骤
+### 34. 新版本初始化步骤
 
-1. 为空库基线增加结果快照、指纹、门禁和证据列；
-2. 为存量库新增可空列，不回填历史业务值；
-3. 旧规则保持原样，新增规则显式声明任务形态和输出形状；
-4. 旧结果通过 API 返回兼容默认值，不批量改写；
-5. 旧血缘退回页码、表信息和 bbox 展示；
-6. 新结果必须写入完整快照和证据；
-7. 重新解析继续遵循现有覆盖和清理规则，不新增解析历史表。
+1. 直接建立最新表结构，包含结果快照、解析指纹、门禁和统一证据列；
+2. 直接使用 `c1-structure-records/2` 和 1 基冒号 ID；
+3. 新规则显式声明任务形态和输出形状；
+4. 新文档重新解析、重新生成 DocumentMap、重新规划和重新抽取；
+5. 不转换旧点号 ID，不回填旧血缘，不推断旧规则；
+6. 验证环境只跑最新链路，确认通过后再替换旧环境。
 
 ### 35. 实施顺序
 
 | 阶段 | 内容 | 完成标准 |
 |---|---|---|
-| 1 | DocumentMap、稳定 ID、解析指纹 | 旧解析结果可投影，ID 唯一，旧点号 ID 可映射 |
-| 2 | 标准输出形状和 EvidenceAnchor | form/list 可执行，旧 records 契约兼容 |
+| 1 | DocumentMap、1 基稳定 ID、解析指纹 | 新解析产物可投影，所有资源 ID 唯一且从 1 开始 |
+| 2 | 标准输出形状和 EvidenceAnchor | `c1-structure-records/2` 的 form/list 可执行 |
 | 3 | 路由与四类规划器 | 表格、表单、重复表单、文本字段均可生成计划 |
 | 4 | 结构门禁和预览 API | 预览不写库，阻断项可解释 |
 | 5 | 数据库快照和结果 API | 新结果可查到路由、计划、门禁、转换链 |
 | 6 | 自动处理和聊天接入 | 交互与批量共用同一路由、规划和门禁 |
 | 7 | 前端证据展示 | 表单/列表、块/区域/KV 锚点可查看 |
-| 8 | bad case 与扰动回归 | 资料 34、营业执照、OCR 变化和旧规则全部通过 |
+| 8 | bad case 与扰动回归 | 2024 年上半年、营业执照、OCR 变化和相似表全部通过 |
 
 ### 36. 最终验收标准
 
@@ -1321,26 +1422,38 @@ POST /api/sources/34/extract
 - 自由文本可以成为明确字段；
 - 结果页能区分一个表单和记录列表；
 - 每个非空字段都能定位原文；
+- 生成结果逐条展示结论及其证据依据；
 - 需要澄清时停止自动执行，不静默选择。
 
 #### 技术验收
 
 - 执行器不依赖 LLM，给定同一解析指纹和计划可重复得到同一结果；
+- 所有资源 ID、记录序号和算子列号统一使用 1 基；
 - 规则不含文档专属位置，计划含文档专属位置；
 - 新结果具备路由、计划、门禁和解析指纹快照；
 - 派生值具备输入和转换链；
-- 历史结果和旧规则不报错、不改写；
 - 重跑指纹不一致时明确失败；
-- 不新增本方案声明不做的表和工作流系统。
+- 不新增本方案声明不做的表和工作流系统；
+- 不实现旧数据兼容、旧 ID 映射或旧规则升级。
 
 #### 资料 34 专项验收
 
-- 通用规则 + 新计划仍选中目标表；
-- 2025 年上半年 15 行、10 字段完整；
-- 血缘全部正确；
+- 通用规则 + 新计划选中目标表；
+- 2024 年上半年期间边界正确，中间行完整，不混入其他期间；
+- 字段覆盖目标期间全部业务列；
+- 血缘全部使用 1 基 source ID 并指向正确 bbox；
 - 标题改写、OCR 错字、相似表增加时不靠样本特判；
 - 生产代码和可复用规则通过硬编码审计；
 - 保留原始需求、上下文、路由、计划和验证层级的回归报告。
+
+#### 营业执照专项验收
+
+- Paddle 解析路线不变；
+- 单份和多份证照能正确路由为 `form` 或 `list[form]`；
+- 多份实例意图不明确时能澄清；
+- 企业名称和统一社会信用代码来自 OCR 原文；
+- 标签和值锚点完整，可定位高亮；
+- 不依赖样本公司名、样本信用代码或固定页码。
 
 #### 明确保留的边界
 
@@ -1357,14 +1470,14 @@ POST /api/sources/34/extract
 |---|---|---|
 | `c1-structure/1` | 解析层 | 保留 |
 | `agent/semantic.py` 的表格画像 | DocumentMap + 表格路由 | 复用 |
-| `agent/semantic.py` 的 `_table_id` | 稳定 ID | 扩展并兼容旧点号格式 |
-| `collect_logic` 的 `row/key_value/group_by/one_per_page` | 执行层 | 保留，增加标准输出和证据 |
+| `agent/semantic.py` 的 `_table_id` | 稳定 ID | 由 DocumentMap 的 1 基冒号 ID 替代，不做旧格式映射 |
+| `collect_logic` 的 `row/key_value/group_by/one_per_page` | 执行层 | 保留语义，增加 `form_instances`、标准输出和统一证据 |
 | `cell/row/block/region_text/page_text/kv` | 来源算子 | 复用并补齐通用锚点 |
 | `trim/cut/replace/regex/number/date` 等 | 转换链 | 记录输入和步骤 |
 | `sum/count/join/link/concat/template/coalesce/lookup` | 派生值 | 必须记录输入证据 |
 | `agent/validate.py` 的 `dry_run` | 结构门禁 | 升级诊断，不替代业务校验 |
-| `rule_snapshot_json` | 规则快照 | 保留，历史不改写 |
-| `values/original/lineage/review` | RecordSet | 保留并扩展 |
+| `rule_snapshot_json` | 规则快照 | 本次执行保持完整 |
+| `values/original/lineage/review` | RecordSet | 升级为 `c1-structure-records/2` |
 | `web/preview.js` 的血缘框 | 证据展示 | 扩展块、区域和 KV 双锚点 |
 | `POST /api/extract-results/{id}/load-plan` | 入库阶段 | 保持现有边界 |
 
@@ -1379,4 +1492,4 @@ POST /api/sources/34/extract
 | 新建抽取计划表 | 现有结果快照足以承载，避免过度设计 |
 | 新建规则版本表 | 当前只有规则当前版本 + 结果快照，已满足复现需求 |
 | 自动拆分为多张目标表 | 与“一个抽取结果最多一个入库目标”冲突，需用户显式配置 |
-| 把总结当抽取 | 总结是生成结果，无法作为原文直接业务值回溯 |
+| 把总结当抽取 | 总结是生成结果，必须逐条绑定证据，但不能冒充原文直接业务值 |
