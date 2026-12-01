@@ -56,13 +56,13 @@ class ExtractResultApiTest(unittest.TestCase):
         self.content_db = Mock()
         self.content_db.get_records.side_effect = lambda result_id: {
             'doc_id': 1, 'extract_result_id': result_id,
-            'records': [{'index': 0,
+            'records': [{'index': 1,
                          'values': {'设备名称': '泵机' if result_id == 31 else '风机'}}],
             'files': [{'records': [{
-                'index': 0, 'values': {'设备名称': '泵机'}
+                'index': 1, 'values': {'设备名称': '泵机'}
                 if result_id == 31 else {'客户': '风机'}}]}]}
         self.content_db.record_id_map.side_effect = lambda result_id: {
-            (result_id, 0): 910 if result_id == 31 else 911}
+            (result_id, 1): 910 if result_id == 31 else 911}
         self.content_db.gate_counts.side_effect = lambda result_id: {
             'records_n': 1, 'pending': 1 if result_id == 31 else 0,
             'edited': 0, 'confirmed': 0 if result_id == 31 else 1,
@@ -126,6 +126,19 @@ class ExtractResultApiTest(unittest.TestCase):
         self.assertEqual([31, 32], [r['extract_result_id'] for r in data['results']])
         self.assertEqual(501, data['results'][0]['load_binding']['id'])
 
+    def test_route_and_plan_preview_forward_literal_options(self):
+        payload = {'prompt': '抽取目标表', 'selected_source_id': 'p1:t1'}
+        with patch.object(app_mod.service, 'preview_extraction',
+                          return_value={'ok': True}) as preview:
+            response = self.client.post('/api/sources/1/route-preview', json=payload)
+            self.assertEqual(200, response.status_code)
+            preview.assert_called_once_with(1, rule_id=None, **payload)
+            preview.reset_mock()
+            response = self.client.post('/api/sources/1/extraction-plan/preview',
+                                        json=dict(payload, execute=1))
+            self.assertEqual(200, response.status_code)
+            preview.assert_called_once_with(1, rule_id=None, execute=False, **payload)
+
     def test_result_list_and_detail_keep_independent_bindings(self):
         response = self.client.get('/api/sources/1/extract-results')
         self.assertEqual(200, response.status_code)
@@ -169,11 +182,11 @@ class ExtractResultApiTest(unittest.TestCase):
 
     def test_record_id_routes_include_result_identity(self):
         items = self.client.get('/api/extract-results/31/record-ids').json()['items']
-        self.assertEqual([{'index': 0, 'record_id': 910}], items)
+        self.assertEqual([{'index': 1, 'record_id': 910}], items)
         items = self.client.get('/api/sources/1/record-ids').json()['items']
         self.assertEqual([
-            {'extract_result_id': 31, 'index': 0, 'record_id': 910},
-            {'extract_result_id': 32, 'index': 0, 'record_id': 911}], items)
+            {'extract_result_id': 31, 'index': 1, 'record_id': 910},
+            {'extract_result_id': 32, 'index': 1, 'record_id': 911}], items)
         self.assertEqual([31, 32], [c.args[0]
                                     for c in self.content_db.record_id_map.call_args_list[-2:]])
 
@@ -196,7 +209,8 @@ class ExtractResultApiTest(unittest.TestCase):
             response = self.client.post(
                 '/api/extract-results/31/rerun', json={'force': 1})
             self.assertEqual(200, response.status_code)
-            run.assert_called_once_with(1, force=False, extract_result_id=31)
+            run.assert_called_once_with(1, force=False, extract_result_id=31,
+                                    prompt=None, selected_source_id=None)
             self.client.post('/api/extract-results/32/rerun', json={'force': True})
             self.assertEqual(32, run.call_args.kwargs['extract_result_id'])
             self.assertTrue(run.call_args.kwargs['force'])

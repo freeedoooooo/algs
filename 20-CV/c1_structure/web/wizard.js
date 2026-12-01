@@ -237,7 +237,7 @@ function wzStep3(b){
     first.forEach(function(r){if(recs.length<3)recs.push(r);});
     var el=document.getElementById('wzsamp');if(!recs.length){el.innerHTML='<div class="empty">没有可显示的记录</div>';return;}
     el.innerHTML='<table class="wzsample"><thead><tr><th>#</th>'+wz.fields.map(function(k){return '<th>'+escHtml(k)+'</th>';}).join('')+'</tr></thead><tbody>'+
-      recs.map(function(r,i){return '<tr><td>'+((r.index==null?i:r.index)+1)+'</td>'+wz.fields.map(function(k){var v=(r.values||{})[k];return '<td>'+escHtml(v==null?'':v)+'</td>';}).join('')+'</tr>';}).join('')+'</tbody></table>';
+      recs.map(function(r,i){return '<tr><td>'+(r.index==null?i+1:r.index)+'</td>'+wz.fields.map(function(k){var v=(r.values||{})[k];return '<td>'+escHtml(v==null?'':v)+'</td>';}).join('')+'</tr>';}).join('')+'</tbody></table>';
   }).catch(function(){});
 }
 /* 唯一写入点：先显式确认（可选逐条审批），再确认 binding，最后启动单结果入库。 */

@@ -31,7 +31,8 @@ def _cells(ctx, source, column, where=None):
             if not _row_match(keys, row, where):
                 continue
             v = row[col] if col < len(row) else ''
-            out.append((v, cell_anchor(t, scope, ti, r, col, v, page_default)))
+            out.append((v, cell_anchor(t, scope, ti, r, col, v, page_default,
+                                       ctx.get('document_map'))))
     return out
 
 
@@ -72,7 +73,8 @@ def op_count(ctx, args, value, anchors):
             count += 1
             if keys:
                 used.append(cell_anchor(t, scope, ti, r, 0,
-                                        row[0] if row else '', page_default))
+                                        row[0] if row else '', page_default,
+                                        ctx.get('document_map')))
     return count, used, {'derived': True}
 
 
@@ -95,7 +97,8 @@ def _left_key(ctx, args, value, anchors):
             v = row[col] if col < len(row) else ''
             return v, cell_anchor(t, ctx.get('table_scope'),
                                   ctx.get('table_index'), r, col, v,
-                                  ctx.get('page_default'))
+                                  ctx.get('page_default'),
+                                  ctx.get('document_map'))
     return value, (anchors or [None])[0]
 
 
@@ -103,7 +106,7 @@ def _match_row(ctx, args, left_value):
     """在 source 表中按 right.column 找第一键相等的行。"""
     source = args.get('source')
     right = args.get('right') or {}
-    column = right.get('column') or {'index': 0}
+    column = right.get('column') or {'index': 1}
     for picked in resolve_tables(ctx, source):
         t, scope, ti, page_default = picked
         t = t or {}
@@ -137,8 +140,10 @@ def op_join(ctx, args, value, anchors):
     v = row[col] if col < len(row) else ''
     return v, merge_anchors(
         [left_anchor] if left_anchor else [],
-        [cell_anchor(t, scope, ti, r, key_col, key_value, page_default)],
-        [cell_anchor(t, scope, ti, r, col, v, page_default)]), {'derived': True}
+        [cell_anchor(t, scope, ti, r, key_col, key_value, page_default,
+                     ctx.get('document_map'))],
+        [cell_anchor(t, scope, ti, r, col, v, page_default,
+                     ctx.get('document_map'))]), {'derived': True}
 
 
 @register('link')
@@ -152,12 +157,13 @@ def op_link(ctx, args, value, anchors):
             'derived': True, 'issues': ['join_no_match']}
     (t, scope, ti, page_default), r, row, key_col, key_value = hit
     keys = collect._keys(t.get('headers'))
-    mapping = args.get('fields') or [{'target': k, 'index': i}
+    mapping = args.get('fields') or [{'target': k, 'index': i + 1}
                                      for i, k in enumerate(keys)]
     out, field_anchors, field_originals = {}, {}, {}
     all_anchors = [left_anchor] if left_anchor else []
     all_anchors.append(cell_anchor(t, scope, ti, r, key_col,
-                                   key_value, page_default))
+                                   key_value, page_default,
+                                   ctx.get('document_map')))
     for item in mapping:
         target = item.get('target')
         if not target:
@@ -166,7 +172,8 @@ def op_link(ctx, args, value, anchors):
         if col is None:
             continue
         v = row[col] if col < len(row) else ''
-        anchor = cell_anchor(t, scope, ti, r, col, v, page_default)
+        anchor = cell_anchor(t, scope, ti, r, col, v, page_default,
+                             ctx.get('document_map'))
         out[target] = v
         field_originals[target] = v
         field_anchors[target] = list(all_anchors) + [anchor]

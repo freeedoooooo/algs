@@ -95,7 +95,7 @@ function renderTable(){
     if(stateFilter&&st!==stateFilter) return '';
     shown++;
     var orig=r.original||{};
-    return '<tr data-i="'+i+'"><td class="idx">'+((r.index==null?i:r.index)+1)+'</td>'+
+    return '<tr data-i="'+i+'"><td class="idx">'+recordNo(i)+'</td>'+
       keys.map(function(k){
         var v=(r.values||{})[k];
         var ed=orig[k]!==undefined&&
@@ -160,14 +160,14 @@ function viewSize(meta,view){
   if(view==='rect') return meta.rectified_size||meta.size||[0,0];
   return meta.size||[0,0];
 }
-function recordNo(i){ var r=records[i]||{}; return (r.index==null?i:r.index)+1; }
+function recordNo(i){ var r=records[i]||{}; return r.index==null?i+1:r.index; }
 function rowPages(i){
   var s={};
   allAnchors.forEach(function(x){ if(x.i===i&&x.a.page!=null) s[x.a.page]=true; });
   return Object.keys(s).map(Number).sort(function(a,b){return a-b;});
 }
 function anchorSpace(i,key){
-  var t=allAnchors.filter(function(x){return x.i===i&&x.key===key&&x.a.cell_bbox;})[0];
+  var t=allAnchors.filter(function(x){return x.i===i&&x.key===key&&x.a.bbox;})[0];
   return t?t.a.space:'source';
 }
 function visibleView(){ return document.querySelector('#views .view:not([hidden])'); }
@@ -190,7 +190,7 @@ function viewHtml(meta,view,space,here,page){
   var ar=(w&&h)?(w/h):1.5;
   var rects='';
   here.forEach(function(x){
-    var a=x.a, b=a.cell_bbox;
+    var a=x.a, b=a.bbox;
     if(a.space!==space||!b||b.length<4) return;
     rects+='<rect class="cellbox" data-i="'+x.i+'" data-key="'+escHtml(x.key)+
       '" x="'+b[0]+'" y="'+b[1]+'" width="'+Math.max(0,b[2]-b[0])+
@@ -263,7 +263,7 @@ function showPage(p){
   }else pg.hidden=true;
   var here=allAnchors.filter(function(x){return x.a.page===curPage;});
   var drawn=here.filter(function(x){
-    return x.a.cell_bbox&&x.a.space===(curView==='rect'?'rectified':'source');}).length;
+    return x.a.bbox&&x.a.space===(curView==='rect'?'rectified':'source');}).length;
   if(!has){ hint.hidden=false;
     hint.textContent='该页无图像载体（纯文本输入），不支持叠加框回溯。';
     document.getElementById('lsub').textContent='';
@@ -324,7 +324,7 @@ function applyTraceBatch(batch){
   });
   var first=null;
   allAnchors.forEach(function(x){
-    var rec=records[x.i];if(!rec||!x.a.cell_bbox)return;
+    var rec=records[x.i];if(!rec||!x.a.bbox)return;
     var keys=wanted[String(rec.index)];
     if(keys&&keys[x.key]&&!first)first=x;
   });
@@ -385,7 +385,7 @@ function pinField(key,i){
   if(i==null) i=selIdx;
   if(i<0||!records[i]) return;
   var target=allAnchors.filter(function(x){
-    return x.i===i&&x.key===key&&x.a.cell_bbox;})[0];
+    return x.i===i&&x.key===key&&x.a.bbox;})[0];
   if(!target){ toast('该单元格没有图像坐标，无法回溯定位'); return; }
   selIdx=i; selKey=key;
   showLineage();
@@ -406,7 +406,7 @@ function selectRecord(i){
   showLineage();
   var rp=rowPages(i);
   if(rp.length&&rp.indexOf(curPage)<0){ showPage(rp[0]); }
-  var a0=allAnchors.filter(function(x){return x.i===i&&x.a.cell_bbox;})[0];
+  var a0=allAnchors.filter(function(x){return x.i===i&&x.a.bbox;})[0];
   if(a0) ensureViewFor(a0.a.space);
   clearPin(); clearHover(); applySelection(); markLeft(); updateHead();
 }
@@ -644,7 +644,7 @@ function stageHit(svg,img,e,space,p){
   });
   var best=-1,bestD=Infinity;
   allAnchors.forEach(function(xa){
-    var b=xa.a.cell_bbox;
+    var b=xa.a.bbox;
     if(xa.a.page!==p||xa.a.space!==space||!b||b.length<4) return;
     if(y>=b[1]&&y<=b[3]){
       var d=Math.abs(y-(b[1]+b[3])/2);
@@ -663,7 +663,7 @@ function hitRow(view,e){
 /* 当前页某坐标空间是否存在可画的回溯框（行带/命中判定的前置检查） */
 function spaceWithAnchors(p,sp){
   return allAnchors.some(function(x){
-    var a=x.a; return a.page===p&&a.space===sp&&a.cell_bbox&&a.cell_bbox.length>=4;});
+    var a=x.a; return a.page===p&&a.space===sp&&a.bbox&&a.bbox.length>=4;});
 }
 /* 原图↔矫正图跨空间提示：本视图无框、对侧有框（坐标位于另一图像空间） */
 function crossView(v){
@@ -763,10 +763,31 @@ function sourceMapOf(result){
     var cell=(f.pipeline||[]).filter(function(step){return step&&step.op==='cell';})[0];
     var col=cell&&cell.column;
     out[f.target]=col&&typeof col==='object'?
-      (col.name||col.header_contains||('第 '+(col.index+1)+' 列')):col;
+      (col.name||col.header_contains||('第 '+col.index+' 列')):col;
   });
   return out;
 }
+function renderExecutionSummary(result){
+  var box=document.getElementById('executionSummary');
+  var route=result.route_snapshot||result.route_snapshot_json||{};
+  var plan=result.plan_snapshot||result.plan_snapshot_json||{};
+  var gate=result.gate_result||result.gate_result_json||{};
+  var body=document.getElementById('executionSummaryBody');
+  if(!route.status&&!plan.schema&&!gate.status){box.hidden=true;body.textContent='';return;}
+  box.hidden=false;
+  var targets=((route.targets)||[]).map(function(t){return t.source_id;}).join('、')||'未确定';
+  var period=plan.period||{};
+  var metrics=gate.metrics||{};
+  var issues=(gate.blocking_errors||[]).concat(gate.warnings||[]).join('；');
+  body.textContent='路由：'+(route.status||'-')+' · 任务：'+(route.task_shape||'-')+
+    ' · 目标：'+targets+'\n计划：'+(plan.schema||'-')+
+    (period.start?' · 期间：'+period.start+' 至 '+period.end:'')+
+    '\n门禁：'+(gate.status||'-')+' · 证据覆盖：'+String(metrics.anchored_value_count==null?'-':metrics.anchored_value_count)+
+    '/'+String(metrics.nonempty_value_count==null?'-':metrics.nonempty_value_count)+
+    (issues?' · '+issues:'')+
+    '\n解析指纹：'+(result.parse_fingerprint||plan.parse_fingerprint||'-');
+}
+
 /* ---- 加载 ---- */
 function loadStaging(){
   var request=++stagingRequest,wantedResult=resultId,wantedFile=file;
@@ -812,6 +833,7 @@ function loadStaging(){
     renderTabs();
     if(resultDoc.status==='failed'||resultDoc.error){
       records=[]; keys=[]; srcMap={}; stateFilter='';
+      renderExecutionSummary(resultDoc);
       mb.className='banner warn'; mb.textContent='抽取失败，未生成可校验记录';
       document.getElementById('lineage').hidden=true;
       document.getElementById('reviewbar').hidden=true;
@@ -821,6 +843,7 @@ function loadStaging(){
       document.getElementById('summary').textContent='抽取失败，未生成暂存记录';
       updateLoadButtons();updateExButton();return;
     }
+    renderExecutionSummary(resultDoc);
     pageMap={};
     ((ex&&ex.pages)||[]).forEach(function(p){ pageMap[p.index]=p; });
     var f=((doc&&doc.files)||[])[0]||{};
@@ -873,6 +896,7 @@ function loadStaging(){
   }).catch(function(e){
     if(request!==stagingRequest||wantedResult!==resultId||wantedFile!==file)return;
     records=[]; srcMap={}; renderTable(); buildAnchors(); initViewer();
+    document.getElementById('executionSummary').hidden=true;
     showErr('读取预览数据失败：'+e.message);
   });
 }

@@ -20,13 +20,16 @@ def op_cell(ctx, args, value, anchors):
             continue
         rows = t.get('rows') or []
         if isinstance(row_sel, int) and not isinstance(row_sel, bool):
-            r = row_sel
+            r = row_sel - 1
             row = rows[r] if 0 <= r < len(rows) else []
         else:
             r = ctx.get('row_index', 0)
             row = ctx.get('row') or []
+        if r < 0 or r >= len(rows):
+            return '', [], {'issues': ['cell_not_found']}
         v = row[col] if col < len(row) else ''
-        return v, [cell_anchor(t, scope, ti, r, col, v, page_default)], {}
+        return v, [cell_anchor(t, scope, ti, r, col, v, page_default,
+                               ctx.get('document_map'))], {}
     return '', [], {'issues': ['cell_not_found']}
 
 
@@ -38,7 +41,8 @@ def op_row(ctx, args, value, anchors):
     r = ctx.get('row_index', 0)
     anchors = [collect._anchor(ctx.get('table_scope'), t,
                                ctx.get('table_index'), t.get('cells') or [],
-                               r, c, v, ctx.get('page_default'))
+                               r, c, v, ctx.get('page_default'),
+                               ctx.get('document_map'))
                for c, v in enumerate(row)]
     return list(row), anchors, {}
 
@@ -67,12 +71,12 @@ def op_block(ctx, args, value, anchors):
             continue
         if contains and str(contains) not in text:
             continue
-        if idx is not None and i != idx:
+        if idx is not None and i + 1 != idx:
             continue
         if not item_in_region(b.get('bbox'), pg, args.get('region')):
             continue
-        anchor = make_anchor(pg.get('index'), pg.get('space'),
-                             b.get('bbox'), text)
+        anchor = make_anchor(ctx.get('document_map'),
+                             'p{}:b{}'.format(pg.get('index'), i + 1), text)
         return text, [anchor], {}
     return '', [], {'issues': ['block_not_found']}
 
@@ -93,8 +97,10 @@ def op_region_text(ctx, args, value, anchors):
         (box_to_bbox(pair[1].get(key)) or [0, 0, 0, 0])[1],
         (box_to_bbox(pair[1].get(key)) or [0, 0, 0, 0])[0], pair[0]))
     texts = [as_text(it.get('text')) for _i, it in picked]
-    anchors = [make_anchor(pg.get('index'), pg.get('space'), it.get(key),
-                           as_text(it.get('text'))) for _i, it in picked]
+    prefix = 'p{}:{}'.format(pg.get('index'), 'l' if source == 'texts' else 'b')
+    anchors = [make_anchor(ctx.get('document_map'),
+                           '{}{}'.format(prefix, i + 1),
+                           as_text(it.get('text'))) for i, it in picked]
     if not picked:
         return '', [], {'issues': ['region_text_not_found']}
     return str(args.get('sep', '\n')).join(texts), anchors, {}
@@ -102,8 +108,9 @@ def op_region_text(ctx, args, value, anchors):
 
 @register('page_text', kind='source')
 def op_page_text(ctx, args, value, anchors):
-    """取整页 plain_text；页级锚点无 bbox（前端显示“无源”）。"""
+    """取整页 plain_text，并保留页级证据锚点。"""
     pg = _page(ctx, args)
     text = as_text(pg.get('plain_text'))
-    anchor = make_anchor(pg.get('index'), pg.get('space'), None, text)
+    anchor = make_anchor(ctx.get('document_map'),
+                         'p{}'.format(pg.get('index')), text)
     return text, [anchor], {}

@@ -12,8 +12,9 @@ errors = importlib.import_module(os.path.basename(ROOT) + '.store.errors')
 
 RECORD_COLS = [
     'id', 'doc_id', 'extract_result_id', 'record_index', 'review_state',
-    'state', 'field_map_json', 'field_name', 'page', 'space', 'cell_bbox',
-    'raw_text', 'table_index', 'table_scope',
+    'state', 'field_map_json', 'field_name', 'source_kind', 'source_id',
+    'anchor_role', 'parse_fingerprint', 'page', 'space', 'bbox',
+    'raw_text', 'input_refs_json', 'transforms_json',
 ]
 
 
@@ -35,18 +36,20 @@ class Cursor:
             raise AssertionError(sql)
         self.cols = RECORD_COLS
         self.result = [
-            (101, 1, 11, 0, 'confirmed', 'loaded',
+            (101, 1, 11, 1, 'confirmed', 'loaded',
              '{"设备名称":"device_name","备注":"note"}',
-             '设备名称', 1, 'source', '[1,2,3,4]', '泵机', 0, 'page'),
-            (102, 1, 11, 1, 'confirmed', 'loaded',
+             '设备名称', 'cell', 'p1:t1:r1:c1', 'value', 'sha256:test',
+             1, 'source', '[1,2,3,4]', '泵机', '[]', '[]'),
+            (102, 1, 11, 2, 'confirmed', 'loaded',
              '{"设备名称":"device_name","备注":"note"}',
-             None, None, None, None, None, None, None),
-            (103, 999, 11, 0, 'confirmed', None,
+             None, None, None, None, None, None, None, None, None, None, None),
+            (103, 999, 11, 1, 'confirmed', None,
              '{"设备名称":"device_name","备注":"note"}',
-             None, None, None, None, None, None, None),
-            (104, 1, 12, 0, 'confirmed', 'loaded',
+             None, None, None, None, None, None, None, None, None, None, None),
+            (104, 1, 12, 1, 'confirmed', 'loaded',
              '{"设备名称":"device_name"}',
-             '设备名称', 1, 'source', None, '风机', 0, 'page'),
+             '设备名称', 'cell', 'p1:t1:r1:c1', 'value', 'sha256:test',
+             1, 'source', None, '风机', '[]', '[]'),
         ]
         if 'sr.extract_result_id=%s' in sql and args:
             self.result = [row for row in self.result
@@ -88,7 +91,7 @@ class TraceBatchTest(unittest.TestCase):
         self.assertEqual('设备名称', items[0]['fields']['device_name']['field'])
         self.assertTrue(items[0]['fields']['device_name']['traceable'])
         self.assertEqual([1, 2, 3, 4],
-                         items[0]['fields']['device_name']['anchors'][0]['cell_bbox'])
+                         items[0]['fields']['device_name']['anchors'][0]['bbox'])
         self.assertEqual('no_anchor', items[0]['fields']['note']['reason'])
         self.assertEqual('unmapped', items[0]['fields']['unmapped']['reason'])
         self.assertEqual('no_anchor', items[1]['fields']['device_name']['reason'])

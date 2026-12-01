@@ -1,11 +1,13 @@
-"""抽取引擎：算子管道执行 + 四种记录切分策略（C4）。
+"""抽取引擎：算子管道执行 + 记录切分策略。
 
-策略：row（默认，与老 passthrough 等价）、key_value、group_by、one_per_page。
-引擎是纯函数：不读 DB、不写 I/O；records 信封始终是
-{index, values, original, lineage, review}。
+引擎是纯函数：不读 DB、不写 I/O；记录使用 1 基序号和完整证据信封。
 """
+import copy
+
 from .. import collect
-from ._common import (as_text, cell_anchor, dedupe_anchors, pick_column)
+from ..agent.document_map import build_document_map
+from ._common import (as_text, cell_anchor, dedupe_anchors, derivation_of,
+                      pick_column)
 from .registry import OPS, OP_KINDS
 from .ops.validate import run_validates
 from .selection import (filter_region, row_selection_summary, select_candidates,
@@ -36,6 +38,9 @@ def apply_pipeline(pipeline, ctx, value=None, anchors=None):
     """
     value = value
     anchors = list(anchors or [])
+    ctx = dict(ctx)
+    if ctx.get('document_map') is None:
+        ctx['document_map'] = build_document_map(ctx.get('doc') or {})
     original = None
     issues = []
     steps = pipeline or []
@@ -49,10 +54,21 @@ def apply_pipeline(pipeline, ctx, value=None, anchors=None):
         if OP_KINDS.get(op) == 'source' and original is None:
             original = value
         issues.extend((meta or {}).get('issues') or [])
-    derived = any(OP_KINDS.get(s.get('op')) != 'source'
-                  for s in steps if isinstance(s, dict))
+    transform_steps = []
+    for step in steps:
+        if not isinstance(step, dict):
+            continue
+        if OP_KINDS.get(step.get('op')) == 'source':
+            continue
+        transform = {'op': step.get('op'),
+                     'args': {key: copy.deepcopy(value) for key, value in step.items()
+                              if key != 'op'}}
+        transform_steps.append(transform)
+        for anchor in anchors:
+            anchor.setdefault('transforms', []).append(copy.deepcopy(transform))
+    derived = bool(transform_steps)
     return value, anchors, {'original': original, 'derived': derived,
-                            'issues': issues}
+                            'transforms': transform_steps, 'issues': issues}
 
 
 def _record_from_ctx(ctx, fields):
@@ -61,7 +77,7 @@ def _record_from_ctx(ctx, fields):
     校验只写 review.reason，不改值、不改 review.state；存量字段无 validate
     时 reason 为空列表，records 信封多一个空键但不影响任何下游。
     """
-    values, original, lineage, reasons = {}, {}, {}, {}
+    values, original, lineage, derivation, reasons = {}, {}, {}, {}, {}
     for field in fields:
         value, anchors, meta = apply_pipeline(field.get('pipeline') or [], ctx)
         target = field['target']
@@ -76,15 +92,19 @@ def _record_from_ctx(ctx, fields):
                 values[key] = val
                 original[key] = field_originals.get(key, val)
                 lineage[key] = dedupe_anchors(field_anchors.get(key) or anchors)
+                derivation[key] = derivation_of(lineage[key])
                 ctx['values'][key] = val
                 ctx['lineage'][key] = lineage[key]
             continue
         values[target] = value
         original[target] = meta.get('original', value)
         lineage[target] = dedupe_anchors(anchors)
+        derivation[target] = derivation_of(lineage[target])
         ctx['values'][target] = value
         ctx['lineage'][target] = lineage[target]
-    rec = {'values': values, 'original': original, 'lineage': lineage,
+    rec = {'record_kind': ctx.get('record_kind') or 'table_row',
+           'values': values, 'original': original, 'lineage': lineage,
+           'derivation': derivation,
            'review': {'state': 'pending', 'at': None}}
     if reasons:
         rec['review']['reason'] = reasons
@@ -93,12 +113,12 @@ def _record_from_ctx(ctx, fields):
 
 def _finalize(records):
     for i, record in enumerate(records):
-        record['index'] = i
+        record['index'] = i + 1
     return records
 
 
 def _iter_table_ctxs(doc, by_ref, cands=None, row_filter=None,
-                     diagnostics=None, ref='main'):
+                     diagnostics=None, ref='main', document_map=None):
     """按 passthrough 的候选表顺序逐行产出上下文；cands 可限定表集合。"""
     cands = cands if cands is not None else collect._candidate_tables(doc)
     pages = doc.get('pages') or []
@@ -118,7 +138,8 @@ def _iter_table_ctxs(doc, by_ref, cands=None, row_filter=None,
             yield {'doc': doc, 'page': pg, 'page_index': pg.get('index'),
                    'table': t, 'table_scope': scope, 'table_index': ti,
                    'page_default': page_default, 'row': row, 'row_index': r,
-                   'tables_by_ref': by_ref, 'values': {}, 'lineage': {}}
+                   'tables_by_ref': by_ref, 'document_map': document_map,
+                   'record_kind': 'table_row', 'values': {}, 'lineage': {}}
 
 
 def _restricted_cands(doc, spec):
@@ -150,27 +171,29 @@ def _record_cands(doc, spec, by_ref):
     return None
 
 
-def _records_row(doc, spec, fields, by_ref, diagnostics=None):
+def _records_row(doc, spec, fields, by_ref, diagnostics=None,
+                 document_map=None):
     """默认策略：无 fields 时直接复用老 passthrough，逐字段完全相等。"""
     cfg = spec.get('records') or {}
     if not fields:
         if _record_cands(doc, spec, by_ref) is not None:
             raise ValueError('无 fields 的 row 规则不能指定记录来源')
-        return collect.passthrough(doc)
+        return collect.passthrough(doc, document_map)
     picked = _record_cands(doc, spec, by_ref)
     if picked is None:
         picked = _restricted_cands(doc, spec)
     return _finalize([_record_from_ctx(ctx, fields)
                       for ctx in _iter_table_ctxs(
                           doc, by_ref, picked, cfg.get('row_filter'),
-                          diagnostics, cfg.get('source_ref') or 'main')])
+                          diagnostics, cfg.get('source_ref') or 'main',
+                          document_map)])
 
 
-def _records_key_value(doc, spec, fields, by_ref):
+def _records_key_value(doc, spec, fields, by_ref, document_map=None):
     """左列键、右列值 → 每张表一条记录（审计附表常见）。"""
     cfg = spec.get('records') or {}
-    key_sel = cfg.get('key_column') or {'index': 0}
-    value_sel = cfg.get('value_column') or {'index': 1}
+    key_sel = cfg.get('key_column') or {'index': 1}
+    value_sel = cfg.get('value_column') or {'index': 2}
     records = []
     cands = _record_cands(doc, spec, by_ref)
     if cands is None:
@@ -185,24 +208,29 @@ def _records_key_value(doc, spec, fields, by_ref):
             name = as_text(row[kc] if kc < len(row) else '')
             val = row[vc] if vc < len(row) else ''
             lineage.setdefault(name, []).append(
-                cell_anchor(t, scope, ti, r, vc, val, page_default))
+                cell_anchor(t, scope, ti, r, vc, val, page_default,
+                            document_map))
             values[name], original[name] = val, val
         if not values:
             continue
+        lineage = {k: dedupe_anchors(v) for k, v in lineage.items()}
         records.append({
-            'values': values, 'original': original,
-            'lineage': {k: dedupe_anchors(v) for k, v in lineage.items()},
+            'record_kind': 'form', 'values': values, 'original': original,
+            'lineage': lineage,
+            'derivation': {k: derivation_of(v) for k, v in lineage.items()},
             'review': {'state': 'pending', 'at': None}})
     return _finalize(records)
 
 
-def _records_group_by(doc, spec, fields, by_ref, diagnostics=None):
+def _records_group_by(doc, spec, fields, by_ref, diagnostics=None,
+                      document_map=None):
     """按字段分组：组内多行 → 一条记录，其他字段成数组；锚点合并去重。"""
     names = (spec.get('records') or {}).get('group_by') or []
     if not names:
         raise ValueError('group_by 策略需要至少 1 个字段')
     groups = {}
-    for rec in _records_row(doc, spec, fields, by_ref, diagnostics):
+    for rec in _records_row(doc, spec, fields, by_ref, diagnostics,
+                            document_map):
         key = tuple(as_text(rec['values'].get(n)) for n in names)
         groups.setdefault(key, []).append(rec)
     records = []
@@ -219,13 +247,16 @@ def _records_group_by(doc, spec, fields, by_ref, diagnostics=None):
                 original[name] = [r['original'].get(name) for r in group]
             lineage[name] = dedupe_anchors(
                 [a for r in group for a in (r['lineage'].get(name) or [])])
-        records.append({'values': values, 'original': original,
+        records.append({'record_kind': first.get('record_kind') or 'table_row',
+                        'values': values, 'original': original,
                         'lineage': lineage,
+                        'derivation': {k: derivation_of(v)
+                                       for k, v in lineage.items()},
                         'review': {'state': 'pending', 'at': None}})
     return _finalize(records)
 
 
-def _records_one_per_page(doc, spec, fields, by_ref):
+def _records_one_per_page(doc, spec, fields, by_ref, document_map=None):
     """每页一条记录；无 fields 时填 page_text，非表格 kv 规则走这里。"""
     pages = doc.get('pages') or []
     cands = collect._candidate_tables(doc)
@@ -241,21 +272,52 @@ def _records_one_per_page(doc, spec, fields, by_ref):
                'table_index': picked[2] if picked else None,
                'page_default': pg.get('index'), 'row': None, 'row_index': 0,
                'page_only': True, 'tables_by_ref': by_ref,
+               'document_map': document_map, 'record_kind': 'form',
                'values': {}, 'lineage': {}}
         if fields:
             rec = _record_from_ctx(ctx, fields)
         else:
             value, anchors, _meta = apply_pipeline([{'op': 'page_text'}], ctx)
-            rec = {'values': {'text': value}, 'original': {'text': value},
-                   'lineage': {'text': dedupe_anchors(anchors)},
+            lineage = {'text': dedupe_anchors(anchors)}
+            rec = {'record_kind': 'form', 'values': {'text': value},
+                   'original': {'text': value}, 'lineage': lineage,
+                   'derivation': {'text': derivation_of(lineage['text'])},
                    'review': {'state': 'pending', 'at': None}}
         records.append(rec)
     return _finalize(records)
 
 
-def build_logic(doc, tpl=None, *, diagnostics=None):
-    """结构化抽取入口：c1-structure 信封 → records（信封形态不变）。"""
+def _records_form_instances(doc, spec, fields, by_ref, document_map):
+    cfg = spec.get('records') or {}
+    selector = cfg.get('instance_selector') or {}
+    source_ids = selector.get('source_ids') or []
+    if not source_ids:
+        source_ids = ['p{}:g1'.format(page.get('index'))
+                      for page in doc.get('pages') or []]
+    pages = doc.get('pages') or []
+    records = []
+    for source_id in source_ids:
+        region = document_map.resolve(source_id)
+        if region is None:
+            raise ValueError('表单实例不存在: {}'.format(source_id))
+        page_no = region.get('page')
+        pg = next((page for page in pages if page.get('index') == page_no), None)
+        if pg is None:
+            raise ValueError('表单实例页码无效: {}'.format(source_id))
+        ctx = {'doc': doc, 'page': pg, 'page_index': page_no,
+               'table': None, 'table_scope': None, 'table_index': None,
+               'page_default': page_no, 'row': None, 'row_index': 0,
+               'page_only': True, 'tables_by_ref': by_ref,
+               'document_map': document_map, 'record_kind': 'form',
+               'instance_source_id': source_id, 'values': {}, 'lineage': {}}
+        records.append(_record_from_ctx(ctx, fields))
+    return _finalize(records)
+
+
+def build_logic(doc, tpl=None, *, diagnostics=None, document_map=None):
+    """结构化抽取入口：c1-structure 信封 → records。"""
     doc = doc or {}
+    document_map = document_map or build_document_map(doc)
     spec = ((tpl or {}).get('extraction_spec_json') or {})
     fields = [f for f in (spec.get('fields') or [])
               if isinstance(f, dict) and f.get('target')]
@@ -263,10 +325,11 @@ def build_logic(doc, tpl=None, *, diagnostics=None):
     strategy = (spec.get('records') or {}).get('strategy') or 'row'
     handlers = {'row': _records_row, 'key_value': _records_key_value,
                 'group_by': _records_group_by,
-                'one_per_page': _records_one_per_page}
+                'one_per_page': _records_one_per_page,
+                'form_instances': _records_form_instances}
     handler = handlers.get(strategy)
     if handler is None:
         raise ValueError('未知记录切分策略: {}'.format(strategy))
     if strategy in ('row', 'group_by'):
-        return handler(doc, spec, fields, by_ref, diagnostics)
-    return handler(doc, spec, fields, by_ref)
+        return handler(doc, spec, fields, by_ref, diagnostics, document_map)
+    return handler(doc, spec, fields, by_ref, document_map)

@@ -442,7 +442,7 @@ function openReceiptDrawer(fileId,resultId){
       '<th>目标主键</th><th>时间</th></tr></thead><tbody>'+
       logs.map(function(l){
         return '<tr>'+(single?'':'<td class="mono">'+escHtml(l.file_id)+'</td>')+
-          '<td class="num">'+(l.record_index+1)+'</td>'+
+          '<td class="num">'+(l.record_index)+'</td>'+
           '<td>'+escHtml({insert:'新增',update:'覆盖'}[l.action]||l.action)+'</td>'+
           '<td><code class="mono">'+escHtml(l.target_pk)+'</code></td>'+
           '<td class="num">'+fmtTime(l.loaded_at)+'</td></tr>';
@@ -455,7 +455,7 @@ function openReceiptDrawer(fileId,resultId){
       '<th>时间</th></tr></thead><tbody>'+
       qs.map(function(q){
         return '<tr>'+(single?'':'<td class="mono">'+escHtml(q.file_id)+'</td>')+
-          '<td class="num">'+(q.record_index+1)+'</td>'+
+          '<td class="num">'+(q.record_index)+'</td>'+
           '<td>'+escHtml(q.reason)+'</td>'+
           '<td class="num">'+fmtTime(q.created_at)+'</td></tr>';
       }).join('')+'</tbody></table>':

@@ -3,18 +3,26 @@
 唯一键为 (doc_id, rule_id)；重抽覆盖结果头，不同规则结果互不影响。
 结果清理包含记录、绑定、回执和隔离记录，但不回滚已写入业务库的数据。
 """
+import json
+
 from .. import db
 from ..errors import BadRequest, NotFound
 from ._common import _j, _rows
 
-_COLS = ('id, doc_id, rule_id, rule_snapshot_json, status, record_count,'
-         ' error, created_at, updated_at')
+_COLS = ('id, doc_id, rule_id, rule_snapshot_json, route_snapshot_json,'
+         ' plan_snapshot_json, parse_fingerprint, gate_result_json, status,'
+         ' record_count, error, created_at, updated_at')
 _STATUSES = ('pending', 'running', 'ready', 'failed')
 
 
 def _decode(row):
     if row:
-        row['rule_snapshot_json'] = _j(row.get('rule_snapshot_json'))
+        for key in ('rule_snapshot_json', 'route_snapshot_json',
+                    'plan_snapshot_json', 'gate_result_json'):
+            row[key] = _j(row.get(key))
+        row['route_snapshot'] = row.get('route_snapshot_json')
+        row['plan_snapshot'] = row.get('plan_snapshot_json')
+        row['gate_result'] = row.get('gate_result_json')
     return row
 
 
@@ -68,7 +76,9 @@ def get_extract_result(extract_result_id):
         conn.close()
 
 
-def ensure_extract_result(doc_id, rule_id, snapshot, status='running'):
+def ensure_extract_result(doc_id, rule_id, snapshot, status='running', *,
+                          route_snapshot=None, plan_snapshot=None,
+                          parse_fingerprint=None, gate_result=None):
     """按文档＋规则 upsert 当前结果并返回 extract_result_id。
 
     仅覆盖结果头。旧记录及绑定在 save_records 替换记录时清除，避免抽取
@@ -87,21 +97,50 @@ def ensure_extract_result(doc_id, rule_id, snapshot, status='running'):
             cur.execute('SELECT id FROM c1_extract_rule WHERE id=%s', (rule_id,))
             if not cur.fetchone():
                 raise NotFound('抽取规则不存在')
-            import json
             payload = json.dumps(snapshot, ensure_ascii=False)
+            route_payload = json.dumps(route_snapshot, ensure_ascii=False) \
+                if route_snapshot is not None else None
+            plan_payload = json.dumps(plan_snapshot, ensure_ascii=False) \
+                if plan_snapshot is not None else None
+            gate_payload = json.dumps(gate_result, ensure_ascii=False) \
+                if gate_result is not None else None
             cur.execute(
                 'INSERT INTO c1_extract_result (doc_id, rule_id,'
-                ' rule_snapshot_json, status, record_count, error)'
-                " VALUES (%s,%s,%s,%s,0,NULL)"
+                ' rule_snapshot_json, route_snapshot_json, plan_snapshot_json,'
+                ' parse_fingerprint, gate_result_json, status, record_count, error)'
+                ' VALUES (%s,%s,%s,%s,%s,%s,%s,%s,0,NULL)'
                 ' ON DUPLICATE KEY UPDATE rule_snapshot_json=VALUES'
-                ' (rule_snapshot_json), status=VALUES(status),'
-                ' error=NULL, updated_at=NOW()',
-                (doc_id, rule_id, payload, status))
+                ' (rule_snapshot_json), route_snapshot_json=VALUES'
+                ' (route_snapshot_json), plan_snapshot_json=VALUES'
+                ' (plan_snapshot_json), parse_fingerprint=VALUES'
+                ' (parse_fingerprint), gate_result_json=VALUES(gate_result_json),'
+                ' status=VALUES(status), error=NULL, updated_at=NOW()',
+                (doc_id, rule_id, payload, route_payload, plan_payload,
+                 parse_fingerprint, gate_payload, status))
             cur.execute('SELECT id FROM c1_extract_result'
                         ' WHERE doc_id=%s AND rule_id=%s', (doc_id, rule_id))
             result_id = cur.fetchone()[0]
             conn.commit()
             return result_id
+    finally:
+        conn.close()
+
+
+def save_execution_snapshots(extract_result_id, *, route_snapshot,
+                             plan_snapshot, parse_fingerprint, gate_result):
+    conn = db.connect()
+    try:
+        with conn.cursor() as cur:
+            _result(cur, extract_result_id)
+            cur.execute(
+                'UPDATE c1_extract_result SET route_snapshot_json=%s,'
+                ' plan_snapshot_json=%s, parse_fingerprint=%s,'
+                ' gate_result_json=%s, updated_at=NOW() WHERE id=%s',
+                (json.dumps(route_snapshot, ensure_ascii=False),
+                 json.dumps(plan_snapshot, ensure_ascii=False),
+                 parse_fingerprint, json.dumps(gate_result, ensure_ascii=False),
+                 extract_result_id))
+            conn.commit()
     finally:
         conn.close()
 

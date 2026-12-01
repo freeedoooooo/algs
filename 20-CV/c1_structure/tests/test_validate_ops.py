@@ -49,7 +49,7 @@ class ValidateOpsTest(unittest.TestCase):
     def test_reason_only_when_issue_no_value_change(self):
         doc = _doc(['金额'], [['10'], ['abc']])
         tpl = {'extraction_spec_json': {'spec_version': 2,
-                                'tables': [{'ref': 'main', 'index': 0,
+                                'tables': [{'ref': 'main', 'index': 1,
                                             'role': 'record_source'}],
                                 'records': {'strategy': 'row', 'source_ref': 'main'},
                                 'fields': [{'target': '金额',
@@ -66,7 +66,7 @@ class ValidateOpsTest(unittest.TestCase):
 
     def test_record_source_contract(self):
         spec = {'extraction_mode': 'complex',
-                'tables': [{'ref': 'main', 'index': 0,
+                'tables': [{'ref': 'main', 'index': 1,
                             'role': 'record_source'}],
                 'records': {'strategy': 'row', 'source_ref': 'main'},
                 'fields': [{'target': '金额', 'pipeline': [
@@ -83,7 +83,7 @@ class ValidateOpsTest(unittest.TestCase):
     def test_legacy_rule_records_unchanged(self):
         doc = _doc(['金额'], [['10']])
         tpl = {'extraction_spec_json': {'spec_version': 2,
-                                'tables': [{'ref': 'main', 'index': 0,
+                                'tables': [{'ref': 'main', 'index': 1,
                                             'role': 'record_source'}],
                                 'records': {'strategy': 'row', 'source_ref': 'main'},
                                 'fields': [{'target': '金额',
@@ -95,7 +95,7 @@ class ValidateOpsTest(unittest.TestCase):
         self.assertEqual(rec['review'], {'state': 'pending', 'at': None})
         self.assertEqual(rec['values'], {'金额': '10'})
         self.assertEqual(rec['original'], {'金额': '10'})
-        self.assertEqual(rec['index'], 0)
+        self.assertEqual(rec['index'], 1)
         self.assertEqual(len(rec['lineage']['金额']), 1)
 
 

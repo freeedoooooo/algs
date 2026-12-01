@@ -31,7 +31,7 @@ def _doc():
 
 
 def _spec(restrict=True):
-    table = {'ref': 'main', 'index': 0}
+    table = {'ref': 'main', 'index': 1}
     if restrict:
         table['restrict'] = True
     return {

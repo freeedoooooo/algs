@@ -19,7 +19,7 @@ import threading
 import traceback
 
 from . import config
-from .extract_mode import extraction_mode, uses_logic_engine
+from .extract_mode import extraction_mode
 from .logging_config import emit_event, log_level, run_with_task_log
 
 logger = logging.getLogger(__name__)
@@ -341,27 +341,110 @@ def task_batch(paths, params=None, log=None, task_ctx=None, finalize=True):
 
 # ---- 抽取引擎（与解析解耦）：parse.json 纯投影 → staging 三表 ----
 
-def extract_records(doc, tpl):
-    """规则当前定义或结果快照 → 记录列表；保持纯编排边界。"""
-    spec = tpl.get('extraction_spec_json') or {}
-    if extraction_mode(spec) == 'intelligent':
-        return _load('smart_extract').build_smart(doc, tpl)
-    return _load('collect').build(doc, tpl)
-
-
 def _rule_snapshot(tpl):
     return {'name': tpl.get('name'), 'rule_id': tpl.get('rule_id'),
             'output_schema': tpl.get('output_schema_json') or {},
             'extraction_spec': tpl.get('extraction_spec_json') or {}}
 
 
-def run_extract(doc_id, force=False, rule_id=None, extract_result_id=None):
+def _execution_context(doc, file_row):
+    from .agent.document_map import build_document_map
+    return build_document_map(
+        doc, source_sha256=file_row.get('sha256'),
+        parse_params=file_row.get('params_json') or {})
+
+
+def _rule_requirement(tpl, prompt=None):
+    spec = tpl.get('extraction_spec_json') or {}
+    return str(prompt or spec.get('requirement_prompt') or
+               tpl.get('requirement') or '').strip()
+
+
+def route_for_execution(doc, tpl, document_map, prompt=None,
+                        selected_source_id=None):
+    from .agent import router, semantic
+    spec = tpl.get('extraction_spec_json') or {}
+    prompt = _rule_requirement(tpl, prompt)
+    tables = spec.get('tables') or []
+    if selected_source_id is None and tables:
+        selector = tables[0].get('selector') or {}
+        selected_source_id = selector.get('source_id') or selector.get('value')
+        index = selector.get('index', tables[0].get('index'))
+        if not selected_source_id and isinstance(index, int):
+            profiles = semantic.profile_tables(doc, document_map=document_map)
+            if 1 <= index <= len(profiles):
+                selected_source_id = profiles[index - 1]['id']
+    if selected_source_id and not prompt:
+        profile = next((item for item in semantic.profile_tables(
+            doc, document_map=document_map) if item['id'] == selected_source_id), None)
+        if profile:
+            prompt = '抽取{}的所有数据'.format(
+                profile.get('title') or profile.get('scope_label') or '目标表')
+    route = router.route_document(
+        doc, prompt, document_map, selected_source_id=selected_source_id,
+        doc_type_hint=(doc.get('file') or {}).get('doc_type'))
+    if selected_source_id and route.get('needs_clarification'):
+        route.update(needs_clarification=False, status='tentative', question=None,
+                     targets=[{'source_id': selected_source_id, 'kind': 'table',
+                              'role': 'record_source'}], task_shape='table_records',
+                     output=router._output('table_records'))
+    if route.get('needs_clarification') and spec.get('fields') and not tables:
+        labels = [str(field.get('target')) for field in spec['fields']
+                  if isinstance(field, dict) and field.get('target')]
+        prompt = '抽取' + '、'.join(labels)
+        route = router.route_document(doc, prompt, document_map,
+                                      doc_type_hint=route.get('document_types', [{}])[0].get('code'))
+    return route
+
+
+def preview_extraction(doc_id, *, rule_id=None, prompt=None,
+                       selected_source_id=None, execute=False):
+    from .agent.gate import evaluate_gate, execute_plan
+    from .agent.planners import build_extraction_plan
+    from .store import catalog, content
+    from .store.errors import BadRequest, Conflict, NotFound
+    if STATE['running']:
+        raise Conflict('已有任务正在处理，请等待其完成')
+    f = catalog.get_file(doc_id)
+    if f is None:
+        raise NotFound('资料不存在')
+    if f['state'] == 'parsing':
+        raise Conflict('资料解析中，暂不能抽取')
+    doc = content.get_extract(doc_id)
+    if doc is None:
+        raise Conflict('资料缺少解析产物，请重新解析')
+    tpl = resolve_rule(rule_id) if rule_id is not None else _passthrough_rule()
+    document_map = _execution_context(doc, f)
+    route = route_for_execution(doc, tpl, document_map, prompt, selected_source_id)
+    if route.get('needs_clarification'):
+        return {'ok': True, 'doc_id': doc_id, 'route': route, 'plan': None,
+                'gate': None, 'diagnostic': None, 'records': None}
+    try:
+        plan = build_extraction_plan(
+            doc, _rule_requirement(tpl, prompt), route, document_map,
+            tpl.get('extraction_spec_json') or {}, rule_id=tpl.get('rule_id'),
+            rule_snapshot=_rule_snapshot(tpl))
+    except ValueError as exc:
+        route.update(status='ambiguous', needs_clarification=True, question=str(exc),
+                     targets=[])
+        return {'ok': True, 'doc_id': doc_id, 'route': route, 'plan': None,
+                'gate': None, 'diagnostic': None, 'records': None}
+    if not execute:
+        return {'ok': True, 'doc_id': doc_id, 'route': route, 'plan': plan,
+                'gate': None, 'diagnostic': None, 'records': None}
+    records, gate, diagnostic = execute_plan(doc, plan, route, document_map)
+    return {'ok': True, 'doc_id': doc_id, 'route': route, 'plan': plan,
+            'gate': gate, 'diagnostic': diagnostic, 'records': records}
+
+
+def run_extract(doc_id, force=False, rule_id=None, extract_result_id=None, *,
+                prompt=None, selected_source_id=None, check_running=True):
     """执行一条规则并覆盖该文档对应的当前抽取结果。"""
     catalog = _load('store.catalog')
     content_db = _load('store.content_db')
     content = _load('store.content')
     errors = _load('store.errors')
-    if STATE['running']:
+    if check_running and STATE['running']:
         raise errors.Conflict('已有任务正在处理，请等待其完成')
     f = catalog.get_file(doc_id)
     if f is None:
@@ -391,26 +474,48 @@ def run_extract(doc_id, force=False, rule_id=None, extract_result_id=None):
     doc = content.get_extract(doc_id)
     if doc is None:
         raise errors.Conflict('资料缺少解析产物，请重新解析')
+    if str(prompt or '').strip():
+        tpl = dict(tpl)
+        tpl['extraction_spec_json'] = dict(
+            tpl.get('extraction_spec_json') or {}, requirement_prompt=str(prompt).strip())
+    document_map = _execution_context(doc, f)
+    previous_fingerprint = (current or {}).get('parse_fingerprint')
+    if previous_fingerprint and previous_fingerprint != document_map.fingerprint:
+        raise errors.Conflict('解析产物已变化，请重新抽取生成新结果，不能沿用旧证据链')
+    route = route_for_execution(doc, tpl, document_map, prompt, selected_source_id)
+    if route.get('needs_clarification'):
+        raise errors.BadRequest(route.get('question') or '抽取目标不明确，请先确认目标表或字段')
+    from .agent.gate import execute_plan
+    from .agent.planners import build_extraction_plan
+    try:
+        plan = build_extraction_plan(
+            doc, _rule_requirement(tpl, prompt), route, document_map,
+            tpl.get('extraction_spec_json') or {}, rule_id=rule_id,
+            rule_snapshot=_rule_snapshot(tpl))
+        plan['extraction_mode'] = extraction_mode(tpl.get('extraction_spec_json') or {})
+    except ValueError as exc:
+        raise errors.BadRequest(str(exc))
     result_id = catalog.ensure_extract_result(
-        doc_id, rule_id, _rule_snapshot(tpl), status='running')
+        doc_id, rule_id, _rule_snapshot(tpl), status='running',
+        route_snapshot=route, plan_snapshot=plan,
+        parse_fingerprint=document_map.fingerprint)
     started = time.perf_counter()
-    spec = tpl.get('extraction_spec_json') or {}
-    mode = extraction_mode(spec)
     emit_event('stage', 'extract', 'extract_start', '规则抽取开始',
                doc_id=doc_id, rule_id=rule_id, extract_result_id=result_id,
-               force=force, extraction_mode=mode)
+               force=force, extraction_mode=plan['extraction_mode'])
     logger.info('event=extract_start doc_id=%s rule_id=%s extract_result_id=%s force=%s extraction_mode=%s',
-                doc_id, rule_id, result_id, force, mode)
+                doc_id, rule_id, result_id, force, plan['extraction_mode'])
     try:
-        recs = extract_records(doc, tpl)
-        if uses_logic_engine(spec):
-            from . import smart_extract
-            recs, fallback = smart_extract.build_row_fallback(doc, tpl, recs)
-            if fallback.get('attempted'):
-                logger.info('event=extract_fallback extract_result_id=%s attempted=%s filled=%s failed=%s',
-                            result_id, fallback['attempted'], fallback['filled'],
-                            len(fallback['failed']))
-        content_db.save_records(result_id, recs)
+        recs, gate, diagnostic = execute_plan(doc, plan, route, document_map)
+        catalog.save_execution_snapshots(
+            result_id, route_snapshot=route, plan_snapshot=plan,
+            parse_fingerprint=document_map.fingerprint, gate_result=gate)
+        if gate.get('status') in ('blocked', 'clarification_required'):
+            reasons = (gate.get('blocking_errors') or []) + (gate.get('warnings') or [])
+            raise errors.BadRequest('抽取门禁未通过：{}'.format('；'.join(reasons)))
+        content_db.save_records(
+            result_id, recs, parse_fingerprint=document_map.fingerprint,
+            output=plan.get('output'), route_snapshot=route)
         catalog.finish_extract_result(result_id, status='ready')
         catalog.set_state(doc_id, 'to_review', None)
     except Exception as exc:

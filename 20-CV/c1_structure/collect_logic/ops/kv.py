@@ -56,11 +56,13 @@ def _items(ctx, args):
     for pg in pages:
         items = (pg.get('texts') or []) if source == 'texts' \
             else (pg.get('blocks') or [])
-        for it in items:
+        for index, it in enumerate(items, 1):
             raw = it.get('box') if source == 'texts' else it.get('bbox')
             if not item_in_region(raw, pg, args.get('region')):
                 continue
+            kind = 'l' if source == 'texts' else 'b'
             out.append({'page': pg.get('index'), 'space': pg.get('space'),
+                        'source_id': 'p{}:{}{}'.format(pg.get('index'), kind, index),
                         'text': as_text(it.get('text')),
                         'bbox': box_to_bbox(raw)})
     return out
@@ -114,8 +116,8 @@ def op_kv(ctx, args, value, anchors):
         return '', [], {'issues': ['kv_label_not_found']}
 
     label, span = hit
-    label_anchor = make_anchor(label['page'], label['space'],
-                               label['bbox'], label['text'])
+    label_anchor = make_anchor(ctx.get('document_map'), label['source_id'],
+                               label['text'], anchor_role='label')
     direction = vcfg.get('direction') or 'right'
 
     if direction == 'inline':
@@ -125,14 +127,20 @@ def op_kv(ctx, args, value, anchors):
         found = _value_of(tail, vcfg)
         if not found:
             return '', [label_anchor], {'issues': ['kv_value_not_found']}
-        return found, [make_anchor(label['page'], label['space'],
-                                   label['bbox'], found), label_anchor], {}
+        value_anchor = make_anchor(ctx.get('document_map'), label['source_id'],
+                                   found, anchor_role='value')
+        value_anchor['transforms'] = [{'op': 'kv_inline', 'args': {'regex': vcfg.get('regex')}}]
+        return found, [value_anchor, label_anchor], {}
 
     for _gap, it in _by_direction(label, items, vcfg):
         found = _value_of(it['text'], vcfg)
         if not found:
             continue
-        return (found,
-                [make_anchor(it['page'], it['space'], it['bbox'], found),
-                 label_anchor], {})
+        value_anchor = make_anchor(ctx.get('document_map'), it['source_id'],
+                                   found, anchor_role='value')
+        if vcfg.get('regex'):
+            value_anchor['transforms'] = [{'op': 'regex',
+                                           'args': {'pattern': vcfg.get('regex'),
+                                                    'group': vcfg.get('group', 0)}}]
+        return found, [value_anchor, label_anchor], {}
     return '', [label_anchor], {'issues': ['kv_value_not_found']}

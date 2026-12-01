@@ -76,13 +76,13 @@ class SmartExtractTest(unittest.TestCase):
         self.assertEqual(len(records), 1)
         rec = records[0]
         self.assertEqual(set(rec), {'index', 'values', 'original',
-                                    'lineage', 'review'})
+                                    'lineage', 'derivation', 'record_kind', 'review'})
         self.assertEqual(rec['values']['信用代码'], '91310115MA1K3PQ45X')
         self.assertEqual(rec['values']['法人'], '张三')
         self.assertEqual(rec['values']['缺失项'], '')
         anchor = rec['lineage']['信用代码'][0]
         self.assertEqual(anchor['page'], 1)
-        self.assertEqual(anchor['cell_bbox'], [10, 10, 400, 30])
+        self.assertEqual(anchor['bbox'], [10, 10, 400, 30])
         self.assertIn('信用代码', seen['prompt'])
         self.assertIn('18 位统一社会信用代码', seen['prompt'])
 

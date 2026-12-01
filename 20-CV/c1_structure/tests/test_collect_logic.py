@@ -76,15 +76,15 @@ class CollectLogicTest(unittest.TestCase):
         self.assertEqual(len(records), 2)
         r = records[0]
         self.assertEqual(set(r), {'index', 'values', 'original',
-                                  'lineage', 'review'})
+                                  'lineage', 'derivation', 'record_kind', 'review'})
         self.assertEqual(r['values'], {'项目名称': '甲', '金额': 1234.5})
         self.assertEqual(r['original'], {'项目名称': '甲',
                                          '金额': '1,234.50'})
         anchor = r['lineage']['金额'][0]
         self.assertEqual(anchor['raw_text'], '1,234.50')
-        self.assertEqual(anchor['cell_bbox'], [70, 10, 180, 25])
+        self.assertEqual(anchor['bbox'], [70, 10, 180, 25])
         self.assertEqual(anchor['page'], 1)
-        self.assertEqual(anchor['table_scope'], 'page')
+        self.assertEqual(anchor['source_id'], 'p1:t1:r1:c2')
         self.assertEqual(r['review'], {'state': 'pending', 'at': None})
 
     def test_cell_source_ref(self):
@@ -98,7 +98,7 @@ class CollectLogicTest(unittest.TestCase):
                 'tables': [{'ref': 'sum', 'header_contains': '合计'}],
                 'fields': [{'target': '合计', 'pipeline': [
                     {'op': 'cell', 'source': 'sum',
-                     'column': {'index': 0}, 'row': 0}]}]}
+                     'column': {'index': 1}, 'row': 1}]}]}
         records = build_logic(doc, {'extraction_spec_json': spec})
         self.assertTrue(records)
         self.assertEqual(records[0]['values'], {'合计': '999'})
@@ -109,10 +109,10 @@ class CollectLogicTest(unittest.TestCase):
         value, anchors, meta = apply_pipeline(
             [{'op': 'block', 'role': 'title'}], ctx)
         self.assertEqual(value, '对账单')
-        self.assertEqual(anchors[0]['cell_bbox'], [0, 0, 200, 30])
+        self.assertEqual(anchors[0]['bbox'], [0, 0, 200, 30])
         value, anchors, _ = apply_pipeline([{'op': 'page_text'}], ctx)
         self.assertEqual(value, '第一页')
-        self.assertIsNone(anchors[0]['cell_bbox'])
+        self.assertEqual(anchors[0]['bbox'], [0, 0, 0, 0])
 
     def test_kv_inline(self):
         """同一行“标签：值”，双锚点共 bbox 但 raw_text 不同。"""
@@ -129,7 +129,7 @@ class CollectLogicTest(unittest.TestCase):
         self.assertEqual(anchors[0]['raw_text'], '91310115MA1K3PQ45X')
         self.assertEqual(anchors[1]['raw_text'],
                          '统一社会信用代码：91310115MA1K3PQ45X')
-        self.assertEqual(anchors[0]['cell_bbox'], [10, 10, 400, 30])
+        self.assertEqual(anchors[0]['bbox'], [10, 10, 400, 30])
 
     def test_kv_right_and_below(self):
         doc = _texts_doc([
@@ -216,7 +216,7 @@ class RegionSelectionTest(unittest.TestCase):
         records = build_logic(doc, {'extraction_spec_json': spec})
         self.assertEqual(len(records), 1)
         self.assertEqual(records[0]['values']['金额'], '10')
-        self.assertEqual(records[0]['lineage']['金额'][0]['cell_bbox'],
+        self.assertEqual(records[0]['lineage']['金额'][0]['bbox'],
                          [400, 600, 600, 650])
 
     def test_region_only_table_selector_resolves_source(self):
@@ -254,7 +254,7 @@ class RegionSelectionTest(unittest.TestCase):
             'region': {'page': 1, 'rect': [0, 0.5, 1, 1]}}], _ctx(doc))
         self.assertEqual(value, '明细')
         self.assertFalse(meta.get('issues'))
-        self.assertEqual(anchors[0]['cell_bbox'], [100, 600, 700, 650])
+        self.assertEqual(anchors[0]['bbox'], [100, 600, 700, 650])
 
     def test_kv_region_excludes_outside_decoy(self):
         doc = _texts_doc([

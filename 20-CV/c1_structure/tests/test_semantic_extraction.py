@@ -54,10 +54,10 @@ def _equity_doc():
 
 def _model_spec():
     return {'extraction_mode': 'complex',
-            'tables': [{'ref': 't0', 'role': 'record_source', 'index': 0}],
+            'tables': [{'ref': 't0', 'role': 'record_source', 'index': 1}],
             'records': {'strategy': 'row', 'source_ref': 't0'},
             'fields': [{'target': '项目', 'pipeline': [
-                {'op': 'cell', 'source': 't0', 'column': {'index': 0}}]}]}
+                {'op': 'cell', 'source': 't0', 'column': {'index': 1}}]}]}
 
 
 class SemanticPlanTest(unittest.TestCase):
@@ -127,7 +127,7 @@ class SemanticPlanTest(unittest.TestCase):
     def test_selected_ref_disambiguates_without_changing_prompt(self):
         plan = semantic.build_plan(
             _equity_doc(), '股东权益变动表，只需要 2025 年上半年的数据。',
-            selected_ref='t1')
+            selected_ref='t2')
         self.assertFalse(plan['needs_clarification'])
         self.assertEqual(plan['selected']['page'], 3)
         self.assertTrue(plan['table_selector']['unique'])
@@ -138,7 +138,7 @@ class SemanticPlanTest(unittest.TestCase):
 
     def test_apply_plan_remaps_model_record_source_and_keeps_extra_tables(self):
         spec = _model_spec()
-        spec['tables'].append({'ref': 'detail', 'index': 0})
+        spec['tables'].append({'ref': 'detail', 'index': 1})
         spec['fields'].append({'target': '金额', 'pipeline': [
             {'op': 'cell', 'source': 'detail', 'column': {'index': 1}}]})
         original = copy.deepcopy(spec)
@@ -194,7 +194,7 @@ class SemanticPlanTest(unittest.TestCase):
                           'tables': [table]}], 'stitched_tables': []}
         plan = semantic.build_plan(doc, '利润表，只需要 2025 年上半年的数据。')
         spec = {'extraction_mode': 'complex',
-                'tables': [{'ref': 'main', 'index': 0}],
+                'tables': [{'ref': 'main', 'index': 1}],
                 'records': {'strategy': 'row', 'source_ref': 'main'},
                 'fields': [{'target': header, 'pipeline': [
                     {'op': 'cell', 'source': 'main', 'column': {'index': index}}]}
@@ -227,7 +227,7 @@ class ValidationTest(unittest.TestCase):
                 'records': {'strategy': 'row', 'source_ref': 'main',
                             'row_filter': row_filter},
                 'fields': [{'target': '项目', 'pipeline': [
-                    {'op': 'cell', 'source': 'main', 'column': {'index': 0}}]}]}
+                    {'op': 'cell', 'source': 'main', 'column': {'index': 1}}]}]}
 
     def test_invalid_row_filters_are_rejected(self):
         cases = [
@@ -236,9 +236,9 @@ class ValidationTest(unittest.TestCase):
             {'period': {'start': '2025-02-30'}},
             {'period': {'start': '2025-07-01', 'end': '2025-06-30'}},
             {'where': {}},
-            {'where': [{'column': {'index': 0}, 'op': 'unknown'}]},
+            {'where': [{'column': {'index': 1}, 'op': 'unknown'}]},
             {'where': [{'column': [0], 'op': 'eq', 'value': 'x'}]},
-            {'where': [{'column': {'index': 0}, 'op': 'date_between',
+            {'where': [{'column': {'index': 1}, 'op': 'date_between',
                         'start': '2025-07-01', 'end': '2025-06-30'}]},
         ]
         for row_filter in cases:
@@ -247,7 +247,7 @@ class ValidationTest(unittest.TestCase):
 
     def test_valid_row_filter_and_unique_selector_pass(self):
         spec = self._spec({'where': [
-            {'column': {'index': 0}, 'op': 'date_between',
+            {'column': {'index': 1}, 'op': 'date_between',
              'start': '2025-01-01', 'end': '2025-06-30'}]})
         self.assertEqual(validate.validate_spec(spec), [])
 
@@ -265,7 +265,7 @@ class RuleIntegrationTest(unittest.TestCase):
     def test_selected_ref_generation_cannot_bypass_plan(self):
         result = rule_author.generate_rule(
             _equity_doc(), user_prompt='股东权益变动表，只需要 2025 年上半年的数据。',
-            selected_ref='t1', llm_fn=lambda _prompt, _conf: _model_spec())
+            selected_ref='t2', llm_fn=lambda _prompt, _conf: _model_spec())
         self.assertFalse(result.diagnostics['needs_clarification'])
         self.assertEqual(result.spec['tables'][0]['ref'], 'main')
         self.assertTrue(result.spec['tables'][0]['unique'])
@@ -279,7 +279,7 @@ class RuleIntegrationTest(unittest.TestCase):
             doc, '合并股东权益变动表，只需要 2025 年上半年的数据。')
         spec = semantic.plan_to_spec(plan)
         spec['fields'] = [{'target': '项目', 'pipeline': [
-            {'op': 'cell', 'column': {'index': 0}}]}]
+            {'op': 'cell', 'column': {'index': 1}}]}]
         rule = {'id': 1, 'description': '股东权益变动表项目，只需要 2025 年上半年数据',
                 'output_schema_json': {'fields': [{'name': '项目'}]},
                 'extraction_spec_json': spec}

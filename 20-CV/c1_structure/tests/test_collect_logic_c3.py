@@ -43,7 +43,7 @@ class CollectLogicC3Test(unittest.TestCase):
 
     def test_compose_ops(self):
         anchor = {'page': 1, 'table_index': 0, 'table_scope': 'page',
-                  'cell_bbox': [1, 2, 3, 4], 'space': 'source',
+                  'bbox': [1, 2, 3, 4], 'space': 'source',
                   'raw_text': '张'}
         ctx = _ctx({'姓': '张', '名': '三', '别名': '', '客户ID': 'C1'},
                    {'姓': [anchor], '名': [dict(anchor, raw_text='三')]})
@@ -100,7 +100,7 @@ class CollectLogicC3Test(unittest.TestCase):
 
     def test_join_merges_both_sides(self):
         spec = {'spec_version': 2,
-                'tables': [{'ref': 'sum', 'index': 1}],
+                'tables': [{'ref': 'sum', 'index': 2}],
                 'fields': [
                     {'target': '客户ID', 'pipeline': [
                         {'op': 'cell', 'column': {'name': '客户ID'}}]},
@@ -117,13 +117,13 @@ class CollectLogicC3Test(unittest.TestCase):
         raw = [a['raw_text'] for a in first['lineage']['合计']]
         self.assertIn('C1', raw)
         self.assertIn('1,000', raw)
-        pages = [a['cell_bbox'][1] for a in first['lineage']['合计']]
+        pages = [a['bbox'][1] for a in first['lineage']['合计']]
         self.assertTrue(any(y < 50 for y in pages))   # 明细表锚点
         self.assertTrue(any(y >= 100 for y in pages))  # 汇总表锚点
 
     def test_link_expand_into_record(self):
         spec = {'spec_version': 2,
-                'tables': [{'ref': 'sum', 'index': 1}],
+                'tables': [{'ref': 'sum', 'index': 2}],
                 'fields': [
                     {'target': '客户ID', 'pipeline': [
                         {'op': 'cell', 'column': {'name': '客户ID'}}]},

@@ -64,7 +64,7 @@ class CollectLogicC4Test(unittest.TestCase):
         self.assertEqual([a['raw_text'] for a in rec['lineage']['金额']],
                          ['100'])
         self.assertEqual(set(rec), {'index', 'values', 'original',
-                                    'lineage', 'review'})
+                                    'lineage', 'derivation', 'record_kind', 'review'})
 
     def test_group_by(self):
         doc = _table_doc(['客户ID', '金额'],
@@ -85,7 +85,7 @@ class CollectLogicC4Test(unittest.TestCase):
                          {'客户ID': 'C2', '金额': ['200']})
         self.assertEqual([a['raw_text'] for a in
                           records[0]['lineage']['金额']], ['100', '300'])
-        self.assertEqual([r['index'] for r in records], [0, 1])
+        self.assertEqual([r['index'] for r in records], [1, 2])
 
     def test_one_per_page_with_kv(self):
         doc = _pages_doc([
@@ -151,9 +151,9 @@ class CollectLogicC4Test(unittest.TestCase):
                          'column': {'name': target}}]} for target in targets]}
 
         detail_records = build_logic(doc, {'extraction_spec_json': spec(
-            'detail', 0, ['订单编号', '收入'])})
+            'detail', 1, ['订单编号', '收入'])})
         summary_records = build_logic(doc, {'extraction_spec_json': spec(
-            'summary', 1, ['项目', '笔数', '金额', '状态'])})
+            'summary', 2, ['项目', '笔数', '金额', '状态'])})
         self.assertEqual(len(detail_records), 6)
         self.assertEqual(len(summary_records), 3)
         self.assertEqual(summary_records[0]['values'], {
@@ -162,7 +162,7 @@ class CollectLogicC4Test(unittest.TestCase):
 
     def test_unknown_record_source_raises(self):
         spec = {'spec_version': 2,
-                'tables': [{'ref': 'main', 'index': 0,
+                'tables': [{'ref': 'main', 'index': 1,
                             'role': 'record_source'}],
                 'records': {'strategy': 'row', 'source_ref': 'missing'},
                 'fields': [{'target': '名称', 'pipeline': [
@@ -181,7 +181,7 @@ class CollectLogicC4Test(unittest.TestCase):
                                'rows': [['金额', '100']], 'cells': []}]}],
                'stitched_tables': []}
         spec = {'spec_version': 2,
-                'tables': [{'ref': 'kv', 'index': 1,
+                'tables': [{'ref': 'kv', 'index': 2,
                             'role': 'record_source'}],
                 'records': {'strategy': 'key_value', 'source_ref': 'kv'},
                 'fields': []}
@@ -198,7 +198,7 @@ class CollectLogicC4Test(unittest.TestCase):
                                'rows': [['乙', '20'], ['乙', '30']],
                                'cells': []}]}], 'stitched_tables': []}
         spec = {'spec_version': 2,
-                'tables': [{'ref': 'detail', 'index': 1,
+                'tables': [{'ref': 'detail', 'index': 2,
                             'role': 'record_source'}],
                 'records': {'strategy': 'group_by', 'source_ref': 'detail',
                             'group_by': ['客户']},

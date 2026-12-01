@@ -19,7 +19,7 @@ def _doc(rows=None):
 
 def _spec(target, column):
     return {'extraction_mode': 'complex',
-            'tables': [{'ref': 'main', 'role': 'record_source', 'index': 0}],
+            'tables': [{'ref': 'main', 'role': 'record_source', 'index': 1}],
             'records': {'strategy': 'row', 'source_ref': 'main'},
             'fields': [
         {'target': target, 'pipeline': [

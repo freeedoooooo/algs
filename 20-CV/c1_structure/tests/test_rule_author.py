@@ -21,7 +21,7 @@ def _doc(rows=None):
 
 
 SPEC = {'extraction_mode': 'complex',
-        'tables': [{'ref': 'main', 'role': 'record_source', 'index': 0}],
+        'tables': [{'ref': 'main', 'role': 'record_source', 'index': 1}],
         'records': {'strategy': 'row', 'source_ref': 'main'},
         'fields': [
     {'target': '金额', 'pipeline': [

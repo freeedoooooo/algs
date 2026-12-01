@@ -36,7 +36,7 @@ def _spec(fields, strategy='row'):
             {'op': 'cell', 'source': 't0',
              'column': {'name': column}, 'row': 'current'}]})
     return {'extraction_mode': 'complex',
-            'tables': [{'ref': 't0', 'role': 'record_source', 'index': 0}],
+            'tables': [{'ref': 't0', 'role': 'record_source', 'index': 1}],
             'records': {'strategy': strategy, 'source_ref': 't0'},
             'fields': items}
 

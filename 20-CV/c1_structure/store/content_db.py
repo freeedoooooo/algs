@@ -104,8 +104,10 @@ def trace_records(record_ids, columns, extract_result_id=None):
             sql = (
                 'SELECT sr.id, sr.doc_id, sr.extract_result_id, sr.record_index,'
                 ' sr.review_state, d.state, b.field_map_json, sl.field_name,'
-                ' sl.page, sl.space, sl.cell_bbox, sl.raw_text, sl.table_index,'
-                ' sl.table_scope FROM c1_extract_record sr'
+                ' sl.source_kind, sl.source_id, sl.anchor_role,'
+                ' sl.parse_fingerprint, sl.page, sl.space, sl.bbox, sl.raw_text,'
+                ' sl.input_refs_json, sl.transforms_json'
+                ' FROM c1_extract_record sr'
                 ' JOIN c1_doc d ON d.id=sr.doc_id'
                 ' LEFT JOIN c1_load_binding b ON b.extract_result_id=sr.extract_result_id'
                 ' LEFT JOIN c1_extract_record_lineage sl ON sl.record_id=sr.id'
@@ -127,11 +129,15 @@ def trace_records(record_ids, columns, extract_result_id=None):
         maps[rid] = _j(row.get('field_map_json')) or {}
         if row['field_name'] is None:
             continue
-        box = _trace_bbox(row['cell_bbox'])
+        box = _trace_bbox(row['bbox'])
         anchors.setdefault((rid, row['field_name']), []).append({
-            'page': row['page'], 'space': row['space'], 'cell_bbox': box,
-            'raw_text': row['raw_text'], 'table_index': row['table_index'],
-            'table_scope': row['table_scope'],
+            'source_kind': row['source_kind'], 'source_id': row['source_id'],
+            'anchor_role': row['anchor_role'],
+            'parse_fingerprint': row['parse_fingerprint'],
+            'page': row['page'], 'space': row['space'], 'bbox': box,
+            'raw_text': row['raw_text'],
+            'input_refs': _j(row['input_refs_json']) or [],
+            'transforms': _j(row['transforms_json']) or [],
         })
 
     out = []
@@ -159,7 +165,7 @@ def trace_records(record_ids, columns, extract_result_id=None):
             valid = [anchor for anchor in regs
                      if anchor['page'] is not None
                      and anchor['space'] in ('source', 'rectified')
-                     and anchor['cell_bbox'] is not None]
+                     and anchor['bbox'] is not None]
             if doc_missing:
                 state = {'traceable': False, 'reason': 'missing_doc',
                          'message': '来源文档不存在', 'anchors': []}
@@ -213,7 +219,7 @@ def _field_sources(mapping):
         if col.get('name') is not None:
             out[target] = str(col['name'])
         elif isinstance(col.get('index'), int):
-            out[target] = '第 {} 列'.format(col['index'] + 1)
+            out[target] = '第 {} 列'.format(col['index'])
         else:
             out[target] = ''
     return out
@@ -225,7 +231,9 @@ def get_records(extract_result_id):
     try:
         with conn.cursor() as cur:
             cur.execute(
-                'SELECT r.doc_id, r.rule_snapshot_json, d.name, t.name AS rule_name'
+                'SELECT r.doc_id, r.rule_snapshot_json, r.route_snapshot_json,'
+                ' r.plan_snapshot_json, r.parse_fingerprint, r.gate_result_json,'
+                ' d.name, t.name AS rule_name'
                 ' FROM c1_extract_result r JOIN c1_doc d ON d.id=r.doc_id'
                 ' JOIN c1_extract_rule t ON t.id=r.rule_id WHERE r.id=%s',
                 (extract_result_id,))
@@ -234,7 +242,8 @@ def get_records(extract_result_id):
                 return None
             cur.execute(
                 'SELECT id, record_index, review_state, review_at, values_json,'
-                ' original_json, review_reason_json FROM c1_extract_record'
+                ' original_json, review_reason_json, derivation_json'
+                ' FROM c1_extract_record'
                 ' WHERE extract_result_id=%s ORDER BY record_index',
                 (extract_result_id,))
             recs = _rows(cur)
@@ -243,28 +252,37 @@ def get_records(extract_result_id):
                 ph = ','.join(['%s'] * len(recs))
                 ids = [rec['id'] for rec in recs]
                 cur.execute(
-                    'SELECT record_id, field_name, page, table_index, table_scope,'
-                    ' space, cell_bbox, raw_text FROM c1_extract_record_lineage'
+                    'SELECT record_id, field_name, source_kind, source_id,'
+                    ' anchor_role, parse_fingerprint, page, space, bbox, raw_text,'
+                    ' input_refs_json, transforms_json'
+                    ' FROM c1_extract_record_lineage'
                     ' WHERE record_id IN ({}) ORDER BY region_seq'.format(ph), ids)
                 for row in _rows(cur):
                     lineage_map.setdefault(
                         (row['record_id'], row['field_name']), []).append(row)
+            plan = _j(frow[3]) or {}
+            record_kind = (plan.get('output') or {}).get('item_kind') or 'table_row'
             out = []
             for rec in recs:
                 values = _j(rec['values_json']) or {}
                 lineage = {}
                 for key in values:
                     lineage[key] = [{
-                        'page': row['page'], 'table_index': row['table_index'],
-                        'table_scope': row['table_scope'],
-                        'cell_bbox': _j(row['cell_bbox'])
-                        if row['cell_bbox'] else None,
-                        'space': row['space'], 'raw_text': row['raw_text'],
+                        'source_kind': row['source_kind'],
+                        'source_id': row['source_id'],
+                        'anchor_role': row['anchor_role'],
+                        'parse_fingerprint': row['parse_fingerprint'],
+                        'page': row['page'], 'space': row['space'],
+                        'bbox': _j(row['bbox']) if row['bbox'] else None,
+                        'raw_text': row['raw_text'],
+                        'input_refs': _j(row['input_refs_json']) or [],
+                        'transforms': _j(row['transforms_json']) or [],
                     } for row in lineage_map.get((rec['id'], key), [])]
                 item = {
-                    'index': rec['record_index'], 'values': values,
-                    'original': _j(rec['original_json']) or {},
+                    'index': rec['record_index'], 'record_kind': record_kind,
+                    'values': values, 'original': _j(rec['original_json']) or {},
                     'lineage': lineage,
+                    'derivation': _j(rec.get('derivation_json')) or {},
                     'review': {'state': rec['review_state'],
                                'at': rec['review_at'].strftime(_TS)
                                if rec['review_at'] else None},
@@ -274,15 +292,18 @@ def get_records(extract_result_id):
                 out.append(item)
         snapshot = _j(frow[1]) or {}
         _schema, spec, _ = rule_snapshot_parts(snapshot)
-        rule = {'name': snapshot.get('name') or frow[3],
+        rule = {'name': snapshot.get('name') or frow[7],
                 'field_sources': _field_sources(spec),
                 'output_schema': _schema}
         return {'schema': RECORDS_SCHEMA, 'doc_id': frow[0],
-                'file_id': frow[0],
-                'extract_result_id': extract_result_id, 'rule': rule,
-                'records': out,
+                'file_id': frow[0], 'extract_result_id': extract_result_id,
+                'parse_fingerprint': frow[4],
+                'route_snapshot': _j(frow[2]) or {},
+                'plan_snapshot': plan, 'gate_result': _j(frow[5]) or {},
+                'output': plan.get('output') or {},
+                'rule': rule, 'records': out,
                 'files': [{'doc_id': frow[0], 'file_id': frow[0],
-                           'name': frow[2], 'records': out}]}
+                           'name': frow[6], 'records': out}]}
     finally:
         conn.close()
 
@@ -325,14 +346,15 @@ def save_records(extract_result_id, records):
                 cur.execute(
                     'INSERT INTO c1_extract_record (doc_id, extract_result_id,'
                     ' record_index, review_state, review_at, values_json,'
-                    ' original_json, review_reason_json)'
-                    ' VALUES (%s,%s,%s,%s,%s,%s,%s,%s)',
+                    ' original_json, review_reason_json, derivation_json)'
+                    ' VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)',
                     (doc_id, extract_result_id, rec['index'],
                      review.get('state') or 'pending',
                      datetime.strptime(at, _TS) if at else None,
                      json.dumps(values, ensure_ascii=False),
                      json.dumps(original, ensure_ascii=False),
-                     json.dumps(reason, ensure_ascii=False) if reason else None))
+                     json.dumps(reason, ensure_ascii=False) if reason else None,
+                     json.dumps(rec.get('derivation') or {}, ensure_ascii=False)))
                 rid = cur.lastrowid
                 signals = rec.get('signals') or {}
                 for key, value in values.items():
@@ -344,17 +366,22 @@ def save_records(extract_result_id, records):
                         (rid, key, value, original.get(key, ''),
                          signal.get('confidence'), signal.get('reason')))
                 for key, regs in (rec.get('lineage') or {}).items():
-                    for seq, geo in enumerate(regs):
+                    for seq, geo in enumerate(regs, 1):
                         cur.execute(
                             'INSERT INTO c1_extract_record_lineage (record_id,'
-                            ' field_name, region_seq, page, table_index, table_scope,'
-                            ' space, cell_bbox, raw_text)'
-                            ' VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)',
-                            (rid, key, seq, geo.get('page'), geo.get('table_index'),
-                             geo.get('table_scope'), geo.get('space') or 'source',
-                             json.dumps(geo['cell_bbox'])
-                             if geo.get('cell_bbox') is not None else None,
-                             geo.get('raw_text')))
+                            ' field_name, region_seq, source_kind, source_id,'
+                            ' anchor_role, parse_fingerprint, page, space, bbox,'
+                            ' raw_text, input_refs_json, transforms_json)'
+                            ' VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)',
+                            (rid, key, seq, geo.get('source_kind') or 'cell',
+                             geo.get('source_id') or '',
+                             geo.get('anchor_role') or 'value',
+                             geo.get('parse_fingerprint'), geo.get('page'),
+                             geo.get('space') or 'source',
+                             json.dumps(geo['bbox']) if geo.get('bbox') is not None
+                             else None, geo.get('raw_text'),
+                             json.dumps(geo.get('input_refs') or [], ensure_ascii=False),
+                             json.dumps(geo.get('transforms') or [], ensure_ascii=False)))
             cur.execute('UPDATE c1_extract_result SET record_count=%s,'
                         ' updated_at=NOW() WHERE id=%s', (len(records), extract_result_id))
         conn.commit()

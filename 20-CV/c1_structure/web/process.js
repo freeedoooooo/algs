@@ -404,7 +404,7 @@ function pfRenderRuleDetail(meta){
     var pipe=f.pipeline||[];
     var cell=pipe.filter(function(x){return x.op==='cell';})[0]||{};
     var src=(f.column&&f.column.name)||(cell.column&&cell.column.name)||
-      (cell.column&&cell.column.index!=null?('列'+(cell.column.index+1)):'');
+      (cell.column&&cell.column.index!=null?('列'+cell.column.index):'');
     var fx=pipe.filter(function(x){return x.op!=='cell';}).map(function(x){
       return fxLabel[x.op]||x.op;
     }).join('、');
@@ -412,7 +412,7 @@ function pfRenderRuleDetail(meta){
       (fx?'（'+fx+'）':'');
   }).join('；')||'—';
   var tb=(mapping.tables||[])[0]||mapping.table||{};
-  var tbl=(tb.index!=null?('表 '+(Number(tb.index)+1)):'')+
+  var tbl=(tb.index!=null?('表 '+Number(tb.index)):'')+
     (tb.header_contains?('表头含 '+tb.header_contains):'')||'—';
   var refs=d.reference_doc_ids_json||mapping.refs||{};
   var refIds=Array.isArray(refs)?refs:(refs.reference_doc_ids||[]).concat(refs.file_id?[refs.file_id]:[]);
@@ -886,7 +886,7 @@ function pfOpenReceiptDrawer(){
         '<table class="list"><thead><tr><th>记录</th><th>动作</th>'+
         '<th>目标主键</th><th>时间</th></tr></thead><tbody>'+
         logs.map(function(l){
-          return '<tr><td class="num">'+(l.record_index+1)+'</td>'+
+          return '<tr><td class="num">'+(l.record_index)+'</td>'+
             '<td>'+escHtml({insert:'新增',update:'覆盖'}[l.action]||l.action)+'</td>'+
             '<td><code class="mono">'+escHtml(l.target_pk)+'</code></td>'+
             '<td class="num">'+fmtTime(l.loaded_at)+'</td></tr>';
@@ -896,7 +896,7 @@ function pfOpenReceiptDrawer(){
       html+=qs.length?
         '<table class="list"><thead><tr><th>记录</th><th>原因</th><th>时间</th></tr></thead><tbody>'+
         qs.map(function(q){
-          return '<tr><td class="num">'+(q.record_index+1)+'</td>'+
+          return '<tr><td class="num">'+(q.record_index)+'</td>'+
             '<td>'+escHtml(q.reason)+'</td><td class="num">'+fmtTime(q.created_at)+'</td></tr>';
         }).join('')+'</tbody></table>':'<div class="empty">暂无隔离记录</div>';
       document.getElementById('rcbody').innerHTML=html;

@@ -1767,7 +1767,11 @@ def api_extract_result_detail(extract_result_id: int):
     result = _result_or_404(extract_result_id)
     binding = _load('store.catalog').get_binding(
         extract_result_id=extract_result_id)
-    return {'ok': True, 'result': result, 'load_binding': binding}
+    records = _load('store.content_db').get_records(extract_result_id) or {}
+    return {'ok': True, 'result': result, 'load_binding': binding,
+            'output': records.get('output') or {},
+            'records': records.get('records') or [],
+            'gate_result': records.get('gate_result') or result.get('gate_result')}
 
 
 @app.delete('/api/extract-results/{extract_result_id}')
@@ -1800,7 +1804,27 @@ async def api_extract_result_rerun(extract_result_id: int, request: Request):
     return await run_in_threadpool(
         _run_extract_logged, _result_or_404(extract_result_id)['doc_id'],
         force=body.get('force') is True,
-        extract_result_id=extract_result_id)
+        extract_result_id=extract_result_id, prompt=body.get('prompt'),
+        selected_source_id=body.get('selected_source_id'))
+
+
+@app.post('/api/sources/{file_id}/route-preview')
+async def api_file_route_preview(file_id: int, request: Request):
+    raw = await request.body()
+    body = await _json_body(request) if raw else {}
+    return await run_in_threadpool(
+        service.preview_extraction, file_id, rule_id=body.get('rule_id'),
+        prompt=body.get('prompt'), selected_source_id=body.get('selected_source_id'))
+
+
+@app.post('/api/sources/{file_id}/extraction-plan/preview')
+async def api_file_extraction_plan_preview(file_id: int, request: Request):
+    raw = await request.body()
+    body = await _json_body(request) if raw else {}
+    return await run_in_threadpool(
+        service.preview_extraction, file_id, rule_id=body.get('rule_id'),
+        prompt=body.get('prompt'), selected_source_id=body.get('selected_source_id'),
+        execute=body.get('execute') is True)
 
 
 @app.post('/api/sources/{file_id}/extract')
@@ -1814,13 +1838,15 @@ async def api_file_run_extract(file_id: int, request: Request):
         raise store_errors.BadRequest('请选择抽取规则')
     return await run_in_threadpool(
         _run_extract_logged, file_id, force=body.get('force') is True,
-        rule_id=rule_id)
+        rule_id=rule_id, prompt=body.get('prompt'),
+        selected_source_id=body.get('selected_source_id'))
 
 
 @app.get('/api/extract-results/{extract_result_id}/gate')
 def api_extract_result_gate(extract_result_id: int):
-    _result_or_404(extract_result_id)
-    return dict(_load('store.content_db').gate_counts(extract_result_id), ok=True)
+    result = _result_or_404(extract_result_id)
+    return dict(result.get('gate_result') or _load('store.content_db').gate_counts(
+        extract_result_id), ok=True)
 
 
 @app.post('/api/extract-results/{extract_result_id}/approve-all')

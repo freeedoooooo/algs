@@ -24,7 +24,7 @@ def _doc():
 def _spec(header_contains='设备名称'):
     return {
         'extraction_mode': 'complex',
-        'tables': [{'ref': 't0', 'role': 'record_source', 'index': 0,
+        'tables': [{'ref': 't0', 'role': 'record_source', 'index': 1,
                     'header_contains': header_contains}],
         'records': {'strategy': 'row', 'source_ref': 't0'},
         'fields': [{'target': name, 'type': 'string', 'pipeline': [
@@ -157,7 +157,7 @@ class RuleReuseTests(unittest.TestCase):
     def test_index_table_selector_must_exist(self):
         rule = _rule()
         spec = _spec()
-        spec['tables'] = [{'ref': 't0', 'role': 'record_source', 'index': 0}]
+        spec['tables'] = [{'ref': 't0', 'role': 'record_source', 'index': 1}]
         rule['extraction_spec_json'] = json.dumps(spec, ensure_ascii=False)
         self.assertIsNotNone(rule_reuse.best_candidate(
             DESCRIPTION, [rule], _doc(), output_fields=FIELDS))

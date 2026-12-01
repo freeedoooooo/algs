@@ -67,11 +67,11 @@ class ResultRepositoryIsolationTest(unittest.TestCase):
 
     def test_record_id_map_is_keyed_by_result_and_index(self):
         cur = _Cursor()
-        cur.rows = [(910, 0), (911, 1)]
+        cur.rows = [(910, 1), (911, 2)]
         conn = _Conn(cur)
         with patch.object(content_db.db, 'connect', return_value=conn):
             mapping = content_db.record_id_map(31)
-        self.assertEqual({(31, 0): 910, (31, 1): 911}, mapping)
+        self.assertEqual({(31, 1): 910, (31, 2): 911}, mapping)
         self.assertEqual(('SELECT id, record_index FROM c1_extract_record'
                           ' WHERE extract_result_id=%s', (31,)),
                          cur.calls[0])
@@ -80,10 +80,10 @@ class ResultRepositoryIsolationTest(unittest.TestCase):
     def test_save_records_replaces_only_one_result_chain(self):
         cur = _Cursor()
         conn = _Conn(cur)
-        records = [{'index': 0, 'values': {'设备名称': '泵机'},
+        records = [{'index': 1, 'values': {'设备名称': '泵机'},
                     'original': {'设备名称': '泵机'},
                     'lineage': {'设备名称': [{
-                        'page': 1, 'space': 'source', 'cell_bbox': [1, 2, 3, 4],
+                        'page': 1, 'space': 'source', 'bbox': [1, 2, 3, 4],
                         'raw_text': '泵机'}]},
                     'review': {'state': 'confirmed'}}]
         with patch.object(content_db.db, 'connect', return_value=conn):
@@ -96,10 +96,10 @@ class ResultRepositoryIsolationTest(unittest.TestCase):
         self.assertNotIn(502, [value for _, args in cur.calls for value in (args or ())])
         record_insert = next(args for sql, args in cur.calls
                              if sql.startswith('INSERT INTO c1_extract_record '))
-        self.assertEqual((1, 31, 0), record_insert[:3])
+        self.assertEqual((1, 31, 1), record_insert[:3])
         lineage_insert = next(args for sql, args in cur.calls
                               if sql.startswith('INSERT INTO c1_extract_record_lineage'))
-        self.assertEqual((911, '设备名称', 0), lineage_insert[:3])
+        self.assertEqual((911, '设备名称', 1), lineage_insert[:3])
         self.assertEqual(('UPDATE c1_extract_result SET record_count=%s,'
                           ' updated_at=NOW() WHERE id=%s', (1, 31)), cur.calls[-1])
         self.assertEqual(1, conn.commits)
@@ -215,17 +215,17 @@ class _Catalog:
 
 class _ContentDB:
     def __init__(self):
-        self.record_ids = {31: {(31, 0): 910, (31, 1): 912},
-                           32: {(32, 0): 911, (32, 1): 913}}
+        self.record_ids = {31: {(31, 1): 910, (31, 2): 912},
+                           32: {(32, 1): 911, (32, 2): 913}}
         self.queries = []
 
     def get_records(self, result_id):
         self.queries.append(result_id)
         value = '泵机' if result_id == 31 else '风机'
         return {'files': [{'records': [
-            {'index': 0, 'values': {'设备名称': value},
+            {'index': 1, 'values': {'设备名称': value},
              'review': {'state': 'confirmed'}},
-            {'index': 1, 'values': {'设备名称': value + '二'},
+            {'index': 2, 'values': {'设备名称': value + '二'},
              'review': {'state': 'confirmed'}}]}]}
 
     def record_id_map(self, result_id):
@@ -313,7 +313,7 @@ class BindingReceiptIsolationTest(unittest.TestCase):
 
     def test_receipt_from_other_binding_does_not_skip_record(self):
         self.catalog.receipts[501] = [
-            {'load_binding_id': 501, 'record_index': 0, 'record_id': 910}]
+            {'load_binding_id': 501, 'record_index': 1, 'record_id': 910}]
         self.run_result(31)
         self.assertEqual([912],
                          [call[5]['record_id'] for call in self.loader.calls])
@@ -321,7 +321,7 @@ class BindingReceiptIsolationTest(unittest.TestCase):
         self.assertEqual([501, 502], self.catalog.receipt_queries)
         self.assertEqual([912, 911, 913],
                          [call[5]['record_id'] for call in self.loader.calls])
-        self.assertEqual([0, 1],
+        self.assertEqual([1, 2],
                          [r['record_index'] for r in self.catalog.receipts[501]])
 
     def test_failed_record_quarantine_is_scoped_to_result_and_binding(self):
@@ -364,7 +364,7 @@ class BindingReceiptIsolationTest(unittest.TestCase):
 
     def test_preview_uses_saved_binding_code_and_skips_receipts(self):
         self.catalog.receipts[501] = [
-            {'load_binding_id': 501, 'record_index': 0, 'record_id': 910}]
+            {'load_binding_id': 501, 'record_index': 1, 'record_id': 910}]
         result = service.preview_load(31)
         self.assertEqual(1, result['insert'])
         self.assertEqual(1, result['skip'])

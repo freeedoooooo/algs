@@ -69,7 +69,7 @@ class RowSelectionTest(unittest.TestCase):
         indexes = select_row_indexes(_table(['项目', '金额'], rows), {
             'kind': 'period_block',
             'period': {'start': '2025-01-01', 'end': '2025-06-30'},
-            'label_column': {'index': 0},
+            'label_column': {'index': 1},
         })
         self.assertEqual(indexes, [3, 4, 5, 6, 7])
 
@@ -84,7 +84,7 @@ class RowSelectionTest(unittest.TestCase):
         indexes = select_row_indexes(_table(['项目', '金额'], rows), {
             'kind': 'period_block',
             'period': {'start': '2025-01-01', 'end': '2025-12-31'},
-            'label_column': {'index': 0},
+            'label_column': {'index': 1},
         })
         self.assertEqual(indexes, [2, 3])
 
@@ -96,7 +96,7 @@ class RowSelectionTest(unittest.TestCase):
             ['2026-01-01', '丁'],
         ]
         indexes = select_row_indexes(_table(['日期', '名称'], rows), {
-            'where': [{'column': {'index': 0}, 'op': 'date_between',
+            'where': [{'column': {'index': 1}, 'op': 'date_between',
                        'start': '2025-01-01', 'end': '2025-06-30'}],
         })
         self.assertEqual(indexes, [0, 2])
@@ -104,8 +104,8 @@ class RowSelectionTest(unittest.TestCase):
     def test_range_end_is_searched_after_start(self):
         rows = [['结束', '0'], ['开始', '1'], ['中间', '2'], ['结束', '3']]
         indexes = select_row_indexes(_table(['标记', '值'], rows), {
-            'start': {'column': {'index': 0}, 'op': 'eq', 'value': '开始'},
-            'end': {'column': {'index': 0}, 'op': 'eq', 'value': '结束'},
+            'start': {'column': {'index': 1}, 'op': 'eq', 'value': '开始'},
+            'end': {'column': {'index': 1}, 'op': 'eq', 'value': '结束'},
         })
         self.assertEqual(indexes, [1, 2, 3])
 

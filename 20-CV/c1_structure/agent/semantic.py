@@ -7,9 +7,10 @@ from ..collect_logic._common import as_text
 from ..collect_logic.selection import (select_candidates, select_row_indexes,
                                        table_context_texts)
 from ..collect_logic.temporal import extract_temporal_markers, parse_period
+from .document_map import build_document_map, table_source_id
 
 _TABLE_NOUN = re.compile(r'表|报表|清单|明细|台账|记录')
-_SCOPE_CONSOLIDATED = re.compile(r'合[併并井]|consolidated', re.I)
+_SCOPE_CONSOLIDATED = re.compile(r'合[併并]|consolidated', re.I)
 _SCOPE_PARENT = re.compile(r'母公司|单体|parent', re.I)
 _FIELD_STOP = {
     '数据', '的记录', '的数据', '记录', '行', '内容',
@@ -80,10 +81,6 @@ def parse_requirement(text):
             'scope': scope}
 
 
-def _table_id(scope, index, page):
-    return 'p{}.t{}'.format(page, index) if scope == 'page' else 'stitched.t{}'.format(index)
-
-
 def _header_paths(table):
     headers = [as_text(h) for h in table.get('headers') or []]
     rows = table.get('header_rows') or []
@@ -115,15 +112,31 @@ def _scope_label(table, context):
     return '范围未注明'
 
 
-def profile_tables(doc):
+def _page_context(doc, page_no):
+    page = next((item for item in (doc or {}).get('pages') or []
+                 if item.get('index') == page_no), {})
+    values = [str(page.get('plain_text') or '')]
+    values.extend(str(block.get('text') or '') for block in page.get('blocks') or []
+                  if block.get('role') not in ('table', 'seal', 'figure'))
+    values.extend(str(line.get('text') or '') for line in page.get('texts') or [])
+    return list(dict.fromkeys(value for value in values if value.strip()))
+
+
+def _profile_context(doc, page):
+    return list(dict.fromkeys(table_context_texts(doc or {}, (None, 'page', 0, page))
+                              + _page_context(doc, page)))
+
+
+def profile_tables(doc, *, document_map=None):
     """输出稳定、可解释的表格画像；顺序与 collect._candidate_tables 一致。"""
+    document_map = document_map or build_document_map(doc or {})
     profiles = []
     for index, cand in enumerate(collect._candidate_tables(doc or {})):
-        table, scope, _ti, page = cand
+        table, scope, ti, page = cand
         table = table or {}
         headers = [as_text(h) for h in table.get('headers') or []]
         rows = table.get('rows') or []
-        context = table_context_texts(doc or {}, cand)
+        context = _profile_context(doc or {}, page)
         first_column = []
         for row in rows:
             value = as_text((row or [''])[0]).strip()
@@ -135,13 +148,14 @@ def profile_tables(doc):
             if extract_temporal_markers((row or [''])[0]):
                 picked.add(i)
         for i in sorted(i for i in picked if 0 <= i < len(rows)):
-            samples.append({'row_index': i, 'row': [as_text(c) for c in rows[i]]})
+            samples.append({'row_index': i + 1, 'row': [as_text(c) for c in rows[i]]})
         temporal = []
         for value in first_column + headers:
             temporal.extend(extract_temporal_markers(value))
         profiles.append({
-            'ref': 't{}'.format(index), 'id': _table_id(scope, index, page),
-            'index': index, 'scope': scope, 'page': page,
+            'ref': 't{}'.format(index + 1),
+            'id': table_source_id(scope, ti, page),
+            'index': index + 1, 'scope': scope, 'page': page,
             'title': as_text(table.get('title')),
             'context': context, 'scope_label': _scope_label(table, context),
             'headers': headers, 'header_paths': _header_paths(table),
@@ -266,7 +280,7 @@ def _period_filter(requirement, profile, table):
         if len(dated_rows) >= 3 and nonempty_rows \
                 and len(dated_rows) / float(nonempty_rows) >= 0.8 \
                 and len(unique_dates) >= 2:
-            return {'where': [{'column': {'index': ci},
+            return {'where': [{'column': {'index': ci + 1},
                                'op': 'date_between',
                                'start': period['start'], 'end': period['end']}]}
         overlaps = [(i, marker) for i, markers in enumerate(markers_by_row)
@@ -275,7 +289,7 @@ def _period_filter(requirement, profile, table):
         if overlaps and fallback is None:
             fallback = {'kind': 'period_block',
                         'period': {'start': period['start'], 'end': period['end']},
-                        'label_column': {'index': ci}}
+                        'label_column': {'index': ci + 1}}
     return fallback
 
 
@@ -340,7 +354,7 @@ def infer_fields(requirement, profile, *, diagnostics=None):
         target = _unique_target(leaf, ci, used)
         fields.append({'target': target, 'type': 'text',
                        'pipeline': [{'op': 'cell', 'source': 'main',
-                                     'column': {'index': ci}}]})
+                                     'column': {'index': ci + 1}}]})
     return fields
 
 
@@ -366,7 +380,7 @@ def build_plan(doc, prompt, *, selected_ref=None):
     if not selected:
         return plan
     cands = collect._candidate_tables(doc)
-    table = cands[selected['index']][0]
+    table = cands[selected['index'] - 1][0]
     period = requirement.get('period')
     row_filter = _period_filter(requirement, selected, table)
     indexes = select_row_indexes(table, row_filter)
@@ -387,8 +401,8 @@ def build_plan(doc, prompt, *, selected_ref=None):
         'fields': fields,
         'field_diagnostics': field_diagnostics,
         'preview': {'original_rows': len(rows), 'selected_rows': len(indexes),
-                    'first_index': indexes[0] if indexes else None,
-                    'last_index': indexes[-1] if indexes else None,
+                    'first_index': indexes[0] + 1 if indexes else None,
+                    'last_index': indexes[-1] + 1 if indexes else None,
                     'first': rows[indexes[0]] if indexes else None,
                     'last': rows[indexes[-1]] if indexes else None},
     })

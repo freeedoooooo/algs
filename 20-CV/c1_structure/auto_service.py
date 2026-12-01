@@ -8,7 +8,6 @@ import traceback
 from . import service, collect
 from .store import catalog, content, content_db, load_planner
 from . import tasklog
-from .extract_mode import uses_logic_engine
 from .logging_config import emit_event, run_with_task_log, text_fingerprint
 from .store.errors import BadRequest, Conflict
 
@@ -150,36 +149,19 @@ def _rule_parts(item, index, doc_id, description, reference_doc_ids=None,
             if isinstance(item, dict) else getattr(item, 'diagnostics', None)}
 
 
-def _extract_one(doc_id, doc, tpl, log):
+def _extract_one(doc_id, doc, tpl, log, prompt=None):
     started = time.perf_counter()
-    result_id = None
-    try:
-        result_id = catalog.ensure_extract_result(
-            doc_id, tpl['rule_id'], service._rule_snapshot(tpl), status='running')
-        log.info('extract', '开始规则抽取', event='rule_extract_start',
-                 file_id=doc_id, rule_id=tpl['rule_id'],
-                 extract_result_id=result_id)
-        recs = service.extract_records(doc, tpl)
-        spec = tpl.get('extraction_spec_json') or {}
-        if uses_logic_engine(spec):
-            from . import smart_extract
-            recs, fallback = smart_extract.build_row_fallback(doc, tpl, recs)
-            if fallback.get('attempted'):
-                log.info('extract', '逐行兜底：尝试{}行，补全{}个字段，失败{}行'.format(
-                    fallback['attempted'], fallback['filled'], len(fallback['failed'])))
-        content_db.save_records(result_id, recs)
-        catalog.finish_extract_result(result_id, status='ready')
-        log.ok('extract', '规则抽取完成：{} 条记录'.format(len(recs)),
-               event='rule_extract_complete', file_id=doc_id,
-               rule_id=tpl['rule_id'], extract_result_id=result_id,
-               records=len(recs),
-               elapsed_ms=int((time.perf_counter() - started) * 1000))
-        return result_id, recs
-    except Exception as exc:
-        if result_id is not None:
-            catalog.finish_extract_result(result_id, status='failed',
-                                          error=str(exc))
-        raise
+    result_id, recs = service.run_extract(
+        doc_id, force=True, rule_id=tpl['rule_id'], prompt=prompt,
+        check_running=False)
+    gate = catalog.get_extract_result(result_id).get('gate_result') or {}
+    log.ok('extract', '规则抽取完成：{} 条记录，门禁 {}'.format(
+        len(recs), gate.get('status') or 'passed'),
+           event='rule_extract_complete', file_id=doc_id,
+           rule_id=tpl['rule_id'], extract_result_id=result_id,
+           records=len(recs), gate_status=gate.get('status') or 'passed',
+           elapsed_ms=int((time.perf_counter() - started) * 1000))
+    return result_id, recs
 
 
 def _intent_for_rule(intent, index):
@@ -299,7 +281,10 @@ def _run(paths, params, log, task_ctx, intent, rule_generator, parsed=False):
                       event='extract_start', file_id=doc_id,
                       rule_id=tpl['rule_id'], rule_index=index,
                       rules=len(rules))
-            result_id, recs = _extract_one(doc_id, doc, tpl, log)
+            result_id, recs = _extract_one(
+                doc_id, doc, tpl, log,
+                _intent_for_rule(intent, index - 1).get('description') or
+                _intent_for_rule(intent, index - 1).get('prompt'))
             plan = load_planner.plan_for_extract_result(
                 result_id,
                 datasource_code=_intent_for_rule(intent, index - 1).get('datasource_code'),

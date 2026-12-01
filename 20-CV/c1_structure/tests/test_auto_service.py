@@ -14,7 +14,7 @@ class AutoServiceTests(unittest.TestCase):
             {'target': '设备名称', 'pipeline': []}]}
         self.schema = {'fields': [{'name': '设备名称', 'type': 'text'}]}
         self.result = SimpleNamespace(spec=self.spec, schema=self.schema)
-        self.recs = [{'index': 0, 'values': {'设备名称': '泵机'}}]
+        self.recs = [{'index': 1, 'values': {'设备名称': '泵机'}}]
         self.tpl = {'name': '自动规则', 'rule_id': 7,
                     'output_schema_json': self.schema,
                     'extraction_spec_json': self.spec, 'transform_json': None}
@@ -35,10 +35,15 @@ class AutoServiceTests(unittest.TestCase):
             patch.object(auto_service.service, 'resolve_rule',
                          side_effect=lambda rule_id: next(
                              t for t in resolved if t['rule_id'] == rule_id)),
-            patch.object(auto_service.service, 'extract_records',
-                         return_value=self.recs),
+            patch.object(auto_service.service, 'run_extract',
+                         side_effect=lambda doc_id, rule_id, **kwargs: (
+                             (result_ids or [31])[resolved.index(
+                                 next(t for t in resolved if t['rule_id'] == rule_id))],
+                              self.recs)),
             patch.object(auto_service.catalog, 'create_rule',
                          side_effect=[t['rule_id'] for t in resolved]),
+            patch.object(auto_service.catalog, 'get_extract_result',
+                         return_value={'gate_result': {'status': 'passed'}}),
             patch.object(auto_service.catalog, 'ensure_extract_result',
                          side_effect=list(result_ids or [31])),
             patch.object(auto_service.content_db, 'save_records'),
@@ -61,7 +66,13 @@ class AutoServiceTests(unittest.TestCase):
             p.start()
         self.addCleanup(lambda: [p.stop() for p in reversed(patches)])
         if extractor is not None:
-            auto_service.service.extract_records.side_effect = extractor
+            resolved = kwargs.get('rules') or [self.tpl]
+            ids = iter(kwargs.get('result_ids') or [31])
+            def extract(doc_id, rule_id, **kwargs):
+                records = extractor({'file_id': doc_id},
+                                    next(t for t in resolved if t['rule_id'] == rule_id))
+                return next(ids), records
+            auto_service.service.run_extract.side_effect = extract
         auto_service._run(['a.pdf'], {}, self.log, self.task_ctx,
                           intent or self.intent,
                           generator or (lambda _doc, _intent: self.result))
@@ -70,7 +81,8 @@ class AutoServiceTests(unittest.TestCase):
         self._run({'status': 'ready', 'message': 'ready'})
         auto_service.service.launch_load.assert_not_called()
         auto_service.catalog.create_binding.assert_not_called()
-        auto_service.content_db.save_records.assert_called_once_with(31, self.recs)
+        auto_service.service.run_extract.assert_called_once_with(
+            1, force=True, rule_id=7, prompt='设备巡检表', check_running=False)
         auto_service.load_planner.plan_for_extract_result.assert_called_once_with(
             31, datasource_code=None, table_intent=self.intent)
         auto_service.catalog.set_state.assert_called_with(1, 'to_review', None)
@@ -91,19 +103,17 @@ class AutoServiceTests(unittest.TestCase):
                                 output_schema_json=second.schema)]
         intent = dict(self.intent, targets=[
             {'target_table': 'equipment'}, {'target_table': 'inspection_log'}])
-        equipment_records = [{'index': 0, 'values': {'设备名称': '泵机'}}]
-        date_records = [{'index': 0, 'values': {'巡检日期': '2026-11-28'}}]
+        equipment_records = [{'index': 1, 'values': {'设备名称': '泵机'}}]
+        date_records = [{'index': 1, 'values': {'巡检日期': '2026-11-28'}}]
         self._run(
             plans, generator=lambda _doc, _intent: [self.result, second],
-            intent=intent, rules=rules, result_ids=[31, 32],
+            intent=intent, result_ids=[31, 32], rules=rules,
             extractor=lambda _doc, tpl: (
                 equipment_records if tpl['rule_id'] == 7 else date_records))
         planner = auto_service.load_planner.plan_for_extract_result
-        self.assertEqual(2, auto_service.content_db.save_records.call_count)
-        self.assertEqual([(31, equipment_records), (32, date_records)],
-                         [c.args for c in auto_service.content_db.save_records.call_args_list])
-        self.assertEqual([7, 8], [c.args[1]
-                                   for c in auto_service.catalog.ensure_extract_result.call_args_list])
+        self.assertEqual(2, auto_service.service.run_extract.call_count)
+        self.assertEqual([7, 8], [c.kwargs['rule_id']
+                                   for c in auto_service.service.run_extract.call_args_list])
         self.assertEqual([31, 32], [c.args[0]
                                    for c in planner.call_args_list])
         self.assertEqual('equipment', planner.call_args_list[0].kwargs['table_intent']['target_table'])
@@ -127,8 +137,8 @@ class AutoServiceTests(unittest.TestCase):
                 auto_service._run([], {}, self.log, self.task_ctx,
                                   self.intent, None, parsed=True)
             auto_service.service.task_batch.assert_not_called()
-            auto_service.service.extract_records.assert_called_once_with(
-                self.doc, self.tpl)
+            auto_service.service.run_extract.assert_called_once_with(
+                1, force=True, rule_id=7, prompt='设备巡检表', check_running=False)
             self.assertTrue(any(c.kwargs.get('event') == 'parse_reused'
                                 for c in self.log.info.call_args_list))
         finally:
@@ -166,34 +176,25 @@ class AutoServiceTests(unittest.TestCase):
                                   self.intent, generator)
             generator.assert_not_called()
             auto_service.catalog.create_rule.assert_not_called()
-            auto_service.service.extract_records.assert_called_once_with(
-                self.doc, self.tpl)
-            auto_service.catalog.ensure_extract_result.assert_called_once()
+            auto_service.service.run_extract.assert_called_once_with(
+                1, force=True, rule_id=7, prompt='设备巡检表', check_running=False)
+            auto_service.service.run_extract.assert_called_once()
             events = [c.kwargs.get('event') for c in self.log.stage.call_args_list
                       + self.log.ok.call_args_list]
             self.assertIn('parse_complete', events)
-            self.assertIn('extract_complete', events)
+            self.assertIn('rule_extract_complete', events)
         finally:
             for p in reversed(patches):
                 p.stop()
 
-    def test_auto_processing_runs_bounded_row_fallback(self):
+    def test_auto_processing_never_runs_unconfirmed_row_fallback(self):
         patches = self._patches({'status': 'waiting_target', 'message': 'choose'})
         for p in patches:
             p.start()
         try:
-            recovered = [{'index': 0, 'values': {'设备名称': '泵机'}}]
-            diag = {'attempted': 1, 'filled': 1, 'failed': []}
-            with patch('c1_structure.smart_extract.build_row_fallback',
-                       return_value=(recovered, diag)) as fallback:
-                auto_service._run(['a.pdf'], {}, self.log, self.task_ctx,
-                                  self.intent,
-                                  lambda _doc, _intent: self.result)
-            fallback.assert_called_once_with(self.doc, self.tpl, self.recs)
-            auto_service.content_db.save_records.assert_called_once_with(
-                31, recovered)
-            self.assertTrue(any('补全1个字段' in str(c)
-                                for c in self.log.info.call_args_list))
+            auto_service._run(['a.pdf'], {}, self.log, self.task_ctx,
+                              self.intent, lambda _doc, _intent: self.result)
+            auto_service.service.run_extract.assert_called_once()
         finally:
             for p in reversed(patches):
                 p.stop()
@@ -204,10 +205,9 @@ class AutoServiceTests(unittest.TestCase):
         for p in patches:
             p.start()
         try:
-            with patch('c1_structure.smart_extract.build_row_fallback') as fallback:
-                auto_service._run(['a.pdf'], {}, self.log, self.task_ctx,
-                                  self.intent, lambda _doc, _intent: self.result)
-            fallback.assert_not_called()
+            auto_service._run(['a.pdf'], {}, self.log, self.task_ctx,
+                              self.intent, lambda _doc, _intent: self.result)
+            auto_service.service.run_extract.assert_called_once()
         finally:
             for p in reversed(patches):
                 p.stop()
@@ -224,7 +224,7 @@ class AutoServiceTests(unittest.TestCase):
                               self.intent, lambda _doc, _intent: empty)
             auto_service.catalog.create_rule.assert_not_called()
             auto_service.catalog.ensure_extract_result.assert_not_called()
-            auto_service.service.extract_records.assert_not_called()
+            auto_service.service.run_extract.assert_not_called()
             auto_service.service.launch_load.assert_not_called()
             self.assertEqual('rule_empty', auto_service._finish.call_args.args[0])
             auto_service.catalog.set_state.assert_called_once_with(
@@ -235,10 +235,9 @@ class AutoServiceTests(unittest.TestCase):
 
     def test_extract_failure_marks_result_failed_and_stops_flow(self):
         self._run({'status': 'ready', 'message': 'ready'},
-                  extractor=RuntimeError('抽取中断'))
-        auto_service.catalog.finish_extract_result.assert_called_once_with(
-            31, status='failed', error='抽取中断')
-        auto_service.content_db.save_records.assert_not_called()
+                  extractor=lambda *_: (_ for _ in ()).throw(RuntimeError('抽取中断')))
+        auto_service.catalog.finish_extract_result.assert_not_called()
+        auto_service.service.run_extract.assert_called_once()
         auto_service.load_planner.plan_for_extract_result.assert_not_called()
         auto_service.catalog.set_state.assert_called_once_with(
             1, 'failed', '抽取中断')
@@ -246,13 +245,12 @@ class AutoServiceTests(unittest.TestCase):
                          auto_service._finish.call_args.args)
 
     def test_result_creation_failure_does_not_finish_missing_result(self):
-        with patch.object(auto_service.service, 'extract_records') as extract, \
-                patch.object(auto_service.catalog, 'ensure_extract_result',
-                             side_effect=RuntimeError('结果创建失败')), \
+        with patch.object(auto_service.service, 'run_extract',
+                          side_effect=RuntimeError('结果创建失败')) as extract, \
                 patch.object(auto_service.catalog, 'finish_extract_result') as finish:
             with self.assertRaisesRegex(RuntimeError, '结果创建失败'):
                 auto_service._extract_one(1, self.doc, self.tpl, self.log)
-        extract.assert_not_called()
+        extract.assert_called_once()
         finish.assert_not_called()
 
     def test_apply_plan_requires_literal_explicit_confirmation_before_any_write(self):

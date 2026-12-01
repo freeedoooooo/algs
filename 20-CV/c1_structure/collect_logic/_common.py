@@ -1,9 +1,4 @@
-"""抽取层公共纯函数：文本归一、坐标转换、锚点构造与去重。
-
-锚点 dict 的键与 collect._anchor 完全一致：
-{page, table_index, table_scope, space, cell_bbox, raw_text}
-不新增键，保证现有血缘查看器与 staging_lineage 写入零改动。
-"""
+"""抽取层公共纯函数：文本归一、坐标转换、证据锚点与去重。"""
 import json
 import re
 
@@ -37,10 +32,29 @@ def box_to_bbox(box):
             max(flat[0::2]), max(flat[1::2])]
 
 
-def make_anchor(page, space, bbox, raw, table_index=None, table_scope=None):
-    return {'page': page, 'table_index': table_index,
-            'table_scope': table_scope, 'cell_bbox': bbox,
-            'space': space, 'raw_text': as_text(raw)}
+def make_anchor(document_map, source_id, raw=None, *, anchor_role='value'):
+    return document_map.anchor(source_id, anchor_role=anchor_role,
+                               raw_text=raw)
+
+
+def derivation_of(anchors):
+    inputs, transforms, seen_inputs, seen_transforms = [], [], set(), set()
+    for anchor in anchors or []:
+        source_id = anchor.get('source_id')
+        if source_id and source_id not in seen_inputs:
+            seen_inputs.add(source_id)
+            inputs.append(source_id)
+        for ref in anchor.get('input_refs') or []:
+            if ref not in seen_inputs:
+                seen_inputs.add(ref)
+                inputs.append(ref)
+        for transform in anchor.get('transforms') or []:
+            key = json.dumps(transform, sort_keys=True, ensure_ascii=False,
+                             default=str)
+            if key not in seen_transforms:
+                seen_transforms.add(key)
+                transforms.append(transform)
+    return {'inputs': inputs, 'transforms': transforms}
 
 
 def dedupe_anchors(anchors):
@@ -64,8 +78,8 @@ def pick_column(keys, sel):
     if name is not None:
         return keys.index(name) if name in keys else None
     idx = sel.get('index')
-    if isinstance(idx, int):
-        return idx if 0 <= idx < len(keys) else None
+    if isinstance(idx, int) and not isinstance(idx, bool):
+        return idx - 1 if 1 <= idx <= len(keys) else None
     kw = sel.get('header_contains')
     if kw:
         for i, k in enumerate(keys):
@@ -97,10 +111,11 @@ def resolve_tables(ctx, source=None):
              ctx.get('page_default'))]
 
 
-def cell_anchor(t, scope, ti, r, c, value, page_default):
+def cell_anchor(t, scope, ti, r, c, value, page_default, document_map=None):
     """表格格锚点统一走 collect._anchor，避免两套形状。"""
     return collect._anchor(scope, t, ti, t.get('cells') or [],
-                           r, c, value, page_default)
+                           r, c, value, page_default,
+                           document_map=document_map)
 
 
 def merge_anchors(*groups):

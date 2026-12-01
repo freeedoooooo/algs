@@ -2,6 +2,7 @@
 import re
 
 from .. import collect
+from ..agent.document_map import table_source_id
 from ._common import as_text, box_to_bbox, pick_column
 from .spatial import table_in_region
 from .temporal import extract_temporal_markers
@@ -131,8 +132,12 @@ def select_candidates(doc, selector):
     selector = selector or {}
     cands = collect._candidate_tables(doc)
     idx = selector.get('index')
-    if isinstance(idx, int) and not isinstance(idx, bool):
-        picked = [cands[idx]] if 0 <= idx < len(cands) else []
+    source_id = selector.get('source_id') or (selector.get('selector') or {}).get('value')
+    if source_id:
+        picked = [c for c in cands
+                  if table_source_id(c[1], c[2], c[3]) == source_id]
+    elif isinstance(idx, int) and not isinstance(idx, bool):
+        picked = [cands[idx - 1]] if 1 <= idx <= len(cands) else []
     elif selector.get('header_contains'):
         wanted = as_text(selector['header_contains']).casefold()
         picked = [c for c in cands if any(
@@ -151,7 +156,7 @@ def select_candidates(doc, selector):
 
 
 def _column(table, selector):
-    return pick_column(collect._keys(table.get('headers')), selector or {'index': 0})
+    return pick_column(collect._keys(table.get('headers')), selector or {'index': 1})
 
 
 def _value(row, index):
@@ -231,7 +236,7 @@ def _period_indexes(rows, table, config):
     end = as_text(period.get('end') or start)
     if not start:
         return []
-    column = _column(table, config.get('label_column') or {'index': 0})
+    column = _column(table, config.get('label_column') or {'index': 1})
     if column is None:
         return []
     markers = []
@@ -280,7 +285,8 @@ def row_selection_summary(table, config, indexes, *, ref='main', scope=None,
     rows = table.get('rows') or []
     kept = set(indexes)
     excluded = [i for i in range(len(rows)) if i not in kept]
-    return {'ref': ref, 'table_scope': scope, 'table_index': table_index,
+    return {'ref': ref, 'table_scope': scope,
+            'table_index': table_index + 1 if isinstance(table_index, int) else None,
             'page': page, 'original_rows': len(rows),
             'selected_rows': len(indexes), 'excluded_rows': len(excluded),
             'first': rows[indexes[0]] if indexes else None,

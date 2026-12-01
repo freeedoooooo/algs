@@ -20,7 +20,7 @@ c1-structure/1 契约（parse.json）：
 source/strategy/coord.origin/notes 全部中性化；原始结构只落 raw/（前端 403）。
 """
 SCHEMA = 'c1-structure/1'
-RECORDS_SCHEMA = 'c1-structure-records/1'
+RECORDS_SCHEMA = 'c1-structure-records/2'
 
 # 引擎名 → 中性词（notes / coord.note 展示净化；raw 与运行日志保留原名供运维）
 _ENGINE_WORDS = (

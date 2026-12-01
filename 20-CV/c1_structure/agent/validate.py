@@ -176,12 +176,13 @@ def validate_spec(spec):
     return issues
 
 
-def dry_run(spec, doc):
+def dry_run(spec, doc, document_map=None):
     """在内存里用生成规则跑 doc，返回字段命中/锚点/行筛选诊断（不写库）。"""
     tpl = {'extraction_spec_json': spec}
     execution = {}
     try:
-        recs = build_logic(doc, tpl, diagnostics=execution)
+        recs = build_logic(doc, tpl, diagnostics=execution,
+                           document_map=document_map)
     except Exception as exc:
         return {'error': '{}: {}'.format(type(exc).__name__, exc),
                 'records': [], 'field_hits': {}, 'anchor_coverage': 0.0,
