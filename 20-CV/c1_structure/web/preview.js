@@ -715,7 +715,7 @@ views.addEventListener('mouseout',function(e){
 });
 views.addEventListener('click',function(e){
   clearTimeout(viewClickTimer);
-  if(e.detail>1||(e.target.closest&&e.target.closest('.boxtoggle,[data-view]'))) return;
+  if(e.detail>1||(e.target.closest&&e.target.closest('.boxtoggle'))) return;
   var box=e.target.closest?e.target.closest('.cellbox,.stitchbox'):null;
   var img=box?box.closest('.view').querySelector('img'):(e.target.closest?e.target.closest('img'):null);
   if(!img) return;
@@ -749,7 +749,7 @@ views.addEventListener('click',function(e){
 });
 views.addEventListener('dblclick',function(e){
   clearTimeout(viewClickTimer);
-  if(e.target.closest&&e.target.closest('.boxtoggle,[data-view]')) return;
+  if(e.target.closest&&e.target.closest('.boxtoggle')) return;
   var box=e.target.closest?e.target.closest('.cellbox,.stitchbox'):null;
   var img=box?box.closest('.view').querySelector('img'):(e.target.closest?e.target.closest('img'):null);
   if(!img) return;

@@ -1,6 +1,7 @@
 # 目标表综合评分硬编码问题与重构记录
 
-> 状态：已确认问题，尚未实施重构。记录日期：2026-11-30。
+> 状态：评分问题已确认；2026-12-01 追加全链路硬编码审计。尚未实施重构。
+> 记录日期：2026-11-30，最近更新：2026-12-01。
 > 关联代码：`agent/semantic.py`。
 > 关联方案：`docs/design-semantic-table-row-extraction.md`。
 > 目的：记录当前选表评分机制的真实边界，避免把“未针对单个 bad case 写死”误认为“评分模型已经通用”。
@@ -402,5 +403,346 @@ Embedding 或 LLM 重排
 - 是否允许引入 Embedding 服务？
 - 是否允许 LLM 参与候选表重排？
 - 可接受的额外延迟和成本是多少？
-- 澄清流程是否允许用户直接指定候选表？
 - 是否需要保存历史评分解释用于审计？
+
+---
+
+## 11. 追加审计：除评分外还有哪些硬编码逻辑
+
+> 审计范围：资料 34“抽取 合并股东权益变动表 25年上半年的所有数据”从聊天入口、语义计划、规则生成、校验复用、确定性执行到逐行兜底的完整链路。
+> 审计方式：只读代码核查，不修改生产逻辑。
+
+### 11.1 总结论
+
+生产抽取代码没有发现以下形式的直接特判：
+
+- 判断资料 ID 是否为 34；
+- 判断 PDF 文件名；
+- 判断必须选择第 2 页；
+- 判断表序号必须为 `p2.t1`；
+- 判断必须抽取第 15～29 行；
+- 判断结果必须为 15 行或 10 列。
+
+但整个链路存在大量“没有写死资料号，却写死了经验假设”的逻辑，主要分三类：
+
+1. **领域词典硬编码**：财务报表、合并/单体、中文表头和日期说法。
+2. **启发式阈值硬编码**：评分、置信度、相似度、预算、采样数量。
+3. **资料级证据硬编码**：生成的规则快照本身包含当前 OCR 原文和列下标。
+
+因此，当前方案是“确定性算法生成的一条可执行规则”，但不是经过校准的通用语义匹配模型。
+
+---
+
+### 11.2 自然语言理解层
+
+| 位置 | 硬编码内容 | 对资料 34 的作用 | 泛化风险 |
+|---|---|---|---|
+| [agent/semantic.py:11](file:///D:/PROJECT_HU/github/freeedoooooo/algs/20-CV/c1_structure/agent/semantic.py#L11) | `表、报表、清单、明细、台账、记录` | 识别目标短语像表名 | 其他领域对象可能不含这些词 |
+| [agent/semantic.py:12-13](file:///D:/PROJECT_HU/github/freeedoooooo/algs/20-CV/c1_structure/agent/semantic.py#L12) | `合[併并井]`、`母公司`、`单体` | 识别合并口径 | 财务领域先验；`井` 是为 OCR“合井”准备的容错 |
+| [agent/semantic.py:14-18](file:///D:/PROJECT_HU/github/freeedoooooo/algs/20-CV/c1_structure/agent/semantic.py#L14) | `所有数据、全部数据、所有字段` 等固定停用词 | “所有数据”不成为字段，转为全列抽取 | 换成“完整明细、全部项目、金额都取出来”可能误识别成字段 |
+| [agent/semantic.py:53-62](file:///D:/PROJECT_HU/github/freeedoooooo/algs/20-CV/c1_structure/agent/semantic.py#L53) | 通过“字段、列、只需要、保留”以及“表后的内容”判断字段 | 提取表名并排除“所有数据” | 正则覆盖有限，且依赖中文标点、连词和“表”字位置 |
+| [agent/semantic.py:71](file:///D:/PROJECT_HU/github/freeedoooooo/algs/20-CV/c1_structure/agent/semantic.py#L71) | 固定删除“请、帮我、我要、提取、抽取”等前缀 | 得到干净表名 | 只覆盖常见中文指令，其他同义指令可能留在 target 中 |
+| [agent/semantic.py:74-77](file:///D:/PROJECT_HU/github/freeedoooooo/algs/20-CV/c1_structure/agent/semantic.py#L74) | 同时出现“合并/母公司”时优先合并 | 当前需求正确进入合并口径 | 用户明确要求两个口径对比时，单值 scope 无法表达 |
+
+最接近 badcase 特判的是 `_SCOPE_CONSOLIDATED` 中的 `井`。它使“合并、合併、合井”共享同一语义，当前能容忍 OCR 错字，但属于样本驱动的精确词典扩展，不是通用 OCR 纠错。
+
+---
+
+### 11.3 表格画像与上下文层
+
+| 位置 | 硬编码内容 | 风险 |
+|---|---|---|
+| [collect_logic/selection.py:29](file:///D:/PROJECT_HU/github/freeedoooooo/algs/20-CV/c1_structure/collect_logic/selection.py#L29) | 邻近上下文最大距离固定为页高 18%、最多 8 条 | 标题远离表格时丢失证据；无关正文过近时会污染证据 |
+| [collect_logic/selection.py:44](file:///D:/PROJECT_HU/github/freeedoooooo/algs/20-CV/c1_structure/collect_logic/selection.py#L44) | 只扫描页面 `texts`，不扫描 `blocks` | 不同解析路线只生成 blocks 或标题位于块中时，上下文可能为空 |
+| [agent/semantic.py:133](file:///D:/PROJECT_HU/github/freeedoooooo/algs/20-CV/c1_structure/agent/semantic.py#L133) | 行样本固定取首行、中位行、末行，另加时间行 | 期间行恰好在中间段时容易被采样，但复杂表可能只采到不具代表性的行 |
+| [agent/semantic.py:147-149](file:///D:/PROJECT_HU/github/freeedoooooo/algs/20-CV/c1_structure/agent/semantic.py#L147) | 首列最多 60、样例最多 12、时间特征最多 40 | 大表后部证据可能被截掉 |
+| [agent/semantic.py:107-115](file:///D:/PROJECT_HU/github/freeedoooooo/algs/20-CV/c1_structure/agent/semantic.py#L107) | 范围标签围绕“权益、资产负债、利润、现金流、变动”等财务表 | 非财务文档几乎都变成“范围未注明” |
+
+这些限制不一定导致当前资料 34 失败，但意味着系统并不是在理解完整文档，而是在理解经过固定窗口压缩后的表格画像。
+
+---
+
+### 11.4 选表评分与选择器层
+
+除已知的权重和阈值外，还有：
+
+1. **候选只展示前 5 张表**  
+   [agent/semantic.py:179-181](file:///D:/PROJECT_HU/github/freeedoooooo/algs/20-CV/c1_structure/agent/semantic.py#L179)。正确表如果排第 6，澄清界面也看不到。
+
+2. **最低分、歧义分差固定**  
+   [agent/semantic.py:182-187](file:///D:/PROJECT_HU/github/freeedoooooo/algs/20-CV/c1_structure/agent/semantic.py#L182)。
+
+3. **“最长表头”被当作最具区分度表头**  
+   [agent/semantic.py:201-205](file:///D:/PROJECT_HU/github/freeedoooooo/algs/20-CV/c1_structure/agent/semantic.py#L201)。  
+   资料 34 中恰好选中“股东权益合计”，但长表头不一定稀有，短表头也可能更具业务区分度。
+
+4. **选择器直接保存 OCR 命中的精确文本**  
+   [agent/semantic.py:217-231](file:///D:/PROJECT_HU/github/freeedoooooo/algs/20-CV/c1_structure/agent/semantic.py#L217)。  
+   当前生成：
+   ```json
+   {"context_contains": "合井"}
+   ```
+   这是“文档级证据硬编码”。代码不是针对资料 34 写死，但规则内容依赖该次 OCR 输出。
+
+5. **范围条件写死财务报表措辞**  
+   [agent/semantic.py:221-228](file:///D:/PROJECT_HU/github/freeedoooooo/algs/20-CV/c1_structure/agent/semantic.py#L221)。
+
+6. **标题优先于语义证据，但只使用扁平标题**  
+   没有使用已经生成的 `header_paths`，多级表头可能被压平后误匹配。
+
+---
+
+### 11.5 日期与期间层
+
+[collect_logic/temporal.py](file:///D:/PROJECT_HU/github/freeedoooooo/algs/20-CV/c1_structure/collect_logic/temporal.py) 支持：
+
+- `2025年6月30日`；
+- `2025年1月1日 至 2025年6月30日`；
+- `25年上半年`；
+- `H1/H2`；
+- 第一至第四季度；
+- 单个年份。
+
+仍存在明显边界：
+
+| 位置 | 硬编码 | 风险 |
+|---|---|---|
+| [collect_logic/temporal.py:22-26](file:///D:/PROJECT_HU/github/freeedoooooo/algs/20-CV/c1_structure/collect_logic/temporal.py#L22) | 两位年份 `<70` 归 20xx，否则归 19xx | 2060 以后或历史档案可能错误推断 |
+| [collect_logic/temporal.py:29-44](file:///D:/PROJECT_HU/github/freeedoooooo/algs/20-CV/c1_structure/collect_logic/temporal.py#L29) | 只支持固定日期/半年/季度/年份正则 | 不支持“最近半年、上年同期、财年、1-6月、年初至6月末”等 |
+| [agent/semantic.py:262-268](file:///D:/PROJECT_HU/github/freeedoooooo/algs/20-CV/c1_structure/agent/semantic.py#L262) | 日期列需至少 3 行、非空行密度至少 80%、至少 2 个唯一日期 | 小表和稀疏期间表会退回 `period_block` |
+| [collect_logic/selection.py:241-258](file:///D:/PROJECT_HU/github/freeedoooooo/algs/20-CV/c1_structure/collect_logic/selection.py#L241) | 起始边界排除 range，终止边界要求 date；找不到后续日期时直接到表尾 | 某些表会把后续年度或脚注一并抽进来 |
+
+资料 34 当前能抽到 15 行，是因为表格恰好同时包含明确的：
+
+```text
+2025年1月1日余额
+2025年6月30日余额
+```
+
+这不等于所有财务期间表都能自动识别边界。
+
+---
+
+### 11.6 字段推断层
+
+[agent/semantic.py:294-344](file:///D:/PROJECT_HU/github/freeedoooooo/algs/20-CV/c1_structure/agent/semantic.py#L294) 存在以下固定规则：
+
+1. 用户字段命中阈值固定为 `0.2`。
+2. 完整包含字段名额外加 `0.5`。
+3. 多个用户字段命中同一列时去重，只保留一个列。
+4. “所有数据”等词被过滤后，默认选择所有非空表头。
+5. 第一列只有匹配 `项目、名称、科目、日期、期间、行` 才保留原名，否则命名为 `行标签`。
+6. 所有语义计划字段固定写成：
+   ```json
+   {"type": "text"}
+   ```
+7. 字段只使用 `column.index`，不是表头名。
+
+第 7 点尤其关键：当前规则虽然不保存行号，却保存了列下标：
+
+```json
+{"op": "cell", "column": {"index": 2}}
+```
+
+这属于“生成结果中的位置型硬编码”。一旦表格列顺序改变，规则仍会机械取第 3 列。引擎本身支持 `column.header_contains`，但语义规划器没有生成这种更具语义稳定性的选择器。
+
+---
+
+### 11.7 计划强制落规则层
+
+[agent/semantic.py:421-458](file:///D:/PROJECT_HU/github/freeedoooooo/algs/20-CV/c1_structure/agent/semantic.py#L421) 会：
+
+- 强制 `extraction_mode=complex`；
+- 强制 `records.strategy=row`；
+- 强制来源表 ref 为 `main`；
+- 用计划选择器替换模型选择器；
+- 用计划期间替换模型行筛选；
+- 将模型针对主表生成的字段整体替换为计划字段。
+
+这是为了防止模型绕开确定性计划，属于合理的安全约束，但代价明显：
+
+- LLM 可能生成的 `number(strip)`、`date`、`trim` 等清洗算子会被丢弃；
+- 主表上的特殊计算字段会被替换；
+- 表格布局不适合 `row` 时，计划仍可能强制该策略；
+- [agent/rule_author.py:334-336](file:///D:/PROJECT_HU/github/freeedoooooo/algs/20-CV/c1_structure/agent/rule_author.py#L334) 多条规则模式下，只有第一条规则应用语义计划。
+
+因此资料 34 最终规则主要由确定性计划决定，而不是由 LLM 自由决定。
+
+---
+
+### 11.8 规则校验和复用门禁层
+
+| 位置 | 硬编码 | 影响 |
+|---|---|---|
+| [agent/rule_reuse.py:18-19](file:///D:/PROJECT_HU/github/freeedoooooo/algs/20-CV/c1_structure/agent/rule_reuse.py#L18) | 描述相似度至少 `0.86` | 同义改写可能无法复用 |
+| [agent/rule_reuse.py:18-19](file:///D:/PROJECT_HU/github/freeedoooooo/algs/20-CV/c1_structure/agent/rule_reuse.py#L18) | 锚点覆盖至少 `0.95` | 对合法空单元格偏严格；复用门禁比新生成门禁更严格 |
+| [agent/rule_reuse.py:236-262](file:///D:/PROJECT_HU/github/freeedoooooo/algs/20-CV/c1_structure/agent/rule_reuse.py#L236) | 字段集合、期间、范围必须精确一致 | “所有数据”没有显式字段名时直接无法复用 |
+| [agent/rule_reuse.py:253-261](file:///D:/PROJECT_HU/github/freeedoooooo/algs/20-CV/c1_structure/agent/rule_reuse.py#L253) | 期间和范围按当前解析结果精确比较 | OCR 文本变化可能导致旧规则不复用 |
+| [agent/rule_author.py:414-431](file:///D:/PROJECT_HU/github/freeedoooooo/algs/20-CV/c1_structure/agent/rule_author.py#L414) | ReAct 模式才使用 `0.95` 达标函数 | 当前自然语言普通生成路径主要依赖静态校验和干跑，不使用同一强度门禁 |
+| [agent/validate.py:179-206](file:///D:/PROJECT_HU/github/freeedoooooo/algs/20-CV/c1_structure/agent/validate.py#L179) | 干跑只把异常视为 error | 零记录、全空字段可能作为警告继续返回 |
+| [agent/rule_author.py:116-144](file:///D:/PROJECT_HU/github/freeedoooooo/algs/20-CV/c1_structure/agent/rule_author.py#L116) | 字段 target 必须含中文 | 英文文档或英文业务字段会被拒绝 |
+| [collect_logic/selection.py:136-143](file:///D:/PROJECT_HU/github/freeedoooooo/algs/20-CV/c1_structure/collect_logic/selection.py#L136) | `scope=page|stitched` 没有独立过滤分支 | 单独使用 scope 的旧选择器可能退回全部候选表，属于潜在缺陷而非当前资料 34 主路径问题 |
+
+当前资料 34 实际上没有完成规则复用：用户需求只说“所有数据”，无法从描述中确定字段集合，复用门禁直接拒绝，随后进入新规则生成。
+
+---
+
+### 11.9 提示词和模型调用层
+
+[agent/prompts/rule_author_v2.py](file:///D:/PROJECT_HU/github/freeedoooooo/algs/20-CV/c1_structure/agent/prompts/rule_author_v2.py) 中有大量文本级硬约束：
+
+- 必须输出 `complex`；
+- 字段必须使用中文逻辑名；
+- 表匹配只能用固定选择词；
+- 行筛选只能用 `period_block/start/end/where`；
+- 千分位、货币、日期等样例形态触发特定变换建议；
+- “期间必须完整，不能只按单个年份截断”。
+
+最后一条明显针对此前“只按 2025 年截断”的问题。它比按资料号写死通用，但仍属于 badcase 后补的行为约束。
+
+更脆弱的是 [agent/prompts/rule_author_v2.py:14-17](file:///D:/PROJECT_HU/github/freeedoooooo/algs/20-CV/c1_structure/agent/prompts/rule_author_v2.py#L14)：v2 通过对 v1 原文执行精确字符串替换来修改第 1 条规则。只要 v1 文案稍作调整，v2 可能静默失去覆盖效果。
+
+其他固定值：
+
+- [agent/context.py:8-9](file:///D:/PROJECT_HU/github/freeedoooooo/algs/20-CV/c1_structure/agent/context.py#L8)：上下文预算 `12000`、每表样本行 `3`；
+- [agent/context.py:218-221](file:///D:/PROJECT_HU/github/freeedoooooo/algs/20-CV/c1_structure/agent/context.py#L218)：文本提示上限 `1200`；
+- [agent/llm.py:496-588](file:///D:/PROJECT_HU/github/freeedoooooo/algs/20-CV/c1_structure/agent/llm.py#L496)：JSON 修复最多 `2` 次；
+- [config.py:112-124](file:///D:/PROJECT_HU/github/freeedoooooo/algs/20-CV/c1_structure/config.py#L112)：默认 `stub`，只有显式 `live` 才调用模型。
+
+---
+
+### 11.10 自动编排层
+
+[auto_service.py](file:///D:/PROJECT_HU/github/freeedoooooo/algs/20-CV/c1_structure/auto_service.py) 的固定策略包括：
+
+1. 聊天中出现 `抽取|提取` 就路由到自然语言抽取：  
+   [agent/chat_commands.py:148-149](file:///D:/PROJECT_HU/github/freeedoooooo/algs/20-CV/c1_structure/agent/chat_commands.py#L148)。
+
+2. 规则复用发生任何异常时直接转为生成新规则：  
+   [auto_service.py:92-111](file:///D:/PROJECT_HU/github/freeedoooooo/algs/20-CV/c1_structure/auto_service.py#L92)。  
+   这能避免阻塞，但会把真实复用校验错误吞掉。
+
+3. 自动模式固定开启多规则：  
+   [auto_service.py:237-243](file:///D:/PROJECT_HU/github/freeedoooooo/algs/20-CV/c1_structure/auto_service.py#L237)。
+
+4. 规则描述固定截断到 200 字符：  
+   [auto_service.py:124-150](file:///D:/PROJECT_HU/github/freeedoooooo/algs/20-CV/c1_structure/auto_service.py#L124)。  
+   长需求后续做相似度复用时可能失真。
+
+5. 规则只要不是空且没有 `_stub` 标记就会保存：  
+   [auto_service.py:270-285](file:///D:/PROJECT_HU/github/freeedoooooo/algs/20-CV/c1_structure/auto_service.py#L270)。  
+   存在警告不代表禁止保存。
+
+6. 逻辑引擎抽取后固定执行逐行兜底：  
+   [service.py:404-412](file:///D:/PROJECT_HU/github/freeedoooooo/algs/20-CV/c1_structure/service.py#L404)、[auto_service.py:163-166](file:///D:/PROJECT_HU/github/freeedoooooo/algs/20-CV/c1_structure/auto_service.py#L163)。
+
+---
+
+### 11.11 逐行智能兜底层
+
+[smart_extract.py](file:///D:/PROJECT_HU/github/freeedoooooo/algs/20-CV/c1_structure/smart_extract.py) 也有固定限制：
+
+- 最多 `1200` 个候选片段；
+- 最多 `24000` 个提示字符；
+- 证据归一化后长度至少 `3`；
+- 精确匹配失败后使用包含关系，命中第一个即返回；
+- 单次最多兜底 `50` 行；
+- 只补空字段，不修正已有非空字段；
+- 只扫描页面表格和文本，`_candidates()` 不直接读取跨页 stitched 表。
+
+所以主链路虽然“确定性”，实际结果仍可能混入一次非确定性的 LLM 兜底。资料 34 若存在空值或缺血缘字段，也可能逐行访问模型。
+
+---
+
+### 11.12 当前结果 60 的规则快照里有哪些资料级硬编码
+
+这是最容易混淆的一层：代码通用，不代表生成出来的规则通用。
+
+结果 60 快照中包含：
+
+```json
+{
+  "context_contains": "合井",
+  "header_contains": "股东权益合计",
+  "label_column": {"index": 0},
+  "fields": [
+    {"target": "股本", "pipeline": [{"op": "cell", "column": {"index": 2}}]}
+  ]
+}
+```
+
+其中：
+
+- `合井`：当前 OCR 证据，重新解析可能变化；
+- `股东权益合计`：当前业务表头，同义改名后失效；
+- `label_column.index=0`：第一列位置假设；
+- `column.index`：列顺序假设；
+- 没有保存资料 ID、页码或行号，这部分是合理的。
+
+因此该规则适合“当前这一族文档”的快照执行，不应被理解为跨文档、跨解析器的通用语义规则。
+
+---
+
+### 11.13 影响优先级
+
+#### 高影响：最可能限制泛化
+
+1. 财务范围词典和 `合并/合井` 精确证据；
+2. “所有数据”依赖固定停用词，而不是全量字段意图；
+3. 日期解析只覆盖当前常见中文会计期间；
+4. `period_block` 依赖表格恰好存在起止日期；
+5. 字段全部按列下标取值，不按表头语义取值；
+6. 计划会丢弃 LLM 生成的字段清洗算子；
+7. 新生成规则与规则复用采用不同强度门禁；
+8. 文档上下文固定预算、首中末采样可能导致关键表被截掉。
+
+#### 中影响：可维护性和校准风险
+
+1. 评分权重和阈值全部人工设定；
+2. 相似度 `0.86`、覆盖率 `0.95` 没有真实误判率支撑；
+3. v2 提示词通过精确替换 v1 文案实现；
+4. 多条规则仅第一条应用语义计划；
+5. 智能兜底固定 50 行、1200 片段、24000 字符；
+6. 字段类型在计划层统一成 `text`。
+
+#### 合理且建议保留的确定性约束
+
+1. 算子白名单；
+2. 每个 source 算子必须能生成血缘；
+3. 唯一选择器必须唯一命中；
+4. 用户没有明确字段时不凭空编造；
+5. 模型不能绕过已确认的选表、期间和字段计划；
+6. 智能兜底没有证据时必须留空；
+7. 历史抽取结果依赖自己的规则快照；
+8. 入库前显式确认。
+
+---
+
+### 11.14 建议的后续改造顺序
+
+1. **先做证据可解释化**：评分、选列、期间边界都输出命中依据，而不只输出结果。
+2. **把领域词典变成领域包**：财务报表词、中文指令词、通用文档词分层配置。
+3. **把“所有数据”改成结构化意图**：`scope=all_columns`，不是停用词枚举。
+4. **列选择优先使用表头证据**：允许同时保存 header 与 index，执行时优先按 header 校验。
+5. **统一生成、复用和最终保存门禁**：避免新规则可保存、同样规则不能复用。
+6. **合并/合并 OCR 错字使用规范化匹配**，不要把 `合井` 原样固化进选择器。
+7. **计划保留模型生成的变换算子**：只强制选表、期间、字段集合，不强制丢弃清洗链。
+8. **建立文档类型评测集**：财务、设备巡检、合同、表单和无标题表格分别评估。
+
+---
+
+### 11.15 明早建议首先验证的 5 个反例
+
+不继续修改评分公式之前，应先用以下样本验证泛化边界：
+
+1. 用户说“提取这张表全部数据”，没有“所有数据”关键词；
+2. 表名改为“集团合并权益变动表”，没有精确“合并股东权益变动表”；
+3. 合并表与单体表表头完全一致，只有远端标题不同；
+4. 期间边界只有“2025年1月”和“2025年6月”，没有完整日；
+5. 同一规则重新解析后“合井”恢复成“合并”，验证旧快照是否仍能复用。
+
+这些反例能区分：
+
+- 真正通用的语义规划；
+- 当前资料 34 的样本友好假设；
+- 仅为历史 badcase 添加的容错。
