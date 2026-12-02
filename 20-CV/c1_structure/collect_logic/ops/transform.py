@@ -48,8 +48,15 @@ def op_regex(ctx, args, value, anchors):
 def op_number(ctx, args, value, anchors):
     args = args or {}
     text = as_text(value)
-    for ch in str(args.get('strip') or ''):
-        text = text.replace(ch, '')
+    strip = args.get('strip')
+    if strip is True:
+        # strip 的契约是"要删除的字符"，但生成侧常把它写成布尔开关（意图是去千分位）。
+        # 兼容该写法：删除常见千分位符与货币符号，保留小数点与负号。
+        for ch in ',，¥￥$€£\u00a0 ':
+            text = text.replace(ch, '')
+    else:
+        for ch in str(strip or ''):
+            text = text.replace(ch, '')
     text = text.strip()
     try:
         num = float(text)

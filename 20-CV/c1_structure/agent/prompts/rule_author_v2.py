@@ -7,7 +7,7 @@
 from . import rule_author_v1
 from ._schema import schema_text
 
-PROMPT_VERSION = 'v2.5'
+PROMPT_VERSION = 'v2.6'
 
 # 复用 v1 系统约束，只替换第 1 条（v1 要求 target 与用户字段逐字一致，
 # v2 改为：从提示词推断中文逻辑字段，不参考数据库物理列）。
@@ -43,7 +43,8 @@ _EXTRA_RULES = '''
    value: {direction: right|below, collect: true, max_lines: N}（N 取 6~10），
    系统按阅读顺序拼接同列连续行并保留每行锚点；不要只用单行 kv，也不要用 inline，
    否则只能取到第一行或取空。没有固定标签、整块区域都是正文时才用 region_text。
-10. 参考样例值形态选择变换算子：千分位/货币→number(strip)，多余空格→trim，日期→date，固定格式→regex。
+10. 参考样例值形态选择变换算子：千分位/货币→number，strip 填要删除的字符本身（千分位写 strip:","，
+    人民币金额写 strip:"¥,"），不要写 strip:true（它不是开关，会解析失败）；多余空格→trim，日期→date，固定格式→regex。
     代码/编号等有固定形态的字段建议同时加 validate regex 校验，避免误取同行右侧或别处的无关文字。
 11. 用户指定页码或页面区域时，使用文档地图里的 page/rect 生成 region（页码从 1 开始）；区域内文字用 region_text，
     表格用 tables[].region 或 block/kv 的 region 过滤。标签旁取值优先 kv，不要跨区域串值。

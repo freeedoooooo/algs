@@ -78,6 +78,16 @@ class RowItemLocationTest(unittest.TestCase):
         self.assertEqual(row['股东权益合计'], '21,976,575.15')
         self.assertEqual(row['盈余公积'], '')  # 源表为空，如实保留
 
+    def test_number_transform_bool_strip_keeps_value(self):
+        """线上真实形态：cell 取到带千分位金额后接 number(strip:true)，值不得被吃掉。"""
+        spec = copy.deepcopy(_spec())
+        spec['fields'][-1]['pipeline'].append({'op': 'number', 'strip': True})
+        diag = validate.dry_run(spec, self.doc)
+        self.assertFalse(diag.get('error'))
+        self.assertEqual(diag['field_hits']['股东权益合计'], 1)
+        self.assertEqual(diag['records'][0]['values']['股东权益合计'],
+                         21976575.15)
+
     def test_end_to_end_prompt_contract(self):
         self.assertTrue(rule_author_v2.PROMPT_VERSION.startswith('v2.'))
         text = rule_author_v2._EXTRA_RULES
