@@ -76,31 +76,6 @@ class EvidenceExtractionTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             first.anchor('p2:t0:r2:c2')
 
-    def test_equity_period_plan_extracts_only_requested_year(self):
-        doc = _equity_doc()
-        document_map = build_document_map(doc)
-        prompt = '抽取 合并股东权益变动表 2024年上半年的所有数据'
-        route = route_document(doc, prompt, document_map)
-        plan = build_extraction_plan(doc, prompt, route, document_map)
-        records, gate, _ = execute_plan(doc, plan, route, document_map)
-        self.assertEqual(gate['status'], 'passed')
-        self.assertEqual(len(records), 3)
-        self.assertEqual([record['index'] for record in records], [1, 2, 3])
-        self.assertTrue(all('2024' in record['values']['项目'] for record in records))
-        self.assertTrue(all(record['record_kind'] == 'table_row' for record in records))
-        self.assertEqual(records[0]['lineage']['股本'][0]['source_id'], 'p2:t1:r1:c2')
-
-    def test_missing_period_blocks_instead_of_returning_other_year(self):
-        doc = _equity_doc()
-        document_map = build_document_map(doc)
-        prompt = '抽取 合并股东权益变动表 2023年上半年的所有数据'
-        route = route_document(doc, prompt, document_map)
-        plan = build_extraction_plan(doc, prompt, route, document_map)
-        records, gate, _ = execute_plan(doc, plan, route, document_map)
-        self.assertEqual(gate['status'], 'blocked')
-        self.assertIn('period_not_found', gate['blocking_errors'])
-        self.assertEqual(records, [])
-
     def test_scanned_page_context_uses_ocr_lines_for_routing(self):
         doc = _equity_doc()
         doc['pages'][1]['plain_text'] = ''

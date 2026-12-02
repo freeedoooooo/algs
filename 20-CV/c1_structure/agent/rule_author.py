@@ -152,6 +152,11 @@ def _validate_and_dry_run(spec, doc, label='生成规则'):
         logger.warning('event=rule_static_validation_failed label=%s issues=%s',
                        label, ' | '.join(issues))
         raise llm.LLMSchemaFail(label + '未通过静态校验：' + '；'.join(issues))
+    # 通用规范化：单表 ref 统一为 main；净化编造的表单实例 ID。
+    from .document_map import build_document_map
+    from .rule_plan import normalize_refs, sanitize_source_ids
+    normalize_refs(spec)
+    sanitize_source_ids(spec, build_document_map(doc))
     diag = validate.dry_run(spec, doc)
     if diag.get('error'):
         logger.error('event=rule_dry_run_failed label=%s error=%s',
@@ -161,6 +166,34 @@ def _validate_and_dry_run(spec, doc, label='生成规则'):
                 label, len(spec.get('fields') or []), diag.get('records_n'),
                 diag.get('anchor_coverage'), len(diag.get('empty_fields') or []))
     return diag
+
+
+def _json_spec(rule):
+    """从规则行解析 extraction_spec_json（dict 或 JSON 字符串）。"""
+    value = rule.get('extraction_spec_json') or rule.get('extraction_spec') or {}
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except ValueError:
+            value = {}
+    return copy.deepcopy(value if isinstance(value, dict) else {})
+
+
+def _apply_overrides(spec, overrides):
+    """把复用决策的参数覆盖写入 spec（点分路径，只写已有结构的值）。"""
+    for path, value in (overrides or {}).items():
+        if not isinstance(path, str) or '.' not in path:
+            continue
+        keys = path.split('.')
+        node = spec
+        for key in keys[:-1]:
+            if not isinstance(node, dict):
+                break
+            node = node.setdefault(key, {})
+        else:
+            if isinstance(node, dict):
+                node[keys[-1]] = copy.deepcopy(value)
+    return spec
 
 
 def _stub_multiple(raw, doc):
@@ -173,7 +206,8 @@ def generate_rule(doc, fields=None, refs=None, *, doc_type=None,
                   generation=None, targets=None,
                   sample_extract_result_id=None, llm_fn=None, stub_fn=None,
                   user_prompt=None, reference_docs=None,
-                  multiple_rules=False, selected_ref=None):
+                  multiple_rules=False, selected_ref=None,
+                  rules=None, reuse_llm_fn=None):
     """生成 v2 规则草稿（精确模式 / 自然语言模式二选一）。
 
     精确模式：fields=[{target,description}]，用 v1 提示词（用户定字段名）。
@@ -201,63 +235,48 @@ def generate_rule(doc, fields=None, refs=None, *, doc_type=None,
         targets = _targets_from_middle(sample_extract_result_id)
 
     ctx = context.doc_to_context(doc)
-    semantic_plan = None
     if natural:
-        from . import semantic
-        from .document_map import build_document_map
-        from .router import route_document
-        route = route_document(doc, user_prompt, build_document_map(doc),
-                               selected_source_id=selected_ref)
-        shapes = {item.get('task_shape') for item in route.get('candidates') or []}
-        if (route.get('needs_clarification') and not selected_ref
-                and shapes & {'field_form', 'repeated_forms'} and 'table_records' in shapes):
-            clarification = {
-                'needs_clarification': True, 'question': route.get('question'),
-                'candidates': route.get('candidates'), 'route': route,
-                'warning': route.get('question'),
-            }
-            meta = {'generator': 'rule_author', 'mode': 'natural',
-                    'prompt_version': 'v2-route-clarification',
-                    'input_sha256': inp_sha, 'multiple_rules': multiple_rules}
-            return GenerationResult(None, None, 0.0, clarification, meta,
-                                    rules=[] if multiple_rules else None)
-        if route.get('task_shape') == 'table_records':
-            semantic_plan = semantic.build_plan(
-                doc, user_prompt, selected_ref=selected_ref)
-        else:
-            semantic_plan = None
-        if semantic_plan:
-            profiles = semantic.profile_tables(doc)
-            has_semantic_evidence = bool(
-                semantic_plan.get('requirement', {}).get('period') or
-                any(item.get('title') or item.get('context') or
-                    item.get('scope_label') not in (None, '范围未注明')
-                    for item in profiles))
-            if semantic_plan.get('needs_clarification') and not has_semantic_evidence \
-                    and len(profiles) <= 1 and not selected_ref:
-                semantic_plan = None
-            if semantic_plan and semantic_plan.get('needs_clarification'):
-                prompt_version = 'v2-semantic-clarification'
-                clarification = {
-                    'needs_clarification': True,
-                    'question': semantic_plan.get('question'),
-                    'candidates': semantic_plan.get('candidates') or [],
-                    'semantic_plan': semantic_plan,
-                    'warning': semantic_plan.get('question'),
-                }
-                meta = {'generator': 'rule_author', 'mode': 'natural',
-                        'prompt_version': prompt_version,
-                        'input_sha256': inp_sha, 'multiple_rules': multiple_rules,
-                        'semantic_plan': semantic_plan}
-                emit_event('warn', 'rule', 'rule_needs_clarification',
-                           semantic_plan.get('question') or '规则需要澄清',
-                           candidates=len(clarification['candidates']))
-                return GenerationResult(None, None, 0.0, clarification, meta,
-                                        rules=[] if multiple_rules else None)
+        # 生成前先查库：确定性召回 + LLM 语义判定可复用规则。
+        if rules and not multiple_rules:
+            from . import rule_reuse_llm
+            candidates = rule_reuse_llm.recall(
+                user_prompt, rules, output_fields=fields)
+            decision = rule_reuse_llm.decide_reuse(
+                user_prompt, ctx.get('document_map') or ctx.get('shape') or {},
+                candidates, llm_fn=reuse_llm_fn)
+            if decision and decision.get('reuse'):
+                hit = next((r for r in rules
+                            if str(r.get('id')) == str(decision['rule_id'])), None)
+                if hit:
+                    spec_reuse = _json_spec(hit)
+                    _apply_overrides(spec_reuse,
+                                     decision.get('parameter_overrides') or {})
+                    diag = _validate_and_dry_run(spec_reuse, doc)
+                    meta_reuse = {
+                        'generator': 'rule_author', 'mode': 'natural',
+                        'prompt_version': 'v2-reuse',
+                        'input_sha256': inp_sha, 'multiple_rules': False,
+                        'reuse': True, 'reused_rule_id': decision['rule_id'],
+                        'reuse_reason': decision.get('reason') or '',
+                        'reuse_parameter_overrides': decision.get('parameter_overrides') or {},
+                        'user_prompt_sha256': hashlib.sha256(
+                            str(user_prompt).encode('utf-8')).hexdigest(),
+                    }
+                    emit_event('info', 'rule', 'rule_reused',
+                               '复用已有规则：{}'.format(decision['rule_id']),
+                               rule_id=decision['rule_id'])
+                    return _finalize(
+                        spec_reuse, diag, targets, fields or None,
+                        meta_reuse, inp_sha, doc_type,
+                        sample_extract_result_id,
+                        name=hit.get('name'),
+                        description=hit.get('description'))
+        # 规则直驱：LLM 从文档画像直接生成完整规则（selector/row_filter/pipeline）。
+        # 不再用 Python 启发式（semantic/router）做形态判定、选表打分或期间规划。
         from .prompts import rule_author_v2
         prompt = rule_author_v2.render(ctx, user_prompt, refs, reference_docs,
                                        multiple_rules=multiple_rules,
-                                       semantic_plan=semantic_plan)
+                                       selected_ref=selected_ref)
         pv = rule_author_v2.PROMPT_VERSION
         stub_targets = [{'target': '占位字段'}]
     else:
@@ -305,13 +324,7 @@ def generate_rule(doc, fields=None, refs=None, *, doc_type=None,
                    started=started, prompt_version=pv,
                    error_type=type(exc).__name__)
         raise
-    if natural and semantic_plan and meta.get('stub') and raw.get('_stub'):
-        from . import semantic
-        raw = semantic.plan_to_spec(semantic_plan)
     if multiple_rules and meta.get('stub') and raw.get('_stub') \
-            and 'rules' not in raw:
-        raw = _stub_multiple(raw, doc)
-    if multiple_rules and natural and semantic_plan and meta.get('stub') \
             and 'rules' not in raw:
         raw = _stub_multiple(raw, doc)
     try:
@@ -335,16 +348,10 @@ def generate_rule(doc, fields=None, refs=None, *, doc_type=None,
     if natural:
         meta['user_prompt_sha256'] = hashlib.sha256(
             str(user_prompt).encode('utf-8')).hexdigest()
-        meta['semantic_plan'] = semantic_plan
 
     if not multiple_rules:
         _, _, spec = parts[0]
-        if semantic_plan:
-            from . import semantic
-            spec = semantic.apply_plan_to_spec(spec, semantic_plan)
         diag = _validate_and_dry_run(spec, doc)
-        if semantic_plan:
-            diag.update({'needs_clarification': False, 'semantic_plan': semantic_plan})
         # 自然语言模式下 fields 由模型产出，schema 从 spec 推导（见 _finalize）
         return _finalize(spec, diag, targets, fields or None, meta, inp_sha,
                          doc_type, sample_extract_result_id)
@@ -353,12 +360,7 @@ def generate_rule(doc, fields=None, refs=None, *, doc_type=None,
     rule_targets = targets if len(parts) == 1 else None
     for i, (name, description, spec) in enumerate(parts, 1):
         label = '第{}条规则（{}）'.format(i, name)
-        if semantic_plan and i == 1:
-            from . import semantic
-            spec = semantic.apply_plan_to_spec(spec, semantic_plan)
         diag = _validate_and_dry_run(spec, doc, label)
-        if semantic_plan:
-            diag.update({'needs_clarification': False, 'semantic_plan': semantic_plan})
         results.append(_finalize(
             spec, diag, rule_targets, fields or None, meta, inp_sha, doc_type,
             sample_extract_result_id, name=name, description=description,

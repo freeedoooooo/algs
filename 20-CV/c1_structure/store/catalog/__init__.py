@@ -10,7 +10,8 @@ from .files import (register_file, list_files, get_file, get_file_content,
 from .rules import (list_rules, get_rule, create_rule, update_rule, delete_rule)
 from .results import (list_extract_results, get_extract_result,
                       ensure_extract_result, save_execution_snapshots,
-                      finish_extract_result, purge_extract_result)
+                      finish_extract_result, purge_extract_result,
+                      purge_extract_results_only)
 from .projects import (list_projects, get_project, get_default_project,
                        create_project, update_project, delete_project,
                        reorder_projects)

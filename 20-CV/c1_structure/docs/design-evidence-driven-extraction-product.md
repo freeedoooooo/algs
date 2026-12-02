@@ -1464,6 +1464,90 @@ POST /api/sources/34/extract
 
 ---
 
+## 第九部分：规则驱动的抽取架构（LLM 复用判定与 Python 启发式退役）
+
+本部分确立一条硬原则：**针对具体文档形态的定制逻辑一律写在抽取规则 JSON 里，Python 代码只保留与文档无关的确定性算子、证据校验和通用门禁。** 禁止在 Python 中出现 `if 文档名/表名/样本值 == ...` 的定制分支。
+
+### 37. 规则 JSON 的完整表达能力
+
+规则（`spec_version=2`，存于 `c1_extract_rule.extraction_spec_json`）必须能独立表达一次抽取的全部决策，不再依赖 Python 从需求文本现场推断：
+
+| 决策点 | 规则 JSON 字段 | 执行语义 |
+|---|---|---|
+| 记录粒度 | `records.strategy` | `row` / `form_instances` / `key_value` / `group_by` / `one_per_page` |
+| 目标表 | `tables[].selector` | `source_id` / `header_contains` / `header_regex` / `match`（and/or 组合） |
+| 期间/行范围 | `records.row_filter` | `date_between` / `period_block` / `where`（eq/contains/regex/…） |
+| 字段取值 | `fields[].pipeline` | `cell` / `kv` / `row` / `block` / `region_text` 等来源算子 + 转换链 |
+| 表单实例 | `records.instance_selector` | `scope`（page/document）+ `source_ids` |
+| 输出契约 | `output_schema_json.fields` | 逻辑字段名、类型、是否必填 |
+
+规则中禁止出现：资料 ID、文件名、固定页码/表序号/行号、本次 OCR 的错字字符串、样本参考值。允许出现的是业务语义：`header_contains: "统一社会信用代码"`、`date_between: 2024-01-01~2024-06-30`、`label.text: "企业名称"`。
+
+### 38. LLM 复用判定
+
+生成规则前先查询规则库，由 LLM 做最终语义复用判断，确定性逻辑只做候选召回与兜底：
+
+1. **召回**：按需求描述与输出字段集合，从规则库召回候选（确定性相似度 + 字段集合匹配）。
+2. **判定**：LLM 解析当前文档内容画像与候选规则的适用语义，输出复用决策：
+   ```json
+   {
+     "schema": "c1-rule-reuse-decision/1",
+     "reuse": true,
+     "rule_id": 12,
+     "reason": "同一份合并权益变动表，仅期间由 2025H1 变为 2024H1",
+     "parameter_overrides": {
+       "records.row_filter.period": {"start": "2024-01-01", "end": "2024-06-30"}
+     }
+   }
+   ```
+3. **复用路径**：命中则取该规则 + `parameter_overrides`，对新文档重新解析 selector/row_filter，**不继承旧文档的页码/表序号/样本值**。
+4. **新建路径**：未命中则 LLM 针对当前 case 生成新规则（沿用 §6.9 自然语言生成链路）。
+5. **澄清路径**：候选与目标语义冲突、或文档形态无法唯一确定时返回澄清，不猜。
+
+复用决策必须记录到 `_agent_meta`：`reuse` / `rule_id` / `reason` / `input_sha256`，保证可审计。
+
+### 39. Python 启发式退役清单
+
+下列逻辑本质是针对营业执照（表单/信用代码）和期间报表（合并/母公司/某年某半年）的定制推理，退役后由规则 JSON 的显式字段替代：
+
+| 位置 | 退役内容 | 规则 JSON 替代 |
+|---|---|---|
+| `semantic._scope_label` / `_score` | 合并/母公司打分、OCR 错字映射 `井→并` | `tables[].selector.match.context_contains` 显式声明口径 |
+| `semantic._period_filter` | 自动识别期间列/期间块 | `records.row_filter` = `date_between` / `period_block` |
+| `semantic.infer_fields` | 多层表头/期间列推断 | `fields[].pipeline[].column` 显式声明列路径 |
+| `semantic.build_plan` | 整套现场推理计划 | 由规则 JSON 直接生成执行计划 |
+| `router._match_label` | 信用代码模糊标签匹配 | `fields[].pipeline` 的 `kv.label.text` 显式声明标签语义 |
+| `planners._kv_fields` 方向推导 | 右邻/下方取值几何推断 | `kv.value.direction` 显式声明 `right`/`inline`/`below` |
+
+### 40. 保留的通用能力与自检
+
+以下逻辑与具体文档形态无关，属于引擎的通用确定性能力，予以保留：
+
+- `collect_logic.selection.select_candidates` / `select_row_indexes`：按规则 selector/filter 执行选表选行；
+- `cell` / `kv` / `row` 等来源算子的证据锚点生成与 bbox 归一化；
+- `agent.gate.evaluate_gate`：解析指纹一致性、证据完整性、派生链完整性、字段非空、输出形状校验；
+- `agent.validate.dry_run`：规则静态校验与内存干跑。
+
+### 41. 执行链路改造
+
+```
+规则 JSON ──→ build_extraction_plan_from_rule(rule, document_map)
+                ├─ 从 tables[].selector 解析 source_id（通用 select_candidates）
+                ├─ 从 fields[].pipeline 直接生成字段计划
+                └─ 从 records.row_filter 直接生成行范围
+          ──→ execute_plan ──→ dry_run（确定性算子）──→ evaluate_gate（通用自检）
+```
+
+`build_extraction_plan` 不再调用 `semantic.build_plan` / `router.route_document` 做形态推理；形态（`table_records` / `repeated_forms` / `field_form`）由规则 JSON 的 `records.strategy` + `output_schema_json` 直接给出。
+
+### 42. 会话8 / 会话9 验收口径
+
+- **会话8（营业执照抽统一社会信用代码）**：规则显式声明 `kv.label.text="统一社会信用代码"`、`kv.value.direction`，生成结果值来自 OCR 原文、标签与值双锚点完整、不依赖样本公司名/信用代码/固定页码。
+- **会话9（权益变动表期间抽取）**：规则显式声明 `selector.match.context_contains="合并股东权益变动表"`、`row_filter.period=2024H1`、`fields[].column` 列路径；结果只含 2024 期间、首尾行与期间标签一致、字段数由规则列路径决定、期间缺失时门禁阻断。
+- 两次会话均由 LLM 真实生成规则驱动，失败时只在规则/提示词层修正，不新增 Python 资料分支。
+
+---
+
 ## 附录 A：与现有实现的对应关系
 
 | 现有能力 | 本文中的位置 | 处理方式 |

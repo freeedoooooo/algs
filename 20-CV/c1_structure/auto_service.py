@@ -71,6 +71,13 @@ def launch_existing(file_id, intent):
     with service.LOCK:
         if service.STATE.get('running'):
             raise Conflict('已有任务正在处理，请等待其完成')
+        # 聊天里每次发送抽取需求：先清除该资料之前的全部抽取结果与逐格记录，
+        # 保留解析产物、规则库和入库绑定/业务数据，从解析结果重新走全过程。
+        cleared = catalog.purge_extract_results_only(doc_id)
+        if cleared:
+            log.stage('extract',
+                      '已清除该资料之前的 {} 条抽取结果，从解析产物重新开始'.format(cleared),
+                      event='prior_results_cleared', file_id=doc_id, cleared=cleared)
         service.STATE.update(
             running=True, ready=False, error=None, steps=[], cases=[],
             started=time.time(), elapsed=0, params={}, warnings=[], logs=[],

@@ -219,6 +219,35 @@ def purge_document_results(cur, doc_id):
     return len(ids)
 
 
+def purge_extract_results_only(doc_id):
+    """只清文档的抽取结果与逐格记录，保留解析产物、规则库与入库绑定/业务数据。
+
+    用于聊天里重新发送抽取需求：从解析结果重新走生成规则→抽取全过程，
+    不触碰已确认的入库链路。
+    """
+    conn = db.connect()
+    try:
+        with conn.cursor() as cur:
+            cur.execute('SELECT id FROM c1_extract_result WHERE doc_id=%s', (doc_id,))
+            ids = [row[0] for row in cur.fetchall()]
+            for result_id in ids:
+                cur.execute(
+                    'DELETE FROM c1_extract_record_field WHERE record_id IN'
+                    ' (SELECT id FROM c1_extract_record WHERE extract_result_id=%s)',
+                    (result_id,))
+                cur.execute(
+                    'DELETE FROM c1_extract_record_lineage WHERE record_id IN'
+                    ' (SELECT id FROM c1_extract_record WHERE extract_result_id=%s)',
+                    (result_id,))
+                cur.execute('DELETE FROM c1_extract_record'
+                            ' WHERE extract_result_id=%s', (result_id,))
+                cur.execute('DELETE FROM c1_extract_result WHERE id=%s', (result_id,))
+            conn.commit()
+            return len(ids)
+    finally:
+        conn.close()
+
+
 def purge_extract_result(extract_result_id):
     """删除结果本身（重抽应使用 save_records，仅替换记录并保留结果 ID）。"""
     conn = db.connect()

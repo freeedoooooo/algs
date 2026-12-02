@@ -409,6 +409,44 @@ def route_for_execution(doc, tpl, document_map, prompt=None,
     return route
 
 
+def _rule_is_direct(spec):
+    """规则显式声明了形状与非空字段时走规则直驱，不再用 Python 启发式推断。"""
+    if not isinstance(spec, dict):
+        return False
+    fields = spec.get('fields') or []
+    if not isinstance(fields, list) or not any(
+            isinstance(f, dict) and f.get('target') for f in fields):
+        return False
+    shape = str(spec.get('task_shape') or '')
+    strategy = str((spec.get('records') or {}).get('strategy') or '')
+    return bool(shape or strategy)
+
+
+def _plan_and_route(doc, tpl, document_map, prompt=None, selected_source_id=None):
+    """统一入口：完整规则走直驱，旧规则/无规则仍用既有路由与规划。"""
+    from .agent import rule_plan
+    from .agent.planners import build_extraction_plan
+    spec = tpl.get('extraction_spec_json') or {}
+    if _rule_is_direct(spec):
+        plan, route = rule_plan.plan_from_rule(
+            doc, spec, document_map, rule_id=tpl.get('rule_id'),
+            rule_snapshot=_rule_snapshot(tpl),
+            selected_source_id=selected_source_id)
+        plan['extraction_mode'] = extraction_mode(spec)
+        return route, plan
+    route = route_for_execution(doc, tpl, document_map, prompt, selected_source_id)
+    if route.get('needs_clarification'):
+        return route, None
+    try:
+        plan = build_extraction_plan(
+            doc, _rule_requirement(tpl, prompt), route, document_map, spec,
+            rule_id=tpl.get('rule_id'), rule_snapshot=_rule_snapshot(tpl))
+        plan['extraction_mode'] = extraction_mode(spec)
+    except ValueError:
+        return route, None
+    return route, plan
+
+
 def preview_extraction(doc_id, *, rule_id=None, prompt=None,
                        selected_source_id=None, execute=False):
     from .agent.gate import evaluate_gate, execute_plan
@@ -427,18 +465,8 @@ def preview_extraction(doc_id, *, rule_id=None, prompt=None,
         raise Conflict('资料缺少解析产物，请重新解析')
     tpl = resolve_rule(rule_id) if rule_id is not None else _passthrough_rule()
     document_map = _execution_context(doc, f)
-    route = route_for_execution(doc, tpl, document_map, prompt, selected_source_id)
-    if route.get('needs_clarification'):
-        return {'ok': True, 'doc_id': doc_id, 'route': route, 'plan': None,
-                'gate': None, 'diagnostic': None, 'records': None}
-    try:
-        plan = build_extraction_plan(
-            doc, _rule_requirement(tpl, prompt), route, document_map,
-            tpl.get('extraction_spec_json') or {}, rule_id=tpl.get('rule_id'),
-            rule_snapshot=_rule_snapshot(tpl))
-    except ValueError as exc:
-        route.update(status='ambiguous', needs_clarification=True, question=str(exc),
-                     targets=[])
+    route, plan = _plan_and_route(doc, tpl, document_map, prompt, selected_source_id)
+    if route.get('needs_clarification') or plan is None:
         return {'ok': True, 'doc_id': doc_id, 'route': route, 'plan': None,
                 'gate': None, 'diagnostic': None, 'records': None}
     if not execute:
@@ -494,19 +522,10 @@ def run_extract(doc_id, force=False, rule_id=None, extract_result_id=None, *,
     previous_fingerprint = (current or {}).get('parse_fingerprint')
     if previous_fingerprint and previous_fingerprint != document_map.fingerprint:
         raise errors.Conflict('解析产物已变化，请重新抽取生成新结果，不能沿用旧证据链')
-    route = route_for_execution(doc, tpl, document_map, prompt, selected_source_id)
-    if route.get('needs_clarification'):
-        raise errors.BadRequest(route.get('question') or '抽取目标不明确，请先确认目标表或字段')
     from .agent.gate import execute_plan
-    from .agent.planners import build_extraction_plan
-    try:
-        plan = build_extraction_plan(
-            doc, _rule_requirement(tpl, prompt), route, document_map,
-            tpl.get('extraction_spec_json') or {}, rule_id=rule_id,
-            rule_snapshot=_rule_snapshot(tpl))
-        plan['extraction_mode'] = extraction_mode(tpl.get('extraction_spec_json') or {})
-    except ValueError as exc:
-        raise errors.BadRequest(str(exc))
+    route, plan = _plan_and_route(doc, tpl, document_map, prompt, selected_source_id)
+    if route.get('needs_clarification') or plan is None:
+        raise errors.BadRequest(route.get('question') or '抽取目标不明确，请先确认目标表或字段')
     result_id = catalog.ensure_extract_result(
         doc_id, rule_id, _rule_snapshot(tpl), status='running',
         route_snapshot=route, plan_snapshot=plan,

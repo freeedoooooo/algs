@@ -10,9 +10,14 @@ FIELD_SCHEMA = {
     'type': 'string | number | date | bool',
     'description': '可选：字段语义说明，不包含数据库列映射',
     'pipeline': [
-        {'op': 'cell | kv | row | block | page_text | region_text',
-         'source': '表 ref（如 t0），source 算子必填',
-         'column': '列选择器：name/index/header_contains/header_regex',
+        {'op': 'cell', 'source': '必须与 tables[].ref 一致（tables[0].ref=t0 则填 t0），必填',
+         'column': '列选择器：{index: 1}（索引从 1 开始，1=第一列，禁止 0）或 {name/header_contains/header_regex}'},
+        {'op': 'kv', 'source': 'texts',
+         'label': '{text: 标签语义词, match: contains}，text 必须是文档中出现的标签词，不得写样本值',
+         'value': '{direction: right|inline|below}；同行含冒号用 inline，标签右侧用 right，标签下一行用 below',
+         'page': '可选：正整数页码，限定在该页找标签'},
+        {'op': 'row | block | page_text | region_text',
+         'source': '表 ref 或 texts',
          'region': '可选：{page: 1, rect: [x0,y0,x1,y1], space: source|rectified}，坐标为归一化值'},
         {'op': 'trim | cut | replace | regex | number | date | concat | '
                'template | coalesce | lookup | if | switch | sum | count | '
@@ -31,10 +36,14 @@ def generation_schema(multiple_rules=False):
                     'selector': 'index/header_contains/region 或 match；match 支持 '
                                 'header_contains/title_contains/context_contains/'
                                 'first_column_contains/row_contains 及 *_regex，可用 all/any 组合'}],
-        'records': {'strategy': 'row | key_value | group_by | one_per_page',
-                    'source_ref': '记录驱动表 ref，必须指向 role=record_source',
+        'task_shape': 'table_records | field_form | repeated_forms',
+        'records': {'strategy': 'row（表格逐行）| form_instances（证照/表单标签值、每张表单一条）'
+                                ' | key_value（左键右值的两列表格）| group_by | one_per_page',
+                    'source_ref': '记录驱动表 ref，表格策略必须指向 role=record_source',
+                    'instance_selector': '表单策略必填：{scope: document|page, source_ids: [文档地图的区域ID]}',
                     'row_filter': '可选：{kind: period_block, period:{start,end}, '
-                                  'label_column:{index}} 或 start/end/where 条件'},
+                                  'label_column:{index}} 或 start/end/where 条件；'
+                                  'index 从 1 开始，禁止 0'},
         'fields': [FIELD_SCHEMA],
     }
     if not multiple_rules:

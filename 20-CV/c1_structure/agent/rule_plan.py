@@ -1,0 +1,259 @@
+"""规则直驱：从规则 JSON 直接构造 route 与执行计划。
+
+本模块不调用任何针对文档形态的 Python 启发式（router 分类、semantic 打分、
+期间识别、模糊标签匹配、kv 方向推断）。所有决策必须已在规则 JSON 中显式声明：
+目标来源来自 tables[].selector，字段来自 fields[].pipeline，行范围来自
+records.row_filter，实例策略来自 records.strategy。缺失信息返回澄清，不现场推断。
+"""
+import copy
+
+from .. import collect
+from ..collect_logic.selection import select_candidates
+from .document_map import table_source_id
+
+
+def normalize_refs(spec):
+    """单表规则的表 ref 归一化为 main，统一 tables/records/fields 的引用。
+
+    LLM 可能给 tables[].ref 任意编号（t0），而字段 source 与 records.source_ref
+    引用不一致。单表规则统一为 main；多表规则保留原 ref。原地修改并返回。
+    """
+    tables = spec.get('tables') if isinstance(spec, dict) else None
+    if not isinstance(tables, list) or len(tables) != 1:
+        return spec
+    sel = tables[0]
+    old = str(sel.get('ref') or 'main')
+    if old == 'main':
+        return spec
+    sel['ref'] = 'main'
+    records = spec.get('records') or {}
+    if isinstance(records, dict) and str(records.get('source_ref')) == old:
+        records['source_ref'] = 'main'
+    for field in spec.get('fields') or []:
+        if not isinstance(field, dict):
+            continue
+        for step in field.get('pipeline') or []:
+            if isinstance(step, dict) and step.get('source') == old:
+                step['source'] = 'main'
+    return spec
+
+
+def sanitize_source_ids(spec, document_map):
+    """净化规则中的表单实例 ID：只保留文档中真实存在的区域。
+
+    LLM 可能编造 source_ids；文档自身区域列表是事实源。全部无效时置空，
+    由执行器按文档区域展开。原地修改 spec 并返回它。非资料定制的通用校验。
+    """
+    records = spec.get('records') if isinstance(spec, dict) else None
+    if not isinstance(records, dict):
+        return spec
+    inst = records.get('instance_selector')
+    if not isinstance(inst, dict) or not inst.get('source_ids'):
+        return spec
+    kept = [str(sid) for sid in inst['source_ids']
+            if document_map.resolve(str(sid)) is not None]
+    inst['source_ids'] = kept
+    return spec
+
+
+def _shape_from_spec(spec):
+    """记录形状由规则显式给出，不从需求文本推断。"""
+    shape = str(spec.get('task_shape') or '').strip()
+    if shape in ('table_records', 'field_form', 'repeated_forms'):
+        return shape
+    strategy = str((spec.get('records') or {}).get('strategy') or '')
+    if strategy == 'row':
+        return 'table_records'
+    if strategy == 'form_instances':
+        return 'repeated_forms' if (spec.get('records') or {}).get('instance_selector', {}).get('scope') == 'page' \
+            else 'field_form'
+    if strategy in ('key_value', 'group_by', 'one_per_page'):
+        return 'field_form'
+    return None
+
+
+def _output_for(shape):
+    if shape == 'table_records':
+        return {'shape': 'list', 'item_kind': 'table_row', 'record_unit': 'table_row'}
+    if shape == 'repeated_forms':
+        return {'shape': 'list', 'item_kind': 'form', 'record_unit': 'form_instance'}
+    return {'shape': 'form', 'item_kind': 'form', 'record_unit': 'document_form'}
+
+
+def _resolve_table_sources(doc, spec, document_map):
+    """用通用选表算子解析 tables[].selector；不打分、不推断口径。"""
+    tables = spec.get('tables') or []
+    sources = []
+    for sel in tables:
+        if not isinstance(sel, dict):
+            continue
+        chosen = select_candidates(doc, sel)
+        if not chosen:
+            continue
+        table, scope, ti, page = chosen[0]
+        source_id = table_source_id(scope, ti, page)
+        resolved = document_map.resolve(source_id)
+        sources.append({
+            'ref': str(sel.get('ref') or 'main'),
+            'source_kind': 'table' if (resolved or {}).get('source_kind') == 'table' else 'table',
+            'source_id': source_id,
+            'selector': copy.deepcopy(sel),
+        })
+    return sources
+
+
+def route_from_rule(doc, spec, document_map, *, selected_source_id=None):
+    """从规则生成 route。规则未显式声明目标时返回澄清，不做 Python 推断。"""
+    spec = spec or {}
+    shape = _shape_from_spec(spec)
+    if not shape:
+        return {
+            'schema': 'c1-route-decision/1', 'status': 'ambiguous',
+            'task_shape': None, 'needs_clarification': True,
+            'question': '规则未声明 task_shape 或 records.strategy，无法直接执行。',
+            'targets': [], 'decision_source': ['rule_json'],
+        }
+
+    records = spec.get('records') or {}
+    strategy = records.get('strategy')
+
+    if shape == 'table_records':
+        sources = _resolve_table_sources(doc, spec, document_map)
+        if selected_source_id:
+            sources = [item for item in sources
+                       if item['source_id'] == selected_source_id] or [
+                {'ref': 'main', 'source_kind': 'table',
+                 'source_id': selected_source_id,
+                 'selector': {'source_id': selected_source_id}}]
+        if len(sources) != 1:
+            return {
+                'schema': 'c1-route-decision/1', 'status': 'ambiguous',
+                'task_shape': shape, 'needs_clarification': True,
+                'question': ('规则 selectors 必须唯一命中一张表，'
+                             '当前命中 {} 张。'.format(len(sources))),
+                'targets': [], 'decision_source': ['rule_json'],
+            }
+        targets = [{'source_id': sources[0]['source_id'], 'kind': 'table',
+                    'role': 'record_source'}]
+    else:
+        # 规则中的 source_ids 只在文档中真实存在时才采信；LLM 编造的 ID 一律丢弃。
+        # 全部无效时置空，交给执行器按文档自身区域列表展开（通用行为，非资料定制）。
+        inst = records.get('instance_selector') or {}
+        ids = [str(item) for item in (inst.get('source_ids') or [])
+               if document_map.resolve(str(item)) is not None]
+        if selected_source_id:
+            ids = [selected_source_id] if document_map.resolve(selected_source_id) else ids
+        if not ids:
+            # 文档自身的区域列表是事实源；规则未给有效 ID 时按区域展开。
+            ids = [r['id'] for r in document_map.to_dict().get('regions') or []
+                   if r.get('id')]
+        if not ids:
+            return {
+                'schema': 'c1-route-decision/1', 'status': 'ambiguous',
+                'task_shape': shape, 'needs_clarification': True,
+                'question': '文档未识别到可用的表单实例区域。',
+                'targets': [], 'decision_source': ['rule_json'],
+            }
+        targets = [{'source_id': sid, 'kind': 'region', 'role': 'form_instance'}
+                   for sid in ids]
+
+    return {
+        'schema': 'c1-route-decision/1', 'status': 'resolved',
+        'task_shape': shape, 'output': _output_for(shape),
+        'needs_clarification': False, 'question': None,
+        'targets': targets, 'decision_source': ['rule_json'],
+        'field_labels': [str(f.get('target')) for f in spec.get('fields') or []
+                         if isinstance(f, dict) and f.get('target')],
+    }
+
+
+def plan_from_rule(doc, spec, document_map, *, rule_id=None, rule_snapshot=None,
+                   selected_source_id=None):
+    """从规则构造 plan。字段、行过滤、实例策略全部直接取自规则 JSON。"""
+    spec = spec or {}
+    normalize_refs(spec)
+    route = route_from_rule(doc, spec, document_map,
+                            selected_source_id=selected_source_id)
+    shape = route.get('task_shape')
+    plan = {
+        'schema': 'c1-extraction-plan/1',
+        'parse_fingerprint': document_map.fingerprint,
+        'rule_id': rule_id, 'rule_snapshot': rule_snapshot or {},
+        'task_shape': shape, 'output': route.get('output') or {},
+        'route': {'task_shape': shape,
+                  'target_source_ids': [t['source_id'] for t in route['targets']]},
+        'sources': [], 'fields': [], 'records': {},
+        'decision_source': 'rule_json',
+    }
+    if route.get('needs_clarification'):
+        plan['gate'] = {'status': 'pending', 'blocking_errors': []}
+        return plan, route
+
+    records = copy.deepcopy(spec.get('records') or {})
+    plan['fields'] = copy.deepcopy(
+        [f for f in spec.get('fields') or []
+         if isinstance(f, dict) and f.get('target')])
+
+    if shape == 'table_records':
+        source_id = route['targets'][0]['source_id']
+        plan['sources'] = [{
+            'ref': 'main', 'source_kind': 'table', 'source_id': source_id,
+            'selector': {'source_id': source_id},
+        }]
+        records.setdefault('strategy', 'row')
+        records.setdefault('source_ref', 'main')
+        row_filter = records.get('row_filter')
+        if row_filter:
+            plan['row_filter'] = row_filter
+            records['row_filter'] = row_filter
+        period = _period_from_filter(row_filter)
+        if period:
+            plan['period'] = period
+            plan['period_boundary'] = {'status': 'resolved',
+                                       'row_filter': row_filter,
+                                       'selected_rows': None, 'question': None}
+    else:
+        ids = [t['source_id'] for t in route['targets']]
+        inst = records.get('instance_selector') or {}
+        # 无效 ID 已被 route 过滤；这里同步清理，空列表由执行器按文档区域展开。
+        inst['source_ids'] = ids
+        records['instance_selector'] = inst
+        if ids:
+            for sid in ids:
+                resolved = document_map.resolve(sid) or {}
+                plan['sources'].append({
+                    'ref': sid, 'source_kind': resolved.get('source_kind') or 'region',
+                    'source_id': sid, 'selector': {'source_id': sid},
+                })
+        else:
+            # 按文档实际区域展开，targets/sources 与执行器保持一致。
+            for region in document_map.to_dict().get('regions') or []:
+                sid = region.get('id')
+                if sid:
+                    plan['sources'].append({
+                        'ref': sid, 'source_kind': 'region',
+                        'source_id': sid, 'selector': {'source_id': sid},
+                    })
+    plan['records'] = records
+    if not plan['fields']:
+        plan['gate'] = {'status': 'pending', 'blocking_errors': []}
+        route = dict(route, needs_clarification=True,
+                     question='规则未声明 fields，无法直接执行。', targets=[])
+    else:
+        plan['gate'] = {'status': 'pending', 'blocking_errors': []}
+    return plan, route
+
+
+def _period_from_filter(row_filter):
+    if not isinstance(row_filter, dict):
+        return None
+    period = row_filter.get('period')
+    if isinstance(period, dict) and period.get('start'):
+        return {'start': period['start'],
+                'end': period.get('end') or period['start']}
+    for cond in row_filter.get('where') or []:
+        if isinstance(cond, dict) and cond.get('op') in ('date_between', 'date_overlaps') \
+                and cond.get('start'):
+            return {'start': cond['start'],
+                    'end': cond.get('end') or cond['start']}
+    return None

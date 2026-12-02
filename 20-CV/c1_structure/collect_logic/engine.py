@@ -295,7 +295,8 @@ def _records_form_instances(doc, spec, fields, by_ref, document_map):
         source_ids = ['p{}:g1'.format(page.get('index'))
                       for page in doc.get('pages') or []]
     pages = doc.get('pages') or []
-    records = []
+    shape = spec.get('task_shape')
+    candidates = []
     for source_id in source_ids:
         region = document_map.resolve(source_id)
         if region is None:
@@ -310,7 +311,19 @@ def _records_form_instances(doc, spec, fields, by_ref, document_map):
                'page_only': True, 'tables_by_ref': by_ref,
                'document_map': document_map, 'record_kind': 'form',
                'instance_source_id': source_id, 'values': {}, 'lineage': {}}
-        records.append(_record_from_ctx(ctx, fields))
+        candidates.append(_record_from_ctx(ctx, fields))
+
+    def _has_value(record):
+        return any(str(value).strip() for value in (record.get('values') or {}).values()
+                   if value is not None)
+
+    nonempty = [rec for rec in candidates if _has_value(rec)]
+    if nonempty:
+        # 有值时：全空实例不产生记录；单份表单只取第一个有值实例。
+        records = nonempty[:1] if shape == 'field_form' else nonempty
+    else:
+        # 全部为空时保留记录，让门禁以 no_values_extracted 明确阻断而非静默通过。
+        records = candidates[:1] if shape == 'field_form' else candidates
     return _finalize(records)
 
 

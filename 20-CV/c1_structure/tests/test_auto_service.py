@@ -395,5 +395,31 @@ class PartialWriteTests(unittest.TestCase):
                                      'upsert', fields)
 
 
+class LaunchExistingCleanupTests(unittest.TestCase):
+    """验证清理由 catalog 层执行、且不触碰入库绑定。"""
+
+    def test_purge_only_touches_extract_tables(self):
+        from c1_structure.store.catalog import results as results_mod
+        cur = Mock()
+        cur.fetchall.return_value = [(11,), (12,)]
+        conn = Mock()
+        conn.cursor.return_value.__enter__ = Mock(return_value=cur)
+        conn.cursor.return_value.__exit__ = Mock(return_value=False)
+        with patch.object(results_mod.db, 'connect', return_value=conn):
+            n = results_mod.purge_extract_results_only(5)
+        self.assertEqual(n, 2)
+        sql = ' '.join(str(c) for c in cur.execute.call_args_list)
+        self.assertIn('c1_extract_result', sql)
+        self.assertIn('c1_extract_record', sql)
+        self.assertNotIn('c1_load_binding', sql)
+        self.assertNotIn('c1_load_receipt', sql)
+        conn.commit.assert_called_once()
+
+    def test_launch_source_references_purge(self):
+        import inspect
+        src = inspect.getsource(auto_service.launch_existing)
+        self.assertIn('purge_extract_results_only', src)
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -16,18 +16,10 @@ def find_table(doc, source_id):
 
 
 def _table_fields(doc, source_id, prompt, spec):
+    """字段与行范围只取规则 JSON；不再从需求文本现场推断。"""
     fields = copy.deepcopy(spec.get('fields') or [])
     records = spec.get('records') or {}
     row_filter = copy.deepcopy(records.get('row_filter'))
-    if fields and (row_filter is not None or not prompt):
-        return fields, row_filter
-    semantic_plan = semantic.build_plan(doc, prompt)
-    selected = semantic_plan.get('selected') or {}
-    if selected.get('id') == source_id:
-        if not fields:
-            fields = copy.deepcopy(semantic_plan.get('fields') or [])
-        if row_filter is None:
-            row_filter = copy.deepcopy(semantic_plan.get('row_filter'))
     return fields, row_filter
 
 
@@ -97,19 +89,25 @@ def build_extraction_plan(doc, prompt, route, document_map, rule_spec=None,
         if row_filter:
             plan['row_filter'] = row_filter
             plan['records']['row_filter'] = row_filter
-        period = semantic.parse_requirement(prompt).get('period')
+        # 期间来自规则 JSON 的 row_filter；不再从 prompt 现场解析判定。
+        period = None
+        if isinstance(row_filter, dict):
+            p = row_filter.get('period')
+            if isinstance(p, dict) and p.get('start'):
+                period = {'start': p['start'], 'end': p.get('end') or p['start']}
+            else:
+                for cond in row_filter.get('where') or []:
+                    if isinstance(cond, dict) and cond.get('op') in (
+                            'date_between', 'date_overlaps') and cond.get('start'):
+                        period = {'start': cond['start'],
+                                  'end': cond.get('end') or cond['start']}
+                        break
         if period:
-            plan['period'] = {'start': period['start'],
-                              'end': period.get('end') or period['start']}
-            matched_plan = semantic.build_plan(doc, prompt)
-            selected = matched_plan.get('selected') or {}
-            period_ok = selected.get('id') == source_id and not (
-                matched_plan.get('question') and '期间' in matched_plan['question'])
+            plan['period'] = period
             plan['period_boundary'] = {
-                'status': 'resolved' if period_ok else 'missing',
+                'status': 'resolved' if row_filter else 'missing',
                 'row_filter': row_filter,
-                'selected_rows': (matched_plan.get('preview') or {}).get('selected_rows'),
-                'question': matched_plan.get('question'),
+                'selected_rows': None, 'question': None,
             }
     else:
         fields = _kv_fields(route.get('field_labels') or [], rule_spec, doc)

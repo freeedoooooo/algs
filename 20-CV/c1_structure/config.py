@@ -36,9 +36,12 @@ if ROOT not in sys.path:
 # 业务数据全在 DB，无持久 input/output/sources。
 DATA_ROOT = os.path.abspath(os.getenv('C1_STRUCTURE_DATA_ROOT', ROOT))
 LOG_DIR = os.path.join(DATA_ROOT, 'logs')
-LOG_FILE = os.path.join(LOG_DIR, 'app.log')
-LOG_MAX_BYTES = 10 * 1024 * 1024
-LOG_BACKUP_COUNT = 5
+# 三级累积分级：info 含全部（INFO+WARN+ERROR），warn 含 WARN+ERROR，error 仅 ERROR。
+LOG_INFO_FILE = os.path.join(LOG_DIR, 'info.log')
+LOG_WARN_FILE = os.path.join(LOG_DIR, 'warn.log')
+LOG_ERROR_FILE = os.path.join(LOG_DIR, 'error.log')
+# 按天零点滚动，保留天数（行业通用：文件名带 YYYY-MM-DD 后缀）。
+LOG_ROTATE_DAYS = int(os.getenv('C1_LOG_ROTATE_DAYS', '30'))
 DATA_DIR = os.path.join(DATA_ROOT, 'data')
 # scratch 收敛在包内 tmp/（跑完即清）：input=上传副本，work=提取工作区
 TMP_DIR = os.path.join(DATA_ROOT, 'tmp')

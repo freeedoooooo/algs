@@ -20,11 +20,18 @@ _EXTRA_RULES = '''
 自然语言模式补充规则：
 7. 从「用户需求」推断需要哪些字段（target + type + description），不要遗漏，也不要添加用户没提到的字段。
    type 使用 string/number/date/bool，并保留到输出字段契约，不得统一改成 string。
-8. 自行判断记录切分策略 records.strategy：
-   表格逐行数据→row；证照/表单的「标签:值」版式→key_value；按某字段分组的多行→group_by；纯文本正文→one_per_page。
-   记录驱动表必须声明 tables[].role=record_source，并在 records.source_ref 中引用对应表 ref。
+8. 自行判断 task_shape 与 records.strategy：
+   表格逐行数据→task_shape=table_records, strategy=row；
+   证照/表单的「标签:值」版式（同一份表单出一条记录）→task_shape=field_form, strategy=form_instances；
+   多份同类表单每份一条→task_shape=repeated_forms, strategy=form_instances；
+   key_value 仅用于「左列是键、右列是值」的两列表格，不用于标签值散布的文本表单。
+   表单策略必须声明 records.instance_selector={scope,source_ids}，source_ids 取文档地图中的区域 ID；
+   表格策略必须声明 tables[].role=record_source，并在 records.source_ref 中引用对应表 ref。
 9. 自行判断每个字段的首个取值算子 pipeline[0].op：
    表格列→cell；文本标签旁取值→kv；版面块→block；整页正文→page_text。
+   kv 算子必须写成 {op: kv, source: texts, label: {text: 标签词, match: contains},
+   value: {direction: right|inline|below}, page: 页码}；label.text 是文档中的标签词（如"统一社会信用代码"），
+   不是样本值；同行"标签：值"用 inline，标签右侧用 right，标签下一行用 below。不得写成 {op: kv, key: ...}。
 10. 参考样例值形态选择变换算子：千分位/货币→number(strip)，多余空格→trim，日期→date，固定格式→regex。
 11. 用户指定页码或页面区域时，使用文档地图里的 page/rect 生成 region；区域内文字用 region_text，
     表格用 tables[].region 或 block/kv 的 region 过滤。标签旁取值优先 kv，不要跨区域串值。
@@ -35,6 +42,9 @@ _EXTRA_RULES = '''
     及对应 *_regex，可用 {all:[...]} 组合；不要保存仅对本次文档有效的表序号。
 15. records.row_filter 支持 {kind: period_block, period:{start,end}, label_column:{index}}
     或 start/end/where 条件；期间必须取用户明确要求的完整区间，不能只按单个年份截断。
+16. 所有列索引 column.index 与 label_column.index 都从 1 开始（第一列=1），禁止写 0。
+    cell 算子的 source 必须与 tables[].ref 完全一致：若 tables[0].ref="t0"，则 source="t0"；
+    records.source_ref 也必须与之相同。kv 算子的 source 固定为 "texts"。
 '''.strip()
 
 _MULTIPLE_RULES = '''
@@ -47,7 +57,7 @@ _MULTIPLE_RULES = '''
 
 
 def render(ctx, user_prompt, refs=None, reference_docs=None,
-           multiple_rules=False, semantic_plan=None):
+           multiple_rules=False, selected_ref=None):
     """ctx=doc_to_context；user_prompt=用户需求；reference_docs=参考附件。"""
     from ..context import render_context, render_reference_docs
     if not str(user_prompt or '').strip():
@@ -56,19 +66,17 @@ def render(ctx, user_prompt, refs=None, reference_docs=None,
     if refs:
         ref_line = '\n参考来源：{}\n'.format(
             '; '.join('{}={}'.format(k, v) for k, v in refs.items() if v))
+    if selected_ref:
+        ref_line += '\n用户指定的目标来源 ID：{}（tables[].selector 须指向它）\n'.format(
+            selected_ref)
     reference_text = render_reference_docs(reference_docs)
     if reference_text:
         reference_text = '\n\n参考附件上下文（全部附件，仅供主文档规则参考）：\n' + reference_text
     system = _SYSTEM_RULES.format(version=PROMPT_VERSION) + '\n\n' + _EXTRA_RULES
     if multiple_rules:
         system += '\n\n' + _MULTIPLE_RULES
-    plan_text = ''
-    if semantic_plan:
-        from ..semantic import render_plan
-        plan_text = ('\n\n已确认的语义计划（执行时会强制校验，不得改选表或扩到其他期间）：\n'
-                     + render_plan(semantic_plan))
-    return ('{}\n\n用户需求：\n{}\n{}\n\n主文档解析上下文：\n{}{}\n{}\n\n'
+    return ('{}\n\n用户需求：\n{}\n{}\n\n主文档解析上下文：\n{}\n{}\n\n'
             '返回 JSON 结构：\n{}\n').format(
                 system, str(user_prompt).strip(), ref_line,
-                render_context(ctx), reference_text, plan_text,
+                render_context(ctx), reference_text,
                 schema_text(multiple_rules=multiple_rules))
