@@ -54,9 +54,15 @@ def op_number(ctx, args, value, anchors):
         # 兼容该写法：删除常见千分位符与货币符号，保留小数点与负号。
         for ch in ',，¥￥$€£\u00a0 ':
             text = text.replace(ch, '')
-    else:
-        for ch in str(strip or ''):
+    elif strip:
+        for ch in str(strip):
             text = text.replace(ch, '')
+    else:
+        # 未写 strip 时同样容错：仅当整串是标准逗号千分位数字（含负号/小数/货币符号）
+        # 才去掉逗号。点号千分位（如 389.970.00）有歧义，不自动处理，保持解析失败。
+        if re.fullmatch(r'[¥￥$€£]?\s*-?\d{1,3}(?:,\d{3})+(?:\.\d+)?', text):
+            for ch in '¥￥$€£,':
+                text = text.replace(ch, '')
     text = text.strip()
     try:
         num = float(text)

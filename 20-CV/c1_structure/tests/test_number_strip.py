@@ -29,6 +29,25 @@ class NumberStripTest(unittest.TestCase):
         value, _, _ = op_number({}, {'strip': False}, '1234.5', [])
         self.assertEqual(value, 1234.5)
 
+    def test_no_strip_handles_comma_thousands(self):
+        """线上全空那次 LLM 写的是无 strip 的 number，逗号千分位必须容错。"""
+        value, _, _ = op_number({}, {}, '21,586,605.15', [])
+        self.assertEqual(value, 21586605.15)
+        value, _, _ = op_number({}, {}, '¥21,976,575.15', [])
+        self.assertEqual(value, 21976575.15)
+        value, _, _ = op_number({}, {}, '-1,409.25', [])
+        self.assertEqual(value, -1409.25)
+
+    def test_no_strip_plain_number_unchanged(self):
+        value, _, _ = op_number({}, {}, '1234.5', [])
+        self.assertEqual(value, 1234.5)
+
+    def test_dot_thousands_kept_empty_by_design(self):
+        """点号千分位（389.970.00）有歧义，按约定不自动处理，保持解析失败。"""
+        value, _, meta = op_number({}, {}, '389.970.00', [])
+        self.assertEqual(value, '')
+        self.assertIn('number_parse_failed', meta.get('issues', []))
+
     def test_prompt_documents_strip_semantics(self):
         text = rule_author_v2._EXTRA_RULES
         self.assertIn('strip:","', text)
