@@ -33,6 +33,12 @@ def _table_fields(doc, source_id, prompt, spec):
 
 def _kv_fields(labels, spec, doc):
     fields = copy.deepcopy(spec.get('fields') or [])
+    for field in fields:
+        for step in field.get('pipeline') or []:
+            if isinstance(step, dict) and step.get('op') in (
+                    'cell', 'join', 'link', 'sum', 'count'):
+                raise ValueError('表单规则不能使用表格算子：{}'.format(
+                    step.get('op')))
     if fields:
         return fields
     fields = []

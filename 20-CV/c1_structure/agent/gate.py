@@ -131,6 +131,12 @@ def evaluate_gate(plan, route, document_map, records):
                       if field.get('target') not in populated_fields]
     if missing_fields:
         warnings.append('字段未抽取到值：{}'.format('、'.join(missing_fields)))
+    if plan.get('fields') and nonempty == 0:
+        errors.append('no_values_extracted')
+        _check(checks, 'values_extracted', False,
+               '所有请求字段均未抽取到值', blocking=True)
+    else:
+        _check(checks, 'values_extracted', True)
     if coverage < 1.0:
         warnings.append('部分字段为空或缺少证据')
     status = 'passed'

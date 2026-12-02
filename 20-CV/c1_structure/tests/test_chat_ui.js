@@ -321,11 +321,12 @@ function createChat(threadMessages = [], config = {}) {
           {doc_id: docId, file_name: docId === 27 ? '21_two_tables_1page.pdf' : 'inspection.pdf',
             selected_result_id: null, result_count: docId === 27 ? 2 : 0},
         ])).map(doc => ({...doc,
+          selected_result_id: config.selectedResultId ?? doc.selected_result_id ?? null,
           is_active: doc.is_active ?? (config.legacyThread ? undefined : doc.doc_id === docId)}));
         const payload = {ok: true, id, project_id: 1,
           doc_id: docId, title: '纯文本需求',
           file_name: docId === null ? null : (documents.find(doc => doc.doc_id === docId)?.file_name || '资料'),
-          selected_result_id: null, messages: threadMessages, documents, document_count: documents.length};
+          selected_result_id: config.selectedResultId ?? null, messages: threadMessages, documents, document_count: documents.length};
         return Promise.resolve(response(method === 'PATCH' ? {ok: true, thread: payload} : payload));
       }
       if (/^\/api\/chat\/threads\/\d+\/documents$/.test(url)) {
@@ -470,15 +471,40 @@ test('会话历史在当前页恢复资料且不混入上一任务消息', async
   assert.equal(items[0].title, '21_two_tables_1page.pdf · 会话 #100 · 21_two_tables_1page.pdf #27');
   assert.equal(items.length, 10, recent.innerHTML);
   assert.equal(items[0].disabled, false);
+  const historyRequests = chat.requests.filter(url => url === '/api/projects' ||
+    /^\/api\/chat\/threads\?/.test(url)).length;
+  const stageRequests = chat.requests.filter(url => url === '/api/sources/27/stage-results').length;
   items[0].onclick();
   await flush();
   await flush();
   await flush();
-  assert.equal(chat.requests.filter(url => url === '/api/sources/27/stage-results').length, 2);
-  assert.equal(descendants(chat.messages, 'stage-card').length, 2);
+  assert.equal(chat.requests.filter(url => url === '/api/sources/27/stage-results').length, stageRequests);
+  assert.equal(chat.requests.filter(url => url === '/api/projects' ||
+    /^\/api\/chat\/threads\?/.test(url)).length, historyRequests);
+  assert.deepEqual(chat.posts, []);
+  assert.equal(descendants(chat.messages, 'stage-card').length, 1);
+  assert.equal(descendants(chat.context.document.getElementById('recentTasks'), 'recent-item')
+    .filter(node => node.classList.contains('on')).length, 1);
   assert.equal(descendants(chat.messages, 'msg').filter(node => node.className.includes('user')).length, 0);
   assert.equal(chat.context.document.getElementById('headTaskName').textContent,
     '21_two_tables_1page.pdf');
+});
+
+test('恢复会话仅恢复所选结果，不提前请求入库规划', async () => {
+  const chat = createChat([], {search: '?thread=100', selectedResultId: 55});
+  for (let i = 0; i < 5; i++) await flush();
+  assert.deepEqual(chat.posts, []);
+  assert.equal(chat.requests.filter(url => url === '/api/sources/27/stage-results').length, 0);
+  const state = chat.context.__chatTest.getTaskState();
+  assert.equal(state.selectedResultId, 55);
+  assert.equal(state.resultCount, 2);
+  assert.equal(state.plan, null);
+  assert.equal(chat.mutations.filter(item => item.method === 'PATCH').length, 0);
+  const button = descendants(chat.messages, 'stage-card')
+    .find(node => node.querySelectorAll('[data-result]').length)
+    .querySelector('[data-result="55"]');
+  button.onclick();
+  assert.deepEqual(chat.posts, [55]);
 });
 
 test('会话历史默认 10 条，可显示更多并按名称或编号搜索', async () => {
@@ -849,6 +875,9 @@ test('切换资料会清空当前方案并保留完整聊天记录', async () =>
   ], {threadDocuments: documents});
   for (let i = 0; i < 5; i++) await flush();
   assert.equal(chat.context.__chatTest.getTaskState().selectedResultId, 55);
+  descendants(chat.messages, 'stage-card')
+    .find(node => node.querySelectorAll('[data-result]').length)
+    .querySelector('[data-result="55"]').onclick();
   chat.pending.get(55)(response({ok: true, status: 'waiting_target',
     message: '资料 27 的方案', target: {}, mapping: {}, recommendations: [], warnings: []}));
   for (let i = 0; i < 3; i++) await flush();

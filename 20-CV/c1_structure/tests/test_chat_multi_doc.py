@@ -191,6 +191,17 @@ class ChatMultiDocTests(unittest.TestCase):
             self.assertEqual(55, self.cur.links[(9, 27)]['selected_result_id'])
             self.assertEqual(2, len([key for key in self.cur.links if key[0] == 9]))
 
+    def test_switching_document_does_not_change_conversation_order(self):
+        with patch.object(chat.db, 'connect', return_value=self.conn), \
+                patch.object(chat, 'get_thread', side_effect=lambda tid, **kwargs: {'id': tid}):
+            self.cur.sql.clear()
+            chat.attach_document(9, 28)
+            self.assertFalse(any(sql.startswith('UPDATE c1_chat_thread SET updated_at=')
+                                 for sql, _ in self.cur.sql))
+            chat.add_message(9, 'user', '新消息')
+            self.assertTrue(any(sql.startswith('UPDATE c1_chat_thread SET updated_at=')
+                                for sql, _ in self.cur.sql))
+
     def test_attachment_rejects_other_project(self):
         with patch.object(chat.db, 'connect', return_value=self.conn):
             with self.assertRaises(NotFound):

@@ -103,8 +103,6 @@ def _activate_document(cur, thread_id, doc_id):
     cur.execute(
         'UPDATE c1_chat_thread_doc SET is_active=1'
         ' WHERE thread_id=%s AND doc_id=%s', (thread_id, doc_id))
-    cur.execute('UPDATE c1_chat_thread SET updated_at=CURRENT_TIMESTAMP'
-                ' WHERE id=%s', (thread_id,))
 
 
 def attach_document(thread_id, doc_id):

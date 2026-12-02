@@ -30,7 +30,9 @@ class _Catalog:
             8: {'id': 8, 'name': '另一结果',
                 'output_schema_json': {'fields': [{'name': '客户名称'}]},
                 'extraction_spec_json': {'extraction_mode': 'complex', 'fields': [
-                    {'target': '客户名称'}]}},
+                    {'target': '客户名称', 'pipeline': [
+                        {'op': 'cell', 'source': 'main',
+                         'column': {'name': '客户名称'}, 'row': 'current'}]}]}},
             9: {'id': 9, 'name': '新智能抽取',
                 'output_schema_json': {'fields': [{'name': '客户名称'}]},
                 'extraction_spec_json': {'extraction_mode': 'intelligent', 'fields': [
@@ -159,6 +161,26 @@ class ServiceSmartDispatchTest(unittest.TestCase):
         self.state = patch.dict(service.STATE, {'running': False})
         self.state.start()
         self.addCleanup(self.state.stop)
+
+    def test_saved_table_selector_routes_without_natural_language_prompt(self):
+        self.catalog.rules[8]['extraction_spec_json']['tables'] = [{
+            'ref': 'main', 'role': 'record_source', 'unique': True,
+            'match': {'all': [{'header_contains': '客户名称'}]},
+        }]
+        from c1_structure.agent.gate import execute_plan
+        from c1_structure.agent.planners import build_extraction_plan
+        doc = _Content().get_extract(1)
+        document_map = build_document_map(doc)
+        route = service.route_for_execution(
+            doc, self.catalog.rules[8], document_map)
+        plan = build_extraction_plan(
+            doc, '', route, document_map,
+            self.catalog.rules[8]['extraction_spec_json'])
+        records, gate, _ = execute_plan(doc, plan, route, document_map)
+        self.assertEqual([{'source_id': 'p1:t1', 'kind': 'table',
+                           'role': 'record_source'}], route['targets'])
+        self.assertEqual('passed', gate['status'])
+        self.assertEqual({'客户名称': '客户甲'}, records[0]['values'])
 
     def test_v3_uses_smart_extract_and_saves_to_result(self):
         result = service.run_extract(1, rule_id=7)

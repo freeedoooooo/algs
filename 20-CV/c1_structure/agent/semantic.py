@@ -218,6 +218,27 @@ def match_tables(doc, requirement):
             'question': None, 'candidates': candidates, 'ranked': ranked}
 
 
+def match_table_selector(profiles, match):
+    def accepts(profile, condition):
+        if 'all' in condition:
+            return all(accepts(profile, item) for item in condition['all'])
+        if 'any' in condition:
+            return any(accepts(profile, item) for item in condition['any'])
+        values = {
+            'header_contains': profile.get('headers') or [],
+            'title_contains': [profile.get('title') or ''],
+            'context_contains': profile.get('context') or [],
+        }
+        for key, texts in values.items():
+            if key in condition and not any(
+                    str(condition[key]) in str(text) for text in texts):
+                return False
+        return True
+
+    return [profile for profile in profiles
+            if isinstance(match, dict) and accepts(profile, match)]
+
+
 def _distinctive_header(profile):
     headers = [h for h in profile.get('headers') or [] if h.strip()]
     if not headers:

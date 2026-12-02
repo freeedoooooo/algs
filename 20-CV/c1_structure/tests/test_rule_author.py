@@ -96,6 +96,22 @@ class RuleAuthorTest(unittest.TestCase):
             self.assertNotIn('sample_file_id', params)
             self.assertNotIn('content', params)
 
+    def test_table_semantics_do_not_override_form_rule(self):
+        doc = _doc()
+        doc['pages'][0]['texts'].append(
+            {'text': '金额：10', 'box': [0, 200, 200, 230]})
+        doc['pages'][0]['plain_text'] = '金额：10'
+        doc['pages'][0]['tables'][0]['headers'] = ['状态', '备注']
+        doc['pages'][0]['tables'][0]['rows'] = [['A', 'x'], ['B', 'y']]
+        form_spec = {'extraction_mode': 'complex', 'fields': [{'target': '金额', 'pipeline': [
+            {'op': 'kv', 'source': 'texts', 'label': {'text': '金额'},
+             'value': {'direction': 'inline'}}]}]}
+        result = rule_author.generate_rule(
+            doc, user_prompt='抽取金额', llm_fn=lambda p, s: dict(form_spec))
+        self.assertIsNone(result.meta.get('semantic_plan'))
+        self.assertEqual('kv', result.spec['fields'][0]['pipeline'][0]['op'])
+        self.assertEqual({'金额': '10'}, result.diagnostics['records'][0]['values'])
+
     def test_count_mismatch_warning(self):
         result = rule_author.generate_rule(
             _doc(), [{'target': '金额'}], llm_fn=lambda p, s: dict(SPEC),

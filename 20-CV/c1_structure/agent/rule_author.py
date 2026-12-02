@@ -204,34 +204,56 @@ def generate_rule(doc, fields=None, refs=None, *, doc_type=None,
     semantic_plan = None
     if natural:
         from . import semantic
-        semantic_plan = semantic.build_plan(doc, user_prompt, selected_ref=selected_ref)
-        profiles = semantic.profile_tables(doc)
-        has_semantic_evidence = bool(
-            semantic_plan.get('requirement', {}).get('period') or
-            any(item.get('title') or item.get('context') or
-                item.get('scope_label') not in (None, '范围未注明')
-                for item in profiles))
-        if semantic_plan.get('needs_clarification') and not has_semantic_evidence \
-                and len(profiles) <= 1 and not selected_ref:
-            semantic_plan = None
-        if semantic_plan and semantic_plan.get('needs_clarification'):
-            prompt_version = 'v2-semantic-clarification'
+        from .document_map import build_document_map
+        from .router import route_document
+        route = route_document(doc, user_prompt, build_document_map(doc),
+                               selected_source_id=selected_ref)
+        shapes = {item.get('task_shape') for item in route.get('candidates') or []}
+        if (route.get('needs_clarification') and not selected_ref
+                and shapes & {'field_form', 'repeated_forms'} and 'table_records' in shapes):
             clarification = {
-                'needs_clarification': True,
-                'question': semantic_plan.get('question'),
-                'candidates': semantic_plan.get('candidates') or [],
-                'semantic_plan': semantic_plan,
-                'warning': semantic_plan.get('question'),
+                'needs_clarification': True, 'question': route.get('question'),
+                'candidates': route.get('candidates'), 'route': route,
+                'warning': route.get('question'),
             }
             meta = {'generator': 'rule_author', 'mode': 'natural',
-                    'prompt_version': prompt_version,
-                    'input_sha256': inp_sha, 'multiple_rules': multiple_rules,
-                    'semantic_plan': semantic_plan}
-            emit_event('warn', 'rule', 'rule_needs_clarification',
-                       semantic_plan.get('question') or '规则需要澄清',
-                       candidates=len(clarification['candidates']))
+                    'prompt_version': 'v2-route-clarification',
+                    'input_sha256': inp_sha, 'multiple_rules': multiple_rules}
             return GenerationResult(None, None, 0.0, clarification, meta,
                                     rules=[] if multiple_rules else None)
+        if route.get('task_shape') == 'table_records':
+            semantic_plan = semantic.build_plan(
+                doc, user_prompt, selected_ref=selected_ref)
+        else:
+            semantic_plan = None
+        if semantic_plan:
+            profiles = semantic.profile_tables(doc)
+            has_semantic_evidence = bool(
+                semantic_plan.get('requirement', {}).get('period') or
+                any(item.get('title') or item.get('context') or
+                    item.get('scope_label') not in (None, '范围未注明')
+                    for item in profiles))
+            if semantic_plan.get('needs_clarification') and not has_semantic_evidence \
+                    and len(profiles) <= 1 and not selected_ref:
+                semantic_plan = None
+            if semantic_plan and semantic_plan.get('needs_clarification'):
+                prompt_version = 'v2-semantic-clarification'
+                clarification = {
+                    'needs_clarification': True,
+                    'question': semantic_plan.get('question'),
+                    'candidates': semantic_plan.get('candidates') or [],
+                    'semantic_plan': semantic_plan,
+                    'warning': semantic_plan.get('question'),
+                }
+                meta = {'generator': 'rule_author', 'mode': 'natural',
+                        'prompt_version': prompt_version,
+                        'input_sha256': inp_sha, 'multiple_rules': multiple_rules,
+                        'semantic_plan': semantic_plan}
+                emit_event('warn', 'rule', 'rule_needs_clarification',
+                           semantic_plan.get('question') or '规则需要澄清',
+                           candidates=len(clarification['candidates']))
+                return GenerationResult(None, None, 0.0, clarification, meta,
+                                        rules=[] if multiple_rules else None)
         from .prompts import rule_author_v2
         prompt = rule_author_v2.render(ctx, user_prompt, refs, reference_docs,
                                        multiple_rules=multiple_rules,

@@ -967,25 +967,21 @@
     currentIntent=null;descriptionIntent=null;currentPlan=null;selectedResultId=null;
     results=[];resultIntents={};completedStages={};stageNodes={};stagePending={};resultNode=null;tableOptions=null;
   }
-  function loadDocument(id,keepBusy){
+  function loadDocument(id,keepBusy,restoring){
     var request=++docRequest,doc=threadDocuments.filter(function(item){return Number(item.doc_id)===Number(id);})[0]||{};
     var cached=docStates[id]||{};clearDocTaskState();fileId=Number(id);currentFileName=doc.file_name||('资料 #'+id);
     phase='idle';if(!keepBusy)setBusy(true);stateBadge('正在读取资料上下文','blue');renderTaskContext();
-    var saveContext=api('/api/chat/threads/'+threadId,{method:'PATCH',headers:{'Content-Type':'application/json'},
+    var saveContext=restoring?Promise.resolve():api('/api/chat/threads/'+threadId,{method:'PATCH',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({file_id:Number(id)})}).then(function(response){
       if(request!==docRequest)return;
       threadDocuments=response.thread.documents||threadDocuments;renderTaskContext();
     }).catch(function(){});
-    return Promise.all([saveContext,api('/api/sources/'+fileId+'/stage-results'),loadSourceResults(false)]).then(function(values){
+    return Promise.all([saveContext,loadSourceResults(false)]).then(function(){
       if(request!==docRequest)return;
-      if(values[1].parse)renderStageResult('parse',values[1].parse);
       var resultId=cached.selectedResultId||doc.selected_result_id;
       if(resultId&&results.some(function(r){return Number(r.id)===Number(resultId);})){
         selectedResultId=Number(resultId);currentIntent=cached.currentIntent||{file_id:fileId};descriptionIntent=cached.descriptionIntent||currentIntent;
-        return api('/api/extract-results/'+selectedResultId+'/load-plan',{method:'POST',headers:{'Content-Type':'application/json'},
-          body:JSON.stringify({intent:currentIntent})}).then(function(plan){
-          if(request!==docRequest)return;currentPlan=plan;syncIntentFromPlan(plan);renderPlan(plan);showPlanStatus(plan);
-        });
+        renderTaskContext();
       }
     }).then(function(){
       if(request!==docRequest)return;phase='idle';if(!keepBusy)setBusy(false);stateBadge('资料上下文已切换','green');scrollBottom();
@@ -1043,12 +1039,12 @@
     setBusy(true);stateBadge('正在创建会话','blue');
     api('/api/chat/threads',{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({project_id:Number(currentProjectId),title:'资料 #'+id,file_id:Number(id)})}).then(function(thread){
-      return openThread(thread.id,true,draft);
+      return openThread(thread.id,true,draft,true);
     }).catch(function(err){
       setBusy(false);stateBadge('会话创建失败','red');addMessage('assistant','<div class="result-box err">'+escHtml(err.message)+'</div>');
     });
   }
-  function openThread(id,skipBusy,draft){
+  function openThread(id,skipBusy,draft,isNew){
     if(busy&&!skipBusy)return;
     resetTaskState();threadId=Number(id);
     if(draft!==undefined){$('prompt').value=draft;updateSend();}
@@ -1067,13 +1063,13 @@
         if(message.kind==='confirmation')body.classList.add('command-card');
       });
       var activeDoc=(thread.documents||[]).filter(function(doc){return doc.is_active;})[0]||
-        (thread.documents||[]).filter(function(doc){return Number(doc.doc_id)===Number(thread.doc_id);})[0]||
-        (thread.documents||[])[0];
-      if(activeDoc)return loadDocument(activeDoc.doc_id,true);
+        (thread.documents||[]).filter(function(doc){return Number(doc.doc_id)===Number(thread.doc_id);})[0];
+      if(activeDoc)return loadDocument(activeDoc.doc_id,true,!!thread.doc_id&&Number(activeDoc.doc_id)===Number(thread.doc_id)).then(function(){if(isNew)return loadStageResult('parse');});
+      if((thread.documents||[]).length)return loadDocument(thread.documents[0].doc_id,true,false).then(function(){if(isNew)return loadStageResult('parse');});
     }).then(function(){
-      phase='idle';setBusy(false);stateBadge('会话已恢复','green');refreshRecentTasks();scrollBottom();
+      phase='idle';setBusy(false);stateBadge('会话已恢复','green');renderRecentTasks();scrollBottom();
     }).catch(function(err){
-      phase='idle';setBusy(false);stateBadge('会话读取失败','red');refreshRecentTasks();
+      phase='idle';setBusy(false);stateBadge('会话读取失败','red');renderRecentTasks();
       addMessage('assistant','<div class="result-box err">'+escHtml(err.message)+'</div>');
     });
   }

@@ -374,6 +374,11 @@ def route_for_execution(doc, tpl, document_map, prompt=None,
             profiles = semantic.profile_tables(doc, document_map=document_map)
             if 1 <= index <= len(profiles):
                 selected_source_id = profiles[index - 1]['id']
+        if not selected_source_id and tables[0].get('match'):
+            profiles = semantic.profile_tables(doc, document_map=document_map)
+            matches = semantic.match_table_selector(profiles, tables[0]['match'])
+            if len(matches) == 1:
+                selected_source_id = matches[0]['id']
     if selected_source_id and not prompt:
         profile = next((item for item in semantic.profile_tables(
             doc, document_map=document_map) if item['id'] == selected_source_id), None)
@@ -384,10 +389,17 @@ def route_for_execution(doc, tpl, document_map, prompt=None,
         doc, prompt, document_map, selected_source_id=selected_source_id,
         doc_type_hint=(doc.get('file') or {}).get('doc_type'))
     if selected_source_id and route.get('needs_clarification'):
-        route.update(needs_clarification=False, status='tentative', question=None,
-                     targets=[{'source_id': selected_source_id, 'kind': 'table',
-                              'role': 'record_source'}], task_shape='table_records',
-                     output=router._output('table_records'))
+        source = document_map.resolve(selected_source_id) or {}
+        if source.get('source_kind') == 'table':
+            route.update(needs_clarification=False, status='tentative', question=None,
+                         targets=[{'source_id': selected_source_id, 'kind': 'table',
+                                  'role': 'record_source'}], task_shape='table_records',
+                         output=router._output('table_records'))
+        elif source.get('source_kind') == 'region':
+            route.update(needs_clarification=False, status='tentative', question=None,
+                         targets=[{'source_id': selected_source_id, 'kind': 'region',
+                                  'role': 'form_instance'}], task_shape='field_form',
+                         output=router._output('field_form'))
     if route.get('needs_clarification') and spec.get('fields') and not tables:
         labels = [str(field.get('target')) for field in spec['fields']
                   if isinstance(field, dict) and field.get('target')]

@@ -233,6 +233,43 @@ class EvidenceExtractionTest(unittest.TestCase):
         self.assertIn('企业名称', gate['warnings'][0])
         self.assertEqual('91310000EXAMPLE1', records[0]['values']['社会信用代码'])
 
+    def test_mixed_form_and_table_matches_require_clarification(self):
+        doc = _license_doc()
+        doc['pages'][0]['tables'] = [_table(['统一社会信用代码'], [['表格值']])]
+        document_map = build_document_map(doc)
+        route = route_document(doc, '抽取其中的统一社会信用代码', document_map)
+        self.assertTrue(route['needs_clarification'])
+        self.assertEqual(['field_form', 'table_records'],
+                         [item['task_shape'] for item in route['candidates']])
+        selected = route_document(doc, '抽取其中的统一社会信用代码', document_map,
+                                  selected_source_id='p1:t1')
+        self.assertEqual('table_records', selected['task_shape'])
+        self.assertFalse(selected['needs_clarification'])
+
+    def test_form_route_rejects_table_only_pipeline(self):
+        doc = _license_doc()
+        document_map = build_document_map(doc)
+        route = route_document(doc, '抽取社会信用代码', document_map)
+        spec = {'fields': [{'target': '社会信用代码', 'pipeline': [
+            {'op': 'cell', 'source': 'main', 'column': {'name': '社会信用代码'},
+             'row': 'current'}]}]}
+        with self.assertRaisesRegex(ValueError, '表单规则不能使用表格算子'):
+            build_extraction_plan(doc, '抽取社会信用代码', route, document_map, spec)
+
+    def test_all_empty_output_is_blocked(self):
+        doc = _license_doc()
+        document_map = build_document_map(doc)
+        prompt = '抽取社会信用代码'
+        route = route_document(doc, prompt, document_map)
+        spec = {'fields': [{'target': '社会信用代码', 'pipeline': [
+            {'op': 'kv', 'source': 'texts', 'label': {'text': '不存在的标签'},
+             'value': {'direction': 'right'}}]}]}
+        plan = build_extraction_plan(doc, prompt, route, document_map, spec)
+        records, gate, _ = execute_plan(doc, plan, route, document_map)
+        self.assertTrue(records)
+        self.assertEqual('blocked', gate['status'])
+        self.assertIn('no_values_extracted', gate['blocking_errors'])
+
     def test_generated_result_requires_resolvable_evidence(self):
         document_map = build_document_map(_license_doc())
         result = build_generated_result(

@@ -88,8 +88,11 @@ def _document_types(doc, prompt, profiles):
 
 
 def _inside_box(inner, outer):
-    return bool(inner and outer and inner[0] >= outer[0] and inner[1] >= outer[1]
-                and inner[2] <= outer[2] and inner[3] <= outer[3])
+    if not inner or not outer:
+        return False
+    center_y = (inner[1] + inner[3]) / 2
+    return bool(inner[0] >= outer[0] and inner[2] <= outer[2]
+                and outer[1] <= center_y <= outer[3])
 
 
 def _field_targets(document_map, prompt):
@@ -103,7 +106,12 @@ def _field_targets(document_map, prompt):
         table_boxes = [table.get('bbox') for table in document_map.tables
                        if table.get('page') == page_no and table.get('bbox')]
         if any(_inside_box(line.get('bbox'), box) for box in table_boxes):
-            continue
+            headers = [header for table in document_map.tables
+                       if table.get('page') == page_no
+                       for header in table.get('headers') or []]
+            if any(_normalize_label(header) == _normalize_label(line.get('text'))
+                   for header in headers):
+                continue
         for label in requested:
             matched = _match_label(label, line.get('text'))
             if matched is None:
@@ -116,7 +124,13 @@ def _field_targets(document_map, prompt):
                   for label in requested]
         targets = [{'source_id': 'p{}:g1'.format(page_no), 'kind': 'region',
                     'role': 'form_instance'} for page_no in sorted(matched_pages)]
-        return list(dict.fromkeys(labels)), targets
+        return labels, targets
+    return _table_field_targets(document_map, prompt)
+
+
+def _table_field_targets(document_map, prompt):
+    requested = _requested_labels(prompt)
+    best_matches = {label: None for label in requested}
     matched_tables = []
     for table in document_map.tables:
         for header in table.get('headers') or []:
@@ -127,13 +141,13 @@ def _field_targets(document_map, prompt):
                 matched_tables.append(table['id'])
                 if best_matches[label] is None or matched[0] > best_matches[label][0]:
                     best_matches[label] = matched
-    if matched_tables:
-        labels = [best_matches[label][1] if best_matches[label] else label
-                  for label in requested]
-        targets = [{'source_id': table_id, 'kind': 'table',
-                    'role': 'record_source'} for table_id in dict.fromkeys(matched_tables)]
-        return list(dict.fromkeys(labels)), targets
-    return [], []
+    if not matched_tables:
+        return [], []
+    labels = [best_matches[label][1] if best_matches[label] else label
+              for label in requested]
+    targets = [{'source_id': table_id, 'kind': 'table',
+                'role': 'record_source'} for table_id in dict.fromkeys(matched_tables)]
+    return list(dict.fromkeys(labels)), targets
 
 
 def route_document(doc, prompt, document_map, *, selected_source_id=None,
@@ -142,9 +156,11 @@ def route_document(doc, prompt, document_map, *, selected_source_id=None,
     profiles = semantic.profile_tables(doc, document_map=document_map)
     requirement = semantic.parse_requirement(prompt)
     labels, field_targets = _field_targets(document_map, prompt)
+    requested = _requested_labels(prompt)
     table_intent = bool(_TABLE_WORDS.search(prompt) or requirement.get('target'))
     use_table = bool(profiles and table_intent and not (
-        labels and not _TABLE_WORDS.search(prompt)))
+        labels and not _TABLE_WORDS.search(prompt)) and (
+        not requested or _TABLE_WORDS.search(prompt)))
     decision = {
         'schema': 'c1-route-decision/1',
         'parse_fingerprint': document_map.fingerprint,
@@ -156,6 +172,32 @@ def route_document(doc, prompt, document_map, *, selected_source_id=None,
         'decision_source': ['deterministic_features'],
         'field_labels': labels,
     }
+    if field_targets and any(item['kind'] == 'region' for item in field_targets):
+        table_labels, table_targets = _table_field_targets(document_map, prompt)
+        shared_labels = set(map(_normalize_label, labels)) & set(
+            map(_normalize_label, table_labels))
+        if shared_labels:
+            if selected_source_id:
+                chosen = next((item for item in table_targets
+                               if item['source_id'] == selected_source_id), None)
+                if chosen:
+                    return dict(decision, status='tentative',
+                                task_shape='table_records', output=_output('table_records'),
+                                targets=[chosen], field_labels=table_labels)
+            decision.update({
+                'status': 'ambiguous', 'needs_clarification': True,
+                'question': '目标字段同时出现在表单和表格中，请确认抽取表单字段还是表格记录。',
+                'candidates': [
+                    {'task_shape': ('repeated_forms' if len(field_targets) > 1
+                                    else 'field_form'),
+                     'targets': [item['source_id'] for item in field_targets],
+                     'reasons': ['表单中的目标字段'], 'rejected': []},
+                    {'task_shape': 'table_records',
+                     'targets': [item['source_id'] for item in table_targets],
+                     'reasons': ['表格中的目标字段'], 'rejected': []},
+                ],
+            })
+            return decision
     if doc_type_hint:
         decision['document_types'].insert(0, {
             'code': str(doc_type_hint), 'label': str(doc_type_hint)})
