@@ -12,7 +12,7 @@ FIELD_SCHEMA = {
     'pipeline': [
         {'op': 'cell', 'source': '必须与 tables[].ref 一致（tables[0].ref=t0 则填 t0），必填',
          'column': '列选择器：{index: 1}（索引从 1 开始，1=第一列，禁止 0）或 {name/header_contains/header_regex}；'
-                   '值必须是真实表头列名，禁止写行项目名（如"股东投入资本"这类第1列的行标签）；'
+                   '值必须是真实表头列名，禁止写行项目名（第1列的行标签）；'
                    '要取某行项目的数据请用 records.row_filter.where 定位该行'},
         {'op': 'kv', 'source': 'texts',
          'label': '{text: 标签语义词, match: contains}，text 必须是文档中出现的标签词，不得写样本值',

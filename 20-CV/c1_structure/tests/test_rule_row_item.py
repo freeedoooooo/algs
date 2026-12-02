@@ -79,13 +79,22 @@ class RowItemLocationTest(unittest.TestCase):
         self.assertEqual(row['盈余公积'], '')  # 源表为空，如实保留
 
     def test_end_to_end_prompt_contract(self):
-        self.assertEqual(rule_author_v2.PROMPT_VERSION, 'v2.4')
+        self.assertTrue(rule_author_v2.PROMPT_VERSION.startswith('v2.'))
         text = rule_author_v2._EXTRA_RULES
         self.assertIn('行项目名 ≠ 列名', text)
         self.assertIn('where', text)
-        self.assertIn('所有列', text)
-        maybe_col = _schema.FIELD_SCHEMA['pipeline'][0]['column']
-        self.assertIn('禁止写行项目名', maybe_col)
+        # 通用的语义判断与定位写法保留
+        self.assertIn('列名', text)
+        self.assertIn('period_block', text)
+        # 定制化的口径与具体案例名已回收：提示词不替用户决定取几列，也不拿单份文档举例
+        self.assertNotIn('必须把该行涉及的所有数值列都声明出来', text)
+        for case_name in ('股东投入资本', '净利润', '营业收入',
+                          '合并/公司股东权益变动表'):
+            self.assertNotIn(case_name, text)
+        schema_text = _schema.schema_text()
+        self.assertIn('禁止写行项目名', schema_text)
+        for case_name in ('股东投入资本', '净利润', '营业收入'):
+            self.assertNotIn(case_name, schema_text)
 
 
 if __name__ == '__main__':

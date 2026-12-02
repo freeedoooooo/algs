@@ -7,7 +7,7 @@
 from . import rule_author_v1
 from ._schema import schema_text
 
-PROMPT_VERSION = 'v2.4'
+PROMPT_VERSION = 'v2.5'
 
 # 复用 v1 系统约束，只替换第 1 条（v1 要求 target 与用户字段逐字一致，
 # v2 改为：从提示词推断中文逻辑字段，不参考数据库物理列）。
@@ -53,8 +53,8 @@ _EXTRA_RULES = '''
 14. tables[].match 支持 header_contains/title_contains/context_contains/first_column_contains/row_contains
    及对应 *_regex，可用 {all:[...]} 组合；不要保存仅对本次文档有效的表序号。
    match/region/index 等选表字段必须直接写在 tables[] 这一层，禁止写成 {selector:{match:...}} 嵌套形式，
-   嵌套写法不会被执行器识别，会导致选表失败。同一文档有多张同构表（如合并/公司股东权益变动表、
-   本期/上期表）时，tables[] 必须带 region.page 按页码消歧，确保唯一命中目标表。
+   嵌套写法不会被执行器识别，会导致选表失败。同一文档有多张同构表时，
+   tables[] 必须带 region.page 按页码消歧，确保唯一命中目标表。
 15. records.row_filter 可选，三种写法互斥，禁止混用：
     ①期间块 {kind:"period_block", period:{start:"YYYY-MM-DD",end:"YYYY-MM-DD"}, label_column:{index:1}}；
     ②起止行 {kind:"range", start:{op,column,value}, end:{op,column,value}}；
@@ -66,17 +66,11 @@ _EXTRA_RULES = '''
 16. 所有列索引 column.index 与 label_column.index 都从 1 开始（第一列=1），禁止写 0。
     cell 算子的 source 必须与 tables[].ref 完全一致：若 tables[0].ref="t0"，则 source="t0"；
     records.source_ref 也必须与之相同。kv 算子的 source 固定为 "texts"。
-17. 行项目名 ≠ 列名（极易出错，务必区分）：财务报表等表格里"股东投入资本""净利润""营业收入"
-    这类项目名通常出现在第 1 列"项目"的行标签里，不是表头列名。当用户要"抽取某个项目的金额/数据"时：
-    - 禁止写 column.header_contains=项目名（表头没有这一列，会全部取空）；
-    - 必须用 records.row_filter.where 在该行标签列（一般 {index:1}）以 {op:contains, value:项目名} 定位到该行；
-      若用户同时指定期间（如"2025年上半年"），把 where 叠加在 period_block 上，
-      即 row_filter={kind:period_block, period, label_column, where:[{op:contains,column:{index:1},value:项目名}]}，
-      引擎会先取期间块再按项目名过滤，精确得到该期间的那一行。
-    - 用户说"这一行的所有列/数据"时，fields 必须把该行涉及的所有数值列都声明出来
-      （逐个用真实表头列名做 column.header_contains，真实表头以文档地图为准），不要只写一个以项目名命名的字段；
-      源表里为空的列允许为空，但不要因此删掉该字段。
-    - 判断依据：先看主文档上下文里该表的"列名"清单。项目名若在列名里→当列取；若只在行的第 1 列文字里→按本节当行定位。
+17. 行项目名 ≠ 列名：判断依据只有一条——名称是否出现在主文档上下文的"列名"清单里。
+    出现在列名里才当列取；只出现在行标签列（通常是第 1 列）就按行定位。
+    禁止把行项目名写进 column.header_contains（表头没有这一列，会全部取空）：
+    应改用 records.row_filter.where 在行标签列以 {op:contains, value:项目名} 定位该行；
+    用户同时指定期间时，把 where 叠加到 period_block 上，引擎会先取期间块再按项目名过滤。
 '''.strip()
 
 _MULTIPLE_RULES = '''
