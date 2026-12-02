@@ -311,7 +311,8 @@ class LLMTest(unittest.TestCase):
                     QODER_REGION='global',
                     QODER_MODEL='qoder-test-model',
                     QODER_CLI_PATH='C:/qodercli.exe', QODER_TIMEOUT=2,
-                    QODER_TMP_DIR='D:/qoder-tmp'):
+                    QODER_TMP_DIR='D:/qoder-tmp',
+                    QODER_REASONING_EFFORT='max'):
             self.assertEqual(llm.raw_call('prompt'), {'ok': True})
         opts = calls[0][1].kwargs
         self.assertEqual(opts['auth'], ('token', 'pt-test'))

@@ -115,9 +115,7 @@ def raw_call(prompt, spec=None):
     if provider not in ('qoder_agent_sdk', 'qodercn_agent_sdk',
                         'openai_compatible'):
         raise LLMUnconfigured(
-            'Agent 模型未配置：需设置 QODERCN_PERSONAL_ACCESS_TOKEN '
-            '（或 QODER_PERSONAL_ACCESS_TOKEN），'
-            '或完整配置 C1_LLM_BASE_URL / C1_LLM_API_KEY / C1_LLM_MODEL')
+            'Agent 模型未配置：需设置 C1_LLM_API_KEY（Qoder PAT）')
     started = time.monotonic()
     logger.info('event=llm_call_start provider=%s model=%s prompt_version=%s prompt_%s',
                 provider, model, spec.get('prompt_version'),
@@ -322,9 +320,7 @@ def stream_text(prompt, spec=None):
     if provider not in ('qoder_agent_sdk', 'qodercn_agent_sdk',
                         'openai_compatible'):
         raise LLMUnconfigured(
-            'Agent 模型未配置：需设置 QODERCN_PERSONAL_ACCESS_TOKEN '
-            '（或 QODER_PERSONAL_ACCESS_TOKEN），'
-            '或完整配置 C1_LLM_BASE_URL / C1_LLM_API_KEY / C1_LLM_MODEL')
+            'Agent 模型未配置：需设置 C1_LLM_API_KEY（Qoder PAT）')
     started = time.monotonic()
     logger.info('event=llm_stream_start provider=%s model=%s prompt_version=%s prompt_%s',
                 provider, model, spec.get('prompt_version'),

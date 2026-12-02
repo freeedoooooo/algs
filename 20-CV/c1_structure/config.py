@@ -67,41 +67,33 @@ PDF_DPI = 110
 LOW_SCORE = 0.8
 MIN_TEXT_LAYER_CHARS = 50
 
-# ---- 智能抽取与规则生成回退（OpenAI 兼容端点；凭据只从环境变量读取，不进代码/DB/日志）----
-# 例：C1_LLM_BASE_URL=https://api.example.com/v1 C1_LLM_API_KEY=... C1_LLM_MODEL=gpt-4o-mini
+# ---- LLM 配置（统一 C1_LLM_* 前缀；凭据只从环境变量读取，不进代码/DB/日志）----
 LLM_BASE_URL = os.getenv('C1_LLM_BASE_URL', '').rstrip('/')
 LLM_API_KEY = os.getenv('C1_LLM_API_KEY', '')
 LLM_MODEL = os.getenv('C1_LLM_MODEL', '')
 LLM_TIMEOUT = float(os.getenv('C1_LLM_TIMEOUT', '60'))
 LLM_TEMPERATURE = float(os.getenv('C1_LLM_TEMPERATURE', '0'))
 
-# ---- AI 规则生成（QoderCN SDK 优先，OpenAI 兼容端点回退）----
-# PAT 只从官方环境变量读取；data/secrets.json 存在时会先注入进程环境。
-# 未配置 PAT 时，规则生成复用完整的 C1_LLM_BASE_URL / C1_LLM_API_KEY / C1_LLM_MODEL。
-# 默认走 QoderCN；国际版账号必须显式设置 C1_QODER_REGION=global。
-# 兼容历史配置把 CN PAT 写入 QODER_PERSONAL_ACCESS_TOKEN 的情况。
-QODERCN_PERSONAL_ACCESS_TOKEN = (
-    os.getenv('QODERCN_PERSONAL_ACCESS_TOKEN', '')
-    or os.getenv('QODER_PERSONAL_ACCESS_TOKEN', ''))
+# ---- AI 规则生成：QoderCN SDK，配额与模型均由 Qoder 账户侧管理 ----
+QODERCN_PERSONAL_ACCESS_TOKEN = os.getenv('C1_LLM_API_KEY', '')
 QODER_PERSONAL_ACCESS_TOKEN = QODERCN_PERSONAL_ACCESS_TOKEN
-QODER_REGION = os.getenv(
-    'C1_QODER_REGION', 'cn' if QODER_PERSONAL_ACCESS_TOKEN else 'global'
-).strip().lower()
+QODER_REGION = os.getenv('C1_QODER_REGION', 'cn').strip().lower()
 if QODER_REGION not in ('cn', 'global'):
     raise ValueError('C1_QODER_REGION 非法值「{}」：只接受 cn / global'.format(
         QODER_REGION))
-# 留空使用 Qoder 账户默认模型；如需固定模型，填对应区域的 Qoder 模型 ID。
-QODER_MODEL = os.getenv('C1_QODER_MODEL', '').strip()
+# 留空使用 Qoder 账户默认模型；填具体模型 ID 可固定（如 DeepSeek-Flash）。
+QODER_MODEL = os.getenv('C1_LLM_MODEL', '').strip()
 QODER_CLI_PATH = os.getenv('C1_QODER_CLI_PATH', '').strip()
 QODER_TIMEOUT = float(os.getenv('C1_QODER_TIMEOUT', '120'))
-QODER_REASONING_EFFORT = os.getenv('C1_QODER_REASONING_EFFORT', 'max').strip().lower()
+QODER_REASONING_EFFORT = os.getenv(
+    'C1_LLM_REASONING_EFFORT', 'max').strip().lower()
 if QODER_REASONING_EFFORT not in ('low', 'medium', 'high', 'max'):
     raise ValueError(
-        'C1_QODER_REASONING_EFFORT 非法值「{}」：只接受 low / medium / high / max。'.format(
+        'C1_LLM_REASONING_EFFORT 非法值「{}」：只接受 low / medium / high / max。'.format(
             QODER_REASONING_EFFORT))
 # Windows 下 qodercli 会在系统 Temp 解压原生模块并读取 SDK 认证文件；
 # 部分长路径/受限目录会报 EPERM 或“认证文件不存在”，可指定短路径规避。
-QODER_TMP_DIR = os.getenv('C1_QODER_TMP_DIR', '').strip()
+QODER_TMP_DIR = os.getenv('C1_LLM_TMP_DIR', '').strip()
 if QODER_TMP_DIR:
     QODER_TMP_DIR = os.path.abspath(os.path.expanduser(QODER_TMP_DIR))
     os.makedirs(QODER_TMP_DIR, exist_ok=True)
