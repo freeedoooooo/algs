@@ -5,6 +5,7 @@
 """
 import datetime as dt
 import json
+import re
 from decimal import Decimal, InvalidOperation
 
 from .. import collect
@@ -30,7 +31,8 @@ def _condition_issues(cond, where):
         return ['{} 须为非空对象'.format(where)]
     issues = []
     if cond.get('op') not in _ROW_OPS:
-        issues.append('{}.op 不支持'.format(where))
+        issues.append('{}.op 不支持: {}（仅支持 {}）'.format(
+            where, cond.get('op'), '/'.join(sorted(_ROW_OPS))))
     if cond.get('column') is not None and not isinstance(cond.get('column'), dict):
         issues.append('{}.column 须为对象'.format(where))
     if cond.get('op') in ('date_between', 'date_overlaps'):
@@ -73,6 +75,150 @@ def _row_filter_issues(row_filter):
                 issues.extend(_condition_issues(
                     cond, 'records.row_filter.where[{}]'.format(i)))
     return issues
+
+
+# LLM 常见写法 → 引擎白名单算子。只做等价映射，不猜测语义。
+_ROW_OP_ALIASES = {
+    '=': 'eq', '==': 'eq', 'equals': 'eq', 'equal': 'eq', '等于': 'eq',
+    '!=': 'neq', '<>': 'neq', 'not_equals': 'neq', 'not_equal': 'neq', '不等于': 'neq',
+    'include': 'contains', 'includes': 'contains', 'match': 'contains',
+    '包含': 'contains',
+    'not_include': 'not_contains', 'not_includes': 'not_contains', '不包含': 'not_contains',
+    'regexp': 'regex', 'matches': 'regex', '正则': 'regex',
+    'between': 'date_between', 'date_range': 'date_between', 'range': 'date_between',
+    '期间': 'date_between',
+    'overlap': 'date_overlaps', 'overlaps': 'date_overlaps',
+    '>': 'gt', 'greater_than': 'gt', '大于': 'gt',
+    '>=': 'gte', 'greater_equal': 'gte', '大于等于': 'gte',
+    '<': 'lt', 'less_than': 'lt', '小于': 'lt',
+    '<=': 'lte', 'less_equal': 'lte', '小于等于': 'lte',
+    'is_empty': 'empty', '为空': 'empty',
+    'is_not_empty': 'not_empty', '不为空': 'not_empty',
+}
+_DATE_TEXT = re.compile(r'^\s*(\d{4})\s*[-/年.]\s*(\d{1,2})\s*[-/月.]\s*(\d{1,2})')
+_BOUND_OPS = {'gt', 'gte', 'lt', 'lte'}
+
+
+def _date_iso(value):
+    """把 YYYY-MM-DD / YYYY年M月D日 等写法归一为 ISO 日期，失败返回 None。"""
+    if isinstance(value, dt.datetime):
+        return value.date().isoformat()
+    if isinstance(value, dt.date):
+        return value.isoformat()
+    text = str(value or '').strip()
+    match = _DATE_TEXT.match(text)
+    if match:
+        try:
+            return dt.date(*(int(part) for part in match.groups())).isoformat()
+        except ValueError:
+            return None
+    try:
+        return dt.date.fromisoformat(text).isoformat()
+    except (TypeError, ValueError):
+        return None
+
+
+def _normalize_condition(cond, repairs, where):
+    """修正单个行筛选条件；返回是否应丢弃该条件。"""
+    if not isinstance(cond, dict) or not cond:
+        return False
+    op = cond.get('op')
+    if isinstance(op, str):
+        alias = _ROW_OP_ALIASES.get(op.strip().lower())
+        if alias and alias != op:
+            cond['op'] = alias
+            repairs.append('{}.op {}→{}'.format(where, op, alias))
+    if cond.get('op') in ('date_between', 'date_overlaps'):
+        for key in ('start', 'end'):
+            iso = _date_iso(cond.get(key))
+            if iso and iso != cond.get(key):
+                cond[key] = iso
+                repairs.append('{}.{} 归一为 {}'.format(where, key, iso))
+        if not _date_iso(cond.get('start')) and cond.get('value'):
+            # 例如 value="2025年上半年"，从文本解析出完整起止日期。
+            from ..collect_logic.temporal import extract_temporal_markers
+            markers = extract_temporal_markers(cond['value'])
+            if markers:
+                cond['start'] = markers[0]['start']
+                cond['end'] = markers[0]['end']
+                repairs.append('{}.value 解析为期间 {}-{}'.format(
+                    where, cond['start'], cond['end']))
+    column = cond.get('column')
+    if isinstance(column, int) and not isinstance(column, bool):
+        cond['column'] = {'index': max(1, column)}
+        repairs.append('{}.column 改为 {{index: {}}}'.format(where, max(1, column)))
+    return False
+
+
+def _bound_period(row_filter, key, repairs):
+    """start/end 若写成 gte/lte 的日期边界，合并为 period。"""
+    start_cond, end_cond = row_filter.get('start'), row_filter.get('end')
+    if not isinstance(start_cond, dict) or not isinstance(end_cond, dict):
+        return False
+    if ((start_cond.get('op') or '') in _BOUND_OPS
+            and (end_cond.get('op') or '') in _BOUND_OPS):
+        start = _date_iso(start_cond.get('value'))
+        end = _date_iso(end_cond.get('value'))
+        if start and end:
+            row_filter.pop('start')
+            row_filter.pop('end')
+            row_filter.setdefault('period', {})['start'] = start
+            row_filter['period']['end'] = end
+            column = start_cond.get('column') or end_cond.get('column')
+            if column is not None and 'label_column' not in row_filter:
+                row_filter['label_column'] = column
+            repairs.append('日期边界条件合并为 period {}-{}'.format(start, end))
+            return True
+    return False
+
+
+def normalize_row_filter(spec):
+    """生成路径确定性修正 LLM 常见的 row_filter 写法；返回修正说明列表。
+
+    只处理等价改写：期间日期字符串→period、常见 op 别名→白名单算子、
+    column 整数→{index}、丢弃空占位条件。无法识别的写法仍交给静态校验报错。
+    """
+    if not isinstance(spec, dict) or not isinstance(spec.get('records'), dict):
+        return []
+    row_filter = spec['records'].get('row_filter')
+    if not isinstance(row_filter, dict):
+        return []
+    repairs = []
+    if not isinstance(row_filter.get('period'), dict) and not _bound_period(
+            row_filter, 'row_filter', repairs):
+        start_iso = _date_iso(row_filter.get('start'))
+        end_iso = _date_iso(row_filter.get('end'))
+        if start_iso or end_iso:
+            period = {}
+            if start_iso:
+                period['start'] = start_iso
+            if end_iso:
+                period['end'] = end_iso
+            row_filter['period'] = period
+            row_filter['kind'] = 'period_block'
+            for key in ('start', 'end'):
+                row_filter.pop(key, None)
+            repairs.append('起止日期字符串改为 period_block')
+    for key in ('start', 'end'):
+        value = row_filter.get(key)
+        if isinstance(value, dict) and not value:
+            row_filter.pop(key)
+            repairs.append('移除空占位 {}'.format(key))
+        elif isinstance(value, dict):
+            _normalize_condition(value, repairs,
+                                 'records.row_filter.{}'.format(key))
+    where = row_filter.get('where')
+    if isinstance(where, list):
+        kept = []
+        for index, cond in enumerate(where):
+            if isinstance(cond, dict) and not cond:
+                repairs.append('移除空占位 where[{}]'.format(index))
+                continue
+            _normalize_condition(cond, repairs,
+                                 'records.row_filter.where[{}]'.format(index))
+            kept.append(cond)
+        row_filter['where'] = kept
+    return repairs
 
 
 def _region_issues(region, where):

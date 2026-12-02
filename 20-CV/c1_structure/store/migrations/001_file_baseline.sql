@@ -54,6 +54,7 @@ CREATE TABLE IF NOT EXISTS `c1_extract_rule` (
   `extraction_spec_json` json DEFAULT NULL COMMENT '表选择、字段抽取、抽取归一化逻辑',
   `reference_doc_ids_json` json DEFAULT NULL COMMENT '总结规则时使用的参考文档 ID',
   `validation_report_json` json DEFAULT NULL COMMENT '参考附件校验和干跑结果',
+  `flow_explanation` text DEFAULT NULL COMMENT '抽取规则执行流程解释（自动生成，可人工修订）',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间（UTC）',
   `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间（UTC）',
   PRIMARY KEY (`id`),

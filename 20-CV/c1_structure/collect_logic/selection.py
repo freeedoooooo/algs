@@ -128,8 +128,16 @@ def filter_region(cands, doc, region):
 
 
 def select_candidates(doc, selector):
-    """与历史 index/header_contains/scope/region 语义兼容，并支持 match 条件。"""
+    """与历史 index/header_contains/scope/region 语义兼容，并支持 match 条件。
+
+    match 既可写在表选择器顶层，也可嵌在 selector.match（历史提示词写法）；
+    两者都生效，顶层优先。生成侧 normalize_table_selectors 会先提升，这里再
+    兼容一次，确保存量/手改规则也能正确选表。
+    """
     selector = selector or {}
+    nested = selector.get('selector')
+    if isinstance(nested, dict) and nested.get('match') and not selector.get('match'):
+        selector = dict(selector, match=nested['match'])
     cands = collect._candidate_tables(doc)
     idx = selector.get('index')
     source_id = selector.get('source_id') or (selector.get('selector') or {}).get('value')

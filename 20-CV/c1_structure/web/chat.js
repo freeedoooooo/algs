@@ -77,11 +77,14 @@
   }
   function persistMessage(role,text,kind,payload,docId){
     if(!threadId)return;
-    api('/api/chat/threads/'+threadId+'/messages',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({role:role,content_text:plainText(text),kind:kind||'text',payload:payload||null,
-        doc_id:docId===undefined?fileId:docId})}).catch(function(){});
+    // 存历史失败只影响刷新恢复，不能中断当前消息的渲染与后续流程。
+    try{
+      api('/api/chat/threads/'+threadId+'/messages',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({role:role,content_text:plainText(text),kind:kind||'text',payload:payload||null,
+          doc_id:docId===undefined?fileId:docId})}).catch(function(){});
+    }catch(err){}
   }
-  function addMessage(role,html,cls,record,docId){
+  function addMessage(role,html,cls,record,docId,payload){
     $('welcome').hidden=true;
     var owner=docId===undefined?fileId:docId;
     var row=document.createElement('div');row.className='msg '+role;
@@ -95,7 +98,16 @@
     }
     body.insertAdjacentHTML('beforeend',html);
     row.appendChild(avatar);row.appendChild(body);$('messages').appendChild(row);scrollBottom();
-    if(record!==false)persistMessage(role,body.textContent||body.innerText||plainText(html),'text',null,owner);
+    if(record!==false){
+      var storeText=body.textContent||body.innerText||plainText(html);
+      // 抽屉按钮文字不进正文，刷新后由 payload 重建，避免重复显示。
+      if(payload&&payload.drawer_url&&body.querySelectorAll){
+        var clone=body.cloneNode(true);
+        clone.querySelectorAll('[data-chat-drawer]').forEach(function(node){node.remove();});
+        storeText=clone.textContent||clone.innerText||storeText;
+      }
+      persistMessage(role,storeText,'text',payload||null,owner);
+    }
     return body;
   }
   function stateBadge(text,color){
@@ -610,8 +622,14 @@
       }
       refreshRecentTasks();
       if(latest!=null){
-        addMessage('assistant','已自动打开结果 #'+escHtml(latest)+' 的预览，可直接查看样本数据。',null,false);
+        var previewUrl='/preview?file='+fileId+'&result='+latest+'&embed=drawer';
+        var previewTitle='抽取结果 #'+latest+' · 数据预览';
+        var reopenLabel='打开结果 #'+latest;
+        addMessage('assistant','已自动打开结果 #'+escHtml(latest)+' 的预览，可直接查看样本数据。　'+
+          drawerButton(reopenLabel,previewUrl,previewTitle),null,undefined,undefined,
+          {drawer_url:previewUrl,drawer_title:previewTitle,drawer_label:reopenLabel});
         selectResult(latest);
+        openChatDrawer(previewUrl,previewTitle);
       }else{
         stateBadge(list.length?'抽取完成，请选择结果':'抽取完成，无结果',list.length?'green':'yellow');
         setBusy(false);scrollBottom();
@@ -661,15 +679,23 @@
         else if(refresh.plan&&response.result_id)return selectResult(response.result_id);
       }).then(function(){
         if(response.action.action==='show_receipts')openReceiptDrawer(fileId,response.result_id||selectedResultId);
+        var drawerPayload=null;
         if(response.action.action==='open_preview'&&response.result_id){
-          openChatDrawer('/preview?file='+fileId+'&result='+response.result_id+'&embed=drawer','完整数据预览');
+          var previewUrl='/preview?file='+fileId+'&result='+response.result_id+'&embed=drawer';
+          var previewTitle='完整数据预览';
+          openChatDrawer(previewUrl,previewTitle);
+          drawerPayload={drawer_url:previewUrl,drawer_title:previewTitle,
+                         drawer_label:'打开完整数据预览'};
         }
         var text=response.message||'操作已完成。';
         if(response.action.action==='preview'){
           var d=response.data||{};text+=' 预计新增 '+Number(d.insert||0)+' 条、更新 '+Number(d.update||0)+
             ' 条、跳过 '+Number(d.skip||0)+' 条、隔离 '+Number(d.quarantine||0)+' 条。';
         }
-        addMessage('assistant','<div class="result-box">'+escHtml(text)+'</div>',null,false);
+        var html='<div class="result-box">'+escHtml(text)+
+          (drawerPayload?'　'+drawerButton(drawerPayload.drawer_label,
+            drawerPayload.drawer_url,drawerPayload.drawer_title):'')+'</div>';
+        addMessage('assistant',html,null,drawerPayload?undefined:false,undefined,drawerPayload);
         setBusy(false);stateBadge('操作完成','green');refreshRecentTasks();scrollBottom();
       });
     }).catch(function(err){
@@ -1075,8 +1101,13 @@
       localStorage.setItem('c1_project_id',currentProjectId);
       thread.messages.forEach(function(message){
         var text=escHtml(message.content_text||'');
+        var payload=message.payload||{};
+        var reopen=payload.drawer_url?
+          '　'+drawerButton(payload.drawer_label||'重新打开',
+            payload.drawer_url,payload.drawer_title||'详情'):'';
         var body=addMessage(message.role,message.kind==='confirmation'?
-          '<div class="result-box">'+text+'<br><span class="muted">历史确认提示；请重新发送指令并进行确认。</span></div>':text,null,false,message.doc_id);
+          '<div class="result-box">'+text+'<br><span class="muted">历史确认提示；请重新发送指令并进行确认。</span></div>':
+          text+reopen,null,false,message.doc_id);
         if(message.kind==='confirmation')body.classList.add('command-card');
       });
       var activeDoc=(thread.documents||[]).filter(function(doc){return doc.is_active;})[0]||

@@ -406,7 +406,7 @@ def _decode_upload_files(files, in_dir, project_id=None):
             f.write(data)
         paths.append(path)
         info = service.register_file(name, data, project_id=project_id)
-        ctx.append(dict(info, name=name, path=path))
+        ctx.append(dict(info, name=name, path=path, project_id=project_id))
     return paths, ctx, extra_n
 
 
@@ -687,7 +687,8 @@ async def api_rules_add(request: Request):
         body.get('output_schema_json'),
         body.get('extraction_spec_json'),
         reference_doc_ids_json=body.get('reference_doc_ids_json'),
-        validation_report_json=body.get('validation_report_json'))
+        validation_report_json=body.get('validation_report_json'),
+        flow_explanation=body.get('flow_explanation'))
     return {'ok': True, 'rule_id': rule_id}
 
 
@@ -708,7 +709,8 @@ async def api_rule_patch(rule_id: int, request: Request):
         output_schema_json=body.get('output_schema_json'),
         extraction_spec_json=body.get('extraction_spec_json'),
         reference_doc_ids_json=body.get('reference_doc_ids_json'),
-        validation_report_json=body.get('validation_report_json'))
+        validation_report_json=body.get('validation_report_json'),
+        flow_explanation=body.get('flow_explanation') if 'flow_explanation' in body else None)
     return {'ok': True}
 
 
@@ -945,6 +947,20 @@ def _chat_context(file_id, selected_result_id=None):
     }
 
 
+def _live_result_id(file_id, result_id):
+    """复核 result_id 是否仍属于当前资料。
+
+    一次请求内若先清除了旧结果（如聊天里发自然语言抽取需求），请求开始时
+    缓存的 selected_result_id 会变成失效引用。回写会话前重新核对当前结果集，
+    失效则交回 None，由 update_thread 清空引用，避免抛「抽取结果不属于当前资料」。
+    """
+    if result_id is None:
+        return None
+    ids = {item['id'] for item in
+           _load('store.catalog').list_extract_results(file_id)}
+    return result_id if result_id in ids else None
+
+
 def _chat_plan(file_id, result_id, action):
     planner = _load('store.load_planner')
     intent = planner.get_intent(file_id)
@@ -1087,7 +1103,8 @@ async def api_chat_interpret(request: Request):
                            doc_id=file_id)
     if thread:
         await run_in_threadpool(_load('store.catalog.chat').update_thread,
-                                thread['id'], file_id, context['selected_result_id'])
+                                thread['id'], file_id,
+                                _live_result_id(file_id, context['selected_result_id']))
     return {'ok': True, 'action': action, 'context': context, 'thread': thread}
 
 
@@ -1128,8 +1145,11 @@ async def api_chat_execute(request: Request):
                                       ('action', 'plan', 'data', 'result_id')},
                            file_id)
     if thread:
+        # 旧结果可能在本请求内被抽取流程清除，回写前复核，避免把失效 id 传给 update_thread。
+        selected = _live_result_id(
+            file_id, result.get('result_id') or context['selected_result_id'])
         await run_in_threadpool(_load('store.catalog.chat').update_thread,
-                                thread['id'], file_id, result.get('result_id') or context['selected_result_id'])
+                                thread['id'], file_id, selected)
     result['thread'] = thread
     return result
 # 只产草稿、不写库；保存由前端提交单行规则，由用户确认后用于抽取。

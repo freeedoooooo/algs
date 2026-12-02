@@ -423,15 +423,53 @@ function pfRenderRuleDetail(meta){
       '<span class="hint-spacer"></span><span class="cfg-static">'+
       escHtml(value)+'</span></div>';
   };
+  var steps=(mapping.fields||[]).map(function(f){
+    var pipe=(f.pipeline||[]).map(function(x){return pfStepText(x);}).join(' → ');
+    return (f.target||'未命名字段')+'：'+(pipe||'按字段说明理解');
+  }).join('；')||'—';
+  var flow=d.flow_explanation||meta.flow_explanation||'';
+  var flowBlock=flow
+    ? '<details class="proc-advanced" open><summary>执行流程解释</summary>'+
+      '<div class="proc-flow">'+
+      flow.split('\n').map(function(line){return '<div>'+escHtml(line)+'</div>';}).join('')+
+      '</div></details>'
+    : '<div class="msg">该规则尚无执行流程解释，可在规则编辑页补填。</div>';
   box.innerHTML='<div class="msg">只读展示 · '+
     '<a class="linkbtn" target="_blank" rel="noopener" href="/extract?rule='+
     meta.id+'">打开详情编辑 →</a></div>'+
+    flowBlock+
     row('规则名称',d.name||meta.name)+
     row('抽取模式',pfExtractionMode(mapping))+
     row('参考文件',refFile)+
     row('表定位',tbl)+
     row('输出字段',fields)+
-    row('字段映射',maps);
+    row('字段映射',maps)+
+    row('字段执行步骤',steps);
+}
+function pfStepText(step){
+  var op=step.op||'', label={trim:'去空格',cut:'截取',replace:'替换',regex:'正则提取',
+    number:'转数字',date:'日期格式',concat:'拼接',template:'模板',coalesce:'首个非空',
+    lookup:'查表',if:'条件分支',switch:'多分支',sum:'求和',count:'计数',join:'拼接多行',
+    link:'关联取值'}[op]||op;
+  if(op==='cell'){
+    var c=step.column||{}, col=c.name||c.header_contains||c.header_regex||
+      (c.index!=null?('第'+c.index+'列'):'指定列');
+    return '取表格「'+col+'」列';
+  }
+  if(op==='kv'){
+    var l=step.label||{}, text=l.text||'标签';
+    var dir=((step.value||{}).direction)||'';
+    var d={right:'右侧',inline:'同行冒号后',below:'下一行',left:'左侧',above:'上一行'}[dir]||'指定位置';
+    return '找「'+text+'」取'+d+'的值'+(step.page?('（第'+step.page+'页）'):'');
+  }
+  if(op==='region_text'||op==='page_text'||op==='block'||op==='row'){
+    var r=step.region||{};
+    return label+(r.page?('（第'+r.page+'页'+(r.rect?' 区域':'')+'）'):'');
+  }
+  if(op==='regex') return '正则提取「'+(step.pattern||'')+'」';
+  if(op==='replace') return '替换「'+(step.pattern||'')+'」→「'+(step.repl||'')+'」';
+  if(op==='number') return '转数字'+(step.strip?('（去「'+step.strip+'」）'):'');
+  return label;
 }
 function pfPreviewUrl(){
   var u='/preview?file='+pfId;

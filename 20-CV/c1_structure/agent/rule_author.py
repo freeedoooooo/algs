@@ -144,7 +144,16 @@ def _generated_spec_issues(spec):
     return issues
 
 
-def _validate_and_dry_run(spec, doc, label='生成规则'):
+def _validate_and_dry_run(spec, doc, label='生成规则', allow_empty=False):
+    # LLM 常把期间写成 start/end 字符串或用了别名 op；先做等价规范化，
+    # 再做静态校验，避免一条可执行的规则因写法差异整单失败。
+    from .validate import normalize_row_filter
+    repairs = normalize_row_filter(spec)
+    if repairs:
+        emit_event('info', 'rule', 'rule_row_filter_normalized',
+                   '行筛选条件已规范化', repairs=len(repairs), details=repairs)
+        logger.info('event=rule_row_filter_normalized label=%s repairs=%s',
+                    label, ' | '.join(repairs))
     issues = _generated_spec_issues(spec)
     if issues:
         emit_event('warn', 'rule', 'rule_static_validation_failed',
@@ -152,10 +161,19 @@ def _validate_and_dry_run(spec, doc, label='生成规则'):
         logger.warning('event=rule_static_validation_failed label=%s issues=%s',
                        label, ' | '.join(issues))
         raise llm.LLMSchemaFail(label + '未通过静态校验：' + '；'.join(issues))
-    # 通用规范化：单表 ref 统一为 main；净化编造的表单实例 ID。
+    # 通用规范化：单表 ref 统一为 main；嵌套选表条件提升到顶层；
+    # 净化编造的表单实例 ID。均在干跑前完成，避免写法差异导致整单失败。
     from .document_map import build_document_map
-    from .rule_plan import normalize_refs, sanitize_source_ids
+    from .rule_plan import (normalize_refs, normalize_table_selectors,
+                            sanitize_source_ids)
     normalize_refs(spec)
+    selector_repairs = normalize_table_selectors(spec)
+    if selector_repairs:
+        emit_event('info', 'rule', 'rule_table_selector_normalized',
+                   '嵌套选表条件已提升到顶层', repairs=len(selector_repairs),
+                   details=selector_repairs)
+        logger.info('event=rule_table_selector_normalized label=%s repairs=%s',
+                    label, ' | '.join(selector_repairs))
     sanitize_source_ids(spec, build_document_map(doc))
     diag = validate.dry_run(spec, doc)
     if diag.get('error'):
@@ -167,6 +185,15 @@ def _validate_and_dry_run(spec, doc, label='生成规则'):
         raise llm.LLMSchemaFail(
             '{}形状不一致：field_form 须恰好 1 条记录，实际 {} 条'.format(
                 label, diag.get('records_n')))
+    # live 模式不允许「干跑全空」的规则落库执行：门禁必然 blocked，
+    # 且会留下一个看似生成成功、实际取不到值的规则。stub 联调仍保留 warning。
+    if not allow_empty:
+        targets = [str(item.get('target')) for item in (spec.get('fields') or [])
+                   if isinstance(item, dict) and item.get('target')]
+        hits = diag.get('field_hits') or {}
+        if targets and all(not hits.get(target) for target in targets):
+            raise llm.LLMSchemaFail(
+                '{}干跑未命中任何字段值：{}'.format(label, '、'.join(targets)))
     logger.info('event=rule_validation_complete label=%s fields=%s records=%s anchor_coverage=%s empty_fields=%s',
                 label, len(spec.get('fields') or []), diag.get('records_n'),
                 diag.get('anchor_coverage'), len(diag.get('empty_fields') or []))
@@ -239,7 +266,9 @@ def generate_rule(doc, fields=None, refs=None, *, doc_type=None,
     if targets is None and sample_extract_result_id is not None:
         targets = _targets_from_middle(sample_extract_result_id)
 
-    ctx = context.doc_to_context(doc)
+    # 自然语言模式把用户需求带进上下文构建：关键词优先保留相关页/文本行，
+    # 避免大页因预算被整页丢弃（精确模式仍按原有确定性采样）。
+    ctx = context.doc_to_context(doc, query=user_prompt if natural else None)
     if natural:
         # 生成前先查库：确定性召回 + LLM 语义判定可复用规则。
         if rules and not multiple_rules:
@@ -256,26 +285,36 @@ def generate_rule(doc, fields=None, refs=None, *, doc_type=None,
                     spec_reuse = _json_spec(hit)
                     _apply_overrides(spec_reuse,
                                      decision.get('parameter_overrides') or {})
-                    diag = _validate_and_dry_run(spec_reuse, doc)
-                    meta_reuse = {
-                        'generator': 'rule_author', 'mode': 'natural',
-                        'prompt_version': 'v2-reuse',
-                        'input_sha256': inp_sha, 'multiple_rules': False,
-                        'reuse': True, 'reused_rule_id': decision['rule_id'],
-                        'reuse_reason': decision.get('reason') or '',
-                        'reuse_parameter_overrides': decision.get('parameter_overrides') or {},
-                        'user_prompt_sha256': hashlib.sha256(
-                            str(user_prompt).encode('utf-8')).hexdigest(),
-                    }
-                    emit_event('info', 'rule', 'rule_reused',
-                               '复用已有规则：{}'.format(decision['rule_id']),
-                               rule_id=decision['rule_id'])
-                    return _finalize(
-                        spec_reuse, diag, targets, fields or None,
-                        meta_reuse, inp_sha, doc_type,
-                        sample_extract_result_id,
-                        name=hit.get('name'),
-                        description=hit.get('description'))
+                    try:
+                        diag = _validate_and_dry_run(
+                            spec_reuse, doc, label='复用规则#{}'.format(hit['id']))
+                    except llm.LLMSchemaFail as exc:
+                        # 复用候选在本资料上抽不到值：不落库，退回生成路径。
+                        emit_event('warn', 'rule', 'rule_reuse_dry_run_failed',
+                                   '复用规则干跑未命中，改为生成',
+                                   rule_id=hit['id'], error=str(exc))
+                        logger.warning('event=rule_reuse_dry_run_failed rule_id=%s error=%s',
+                                       hit['id'], exc)
+                    else:
+                        meta_reuse = {
+                            'generator': 'rule_author', 'mode': 'natural',
+                            'prompt_version': 'v2-reuse',
+                            'input_sha256': inp_sha, 'multiple_rules': False,
+                            'reuse': True, 'reused_rule_id': decision['rule_id'],
+                            'reuse_reason': decision.get('reason') or '',
+                            'reuse_parameter_overrides': decision.get('parameter_overrides') or {},
+                            'user_prompt_sha256': hashlib.sha256(
+                                str(user_prompt).encode('utf-8')).hexdigest(),
+                        }
+                        emit_event('info', 'rule', 'rule_reused',
+                                   '复用已有规则：{}'.format(decision['rule_id']),
+                                   rule_id=decision['rule_id'])
+                        return _finalize(
+                            spec_reuse, diag, targets, fields or None,
+                            meta_reuse, inp_sha, doc_type,
+                            sample_extract_result_id,
+                            name=hit.get('name'),
+                            description=hit.get('description'))
         # 规则直驱：LLM 从文档画像直接生成完整规则（selector/row_filter/pipeline）。
         # 不再用 Python 启发式（semantic/router）做形态判定、选表打分或期间规划。
         from .prompts import rule_author_v2
@@ -332,6 +371,19 @@ def generate_rule(doc, fields=None, refs=None, *, doc_type=None,
     if multiple_rules and meta.get('stub') and raw.get('_stub') \
             and 'rules' not in raw:
         raw = _stub_multiple(raw, doc)
+    # 一次抽取 = 一条规则 = 一个结果：模型即使误回 rules 数组，也只取第一条。
+    collapsed_name = None
+    if not multiple_rules and isinstance(raw, dict) \
+            and isinstance(raw.get('rules'), list) and raw['rules']:
+        first = raw['rules'][0]
+        if isinstance(first, dict) and isinstance(first.get('spec'), dict):
+            candidates_n = len(raw['rules'])
+            collapsed_name = first.get('name')
+            raw = first['spec']
+            emit_event('warn', 'rule', 'rule_single_response_collapsed',
+                       '单规则模式收到多条候选，仅保留第一条',
+                       candidates=candidates_n)
+            logger.warning('event=rule_single_response_collapsed kept=1')
     try:
         parts = _rule_parts(raw, multiple_rules)
     except llm.LLMSchemaFail as exc:
@@ -348,6 +400,8 @@ def generate_rule(doc, fields=None, refs=None, *, doc_type=None,
                 meta.get('provider'), meta.get('model'), meta.get('repairs'))
     logger.info('event=rule_validation_start mode=%s candidates=%s prompt_version=%s',
                 'natural' if natural else 'precise', len(parts), pv)
+    # stub 是联调占位，允许全空字段；live 规则必须至少命中一个字段值。
+    allow_empty = bool(meta.get('stub'))
     meta['mode'] = 'natural' if natural else 'precise'
     meta['multiple_rules'] = multiple_rules
     if natural:
@@ -356,16 +410,17 @@ def generate_rule(doc, fields=None, refs=None, *, doc_type=None,
 
     if not multiple_rules:
         _, _, spec = parts[0]
-        diag = _validate_and_dry_run(spec, doc)
+        diag = _validate_and_dry_run(spec, doc, allow_empty=allow_empty)
         # 自然语言模式下 fields 由模型产出，schema 从 spec 推导（见 _finalize）
         return _finalize(spec, diag, targets, fields or None, meta, inp_sha,
-                         doc_type, sample_extract_result_id)
+                         doc_type, sample_extract_result_id,
+                         name=collapsed_name)
 
     results = []
     rule_targets = targets if len(parts) == 1 else None
     for i, (name, description, spec) in enumerate(parts, 1):
         label = '第{}条规则（{}）'.format(i, name)
-        diag = _validate_and_dry_run(spec, doc, label)
+        diag = _validate_and_dry_run(spec, doc, label, allow_empty=allow_empty)
         results.append(_finalize(
             spec, diag, rule_targets, fields or None, meta, inp_sha, doc_type,
             sample_extract_result_id, name=name, description=description,

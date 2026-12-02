@@ -58,6 +58,9 @@ class PromptV2Test(unittest.TestCase):
         self.assertIn('records.source_ref', text)
         self.assertIn('region_text', text)
         self.assertIn('文档地图', text)
+        self.assertIn('bbox 相对位置判断', text)
+        self.assertIn('page 从 1 开始', text)
+        self.assertIn('validate regex 校验', text)
         self.assertIn(rule_author_v1.RULES.split('\n')[2], text)
 
     def test_render_includes_every_reference_attachment(self):
@@ -295,6 +298,19 @@ class NaturalModeTest(unittest.TestCase):
         self.assertEqual(result.schema['fields'], [
             {'name': '借方金额', 'type': 'text'}])
 
+
+    def test_single_mode_keeps_only_first_rule_from_llm(self):
+        raw = {'rules': [
+            {'name': '规则甲', 'spec': _spec([('借方金额', '借')])},
+            {'name': '规则乙', 'spec': _spec([('余额', '余额')])},
+        ]}
+        result = rule_author.generate_rule(
+            _doc(), user_prompt='提取借方金额',
+            llm_fn=lambda p, s: raw)
+        self.assertIsNone(result.rules)
+        self.assertEqual(result.name, '规则甲')
+        self.assertEqual([f['target'] for f in result.spec['fields']],
+                         ['借方金额'])
 
 if __name__ == '__main__':
     unittest.main()

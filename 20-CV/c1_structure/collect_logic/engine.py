@@ -30,6 +30,36 @@ def _tables_by_ref(doc, spec):
     return by_ref
 
 
+# 只在这些"过滤/提取"算子后按输出值收窄 value 锚点；
+# concat/join/sum/count/link 等聚合算子会组合多来源，收窄会丢证据。
+_NARROWING_OPS = {'regex', 'trim', 'cut', 'replace', 'number', 'date'}
+
+
+def _narrow_anchors(value, anchors, op):
+    """输出值能在部分 value 锚点原文中找到时，只保留这些锚点。
+
+    region_text 会保留区域内全部文本行作 value 锚点；regex 等过滤算子
+    提取出代码后，其余无关行不应继续出现在追溯证据里。无锚点命中时保持
+    原集合，避免 number/date 等形态变换误删真实来源。label 锚点始终保留。
+    """
+    if op not in _NARROWING_OPS or len(anchors) <= 1:
+        return anchors
+    text = as_text(value).strip()
+    if not text:
+        return anchors
+    value_anchors = [a for a in anchors
+                     if a.get('anchor_role') in (None, 'value')]
+    others = [a for a in anchors
+              if a.get('anchor_role') not in (None, 'value')]
+    if len(value_anchors) <= 1:
+        return anchors
+    matched = [a for a in value_anchors
+               if text in as_text(a.get('raw_text'))]
+    if not matched:
+        return anchors
+    return matched + others
+
+
 def apply_pipeline(pipeline, ctx, value=None, anchors=None):
     """顺序执行算子；返回 (value, anchors, meta)。
 
@@ -51,6 +81,8 @@ def apply_pipeline(pipeline, ctx, value=None, anchors=None):
             raise ValueError('未知抽取算子: {}'.format(op))
         value, new_anchors, meta = fn(ctx, step, value, anchors)
         anchors = list(new_anchors or [])
+        if OP_KINDS.get(op) != 'source':
+            anchors = _narrow_anchors(value, anchors, op)
         if OP_KINDS.get(op) == 'source' and original is None:
             original = value
         issues.extend((meta or {}).get('issues') or [])

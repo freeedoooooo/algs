@@ -19,13 +19,13 @@
   <div class="banner info" id="ok" hidden></div>
   <section class="panel" id="extractRulesPanel" data-stage-panel="rules" role="tabpanel">
     <div class="section-head"><span class="spacer"></span><div class="toolbar">
-      <input type="search" id="q" placeholder="搜索规则名 / 说明…">
+      <input type="search" id="q" placeholder="搜索规则名 / 说明 / 执行流程…">
       <button type="button" class="btn" id="newbtn">新建规则</button>
     </div></div>
     <table class="list" id="rulesTable">
       <thead><tr>
-        <th class="seq">序号</th><th>规则ID</th><th>规则名</th><th>说明</th><th>字段数</th>
-        <th>更新时间</th><th class="col-act">操作</th>
+        <th class="seq">序号</th><th>规则ID</th><th>规则名</th><th>说明</th>
+        <th>执行流程解释</th><th>字段数</th><th>更新时间</th><th class="col-act">操作</th>
       </tr></thead>
       <tbody id="rows"></tbody>
     </table>
@@ -204,6 +204,10 @@
       <div class="fsec" id="versec" hidden>
         <label class="flab">规则说明</label>
         <div class="sthint">规则单行保存、无版本历史；修改不会改变已生成的抽取结果快照。重抽后使用最新定义。</div>
+        <label class="flab" for="eflow">执行流程解释</label>
+        <textarea class="tin mono" id="eflow" rows="9" spellcheck="false"
+          placeholder="按抽取配置自动生成的中文执行步骤；可在此人工修订，保存后覆盖。"></textarea>
+        <div class="sthint">自动生成，便于不读配置也能理解规则。人工修订后再次保存配置不会覆盖；留空则保存时按当前配置重新生成。</div>
       </div>
     </div>
     <div class="dfoot">

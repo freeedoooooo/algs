@@ -176,6 +176,58 @@ class ChatCommandApiTests(unittest.TestCase):
         service.reparse.assert_not_called()
         self.assertTrue(result['background'])
 
+    def test_natural_extraction_does_not_write_stale_selected_result(self):
+        # 请求开始时选中的 #55 会在 launch_existing 里被清除（简化抽取：删旧写新），
+        # 回写会话时必须复核，不能把失效 id 传给 update_thread。
+        current = {'results': _context()['results']}
+        catalog = SimpleNamespace(
+            get_file=mock.Mock(return_value={'name': 'inspection.pdf',
+                                             'state': 'to_review'}),
+            list_extract_results=mock.Mock(
+                side_effect=lambda doc_id: current['results']))
+
+        def _launch(file_id, intent):
+            current['results'] = []
+            return {'ok': True}
+
+        automatic = SimpleNamespace(launch_existing=mock.Mock(side_effect=_launch))
+        chat_store = SimpleNamespace(add_message=mock.Mock(),
+                                     update_thread=mock.Mock())
+        modules = self._modules(SimpleNamespace())
+        modules['store.catalog'] = catalog
+        modules['auto_service'] = automatic
+        modules['store.catalog.chat'] = chat_store
+        prompt = '只抽取第一页的营业执照上的统一社会信用代码'
+        with mock.patch.object(app, '_chat_thread', return_value={'id': 9}), \
+                mock.patch.object(app, '_load', side_effect=modules.__getitem__):
+            result = asyncio.run(app.api_chat_execute(_Request({
+                'thread_id': 9, 'file_id': 27, 'selected_result_id': 55,
+                'action': {'action': 'extract_natural', 'prompt': prompt}})))
+        self.assertTrue(result['background'])
+        automatic.launch_existing.assert_called_once_with(
+            27, {'description': prompt})
+        self.assertEqual((9, 27, None), chat_store.update_thread.call_args.args)
+
+    def test_execute_keeps_valid_selected_result(self):
+        chat_store = SimpleNamespace(add_message=mock.Mock(),
+                                     update_thread=mock.Mock())
+        modules = self._modules(SimpleNamespace())
+        modules['store.catalog.chat'] = chat_store
+        with mock.patch.object(app, '_chat_thread', return_value={'id': 9}), \
+                mock.patch.object(app, '_load', side_effect=modules.__getitem__):
+            asyncio.run(app.api_chat_execute(_Request({
+                'thread_id': 9, 'file_id': 27, 'selected_result_id': 55,
+                'action': {'action': 'open_preview'}})))
+        self.assertEqual((9, 27, 55), chat_store.update_thread.call_args.args)
+
+    def test_live_result_id_drops_missing_result(self):
+        catalog = SimpleNamespace(list_extract_results=mock.Mock(
+            return_value=[{'id': 55}]))
+        with mock.patch.object(app, '_load', return_value=catalog):
+            self.assertEqual(55, app._live_result_id(27, 55))
+            self.assertIsNone(app._live_result_id(27, 999))
+            self.assertIsNone(app._live_result_id(27, None))
+
     def test_parse_and_preview_commands_are_read_only(self):
         service = SimpleNamespace(reparse=mock.Mock())
         with mock.patch.object(app, '_load', side_effect=self._modules(service).__getitem__):
@@ -268,6 +320,9 @@ class ChatThreadLoadingTests(unittest.TestCase):
 
 class ChatUploadPersistenceTests(unittest.TestCase):
     def setUp(self):
+        # 保存真实函数引用：_decode_upload_files 被 mock 后，需临时恢复以验证
+        # 它确实给 ctx 补了 project_id（否则 mock 会掩盖线上 bug）。
+        self.real_decode = app._decode_upload_files
         self.files = [{'file_id': 27, 'name': 'inspection.pdf',
                        'project_id': 1}]
         self.decoded = (['scratch/inspection.pdf'], self.files, 0)
@@ -306,6 +361,49 @@ class ChatUploadPersistenceTests(unittest.TestCase):
         self.assertEqual(prompt, automatic.launch.call_args.args[4]['description'])
         self.assertIn(prompt, chat.add_message.call_args.args[2])
         self.cleanup.assert_not_called()
+
+    def test_decode_upload_files_injects_project_id_into_ctx(self):
+        """真实 register_file 不返回 project_id，_decode_upload_files 必须补上。"""
+        import base64
+        raw = b'%PDF-1.4 ctx-project-test'
+        files = [{'name': 'inspection.pdf',
+                  'data': base64.b64encode(raw).decode('ascii')}]
+        register_return = {'file_id': 27, 'sha256': 'abc', 'dedup': False}
+        with mock.patch.object(app, '_decode_upload_files', self.real_decode), \
+                mock.patch.object(app, '_required_project_id', return_value=1), \
+                mock.patch.object(app.service, 'register_file',
+                                  return_value=register_return), \
+                mock.patch.object(app.tempfile, 'mkdtemp', return_value='scratch'), \
+                mock.patch.object(app, 'open', mock.mock_open(), create=True):
+            _paths, ctx, _extra = app._decode_upload_files(files, 'scratch', 1)
+        self.assertEqual(1, ctx[0]['project_id'])
+        self.assertEqual(27, ctx[0]['file_id'])
+
+    def test_auto_process_with_matching_thread_project_launches(self):
+        """带 thread_id 且项目一致时必须正常启动（回归会话11的400）。"""
+        chat = SimpleNamespace(attach_document=mock.Mock(),
+                               add_message=mock.Mock())
+        automatic = SimpleNamespace(launch=mock.Mock(return_value={'ok': True}))
+        modules = {'store.catalog.chat': chat, 'auto_service': automatic}
+        with mock.patch.object(app, '_chat_thread', return_value={
+                'id': 9, 'project_id': 1}), \
+                mock.patch.object(app, '_load', side_effect=modules.__getitem__):
+            app._launch_auto_process(
+                {'thread_id': 9, 'project_id': 1, 'files': self.files},
+                {'description': '抽取设备巡检表'}, {}, [])
+        automatic.launch.assert_called_once()
+        chat.attach_document.assert_called_once_with(9, 27)
+
+    def test_auto_process_rejects_project_mismatch(self):
+        automatic = SimpleNamespace(launch=mock.Mock())
+        with mock.patch.object(app, '_chat_thread', return_value={
+                'id': 9, 'project_id': 99}), \
+                mock.patch.object(app, '_load', return_value=automatic):
+            with self.assertRaisesRegex(BadRequest, '会话不属于所选项目'):
+                app._launch_auto_process(
+                    {'thread_id': 9, 'project_id': 1, 'files': self.files},
+                    {'description': '抽取设备巡检表'}, {}, [])
+        automatic.launch.assert_not_called()
 
     def test_auto_process_rejects_missing_thread_project_without_launch(self):
         automatic = SimpleNamespace(launch=mock.Mock())

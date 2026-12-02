@@ -1,4 +1,5 @@
 """P0-② generate_rule：生成草稿、抽取结果对拍、警告与显式失败。"""
+import copy
 import inspect
 import unittest
 from unittest import mock
@@ -51,6 +52,33 @@ class RuleAuthorTest(unittest.TestCase):
         d = result.as_dict()
         self.assertIn('diagnostics', d)
         self.assertIn('spec', d)
+
+    def _empty_spec(self):
+        spec = copy.deepcopy(SPEC)
+        spec['fields'] = [{'target': '不存在的字段', 'pipeline': [
+            {'op': 'kv', 'source': 'texts',
+             'label': {'text': '无此标签', 'match': 'contains'},
+             'value': {'direction': 'right'}}]}]
+        spec['tables'][0]['role'] = 'form'
+        spec['records'] = {'strategy': 'form_instances',
+                           'instance_selector': {'scope': 'document', 'source_ids': []}}
+        spec['task_shape'] = 'field_form'
+        return spec
+
+    def test_empty_dry_run_rejected_in_live_allowed_in_stub(self):
+        spec = self._empty_spec()
+        with self.assertRaises(llm.LLMSchemaFail) as caught:
+            rule_author._validate_and_dry_run(spec, _doc())
+        self.assertIn('未命中任何字段值', str(caught.exception))
+        diag = rule_author._validate_and_dry_run(
+            spec, _doc(), allow_empty=True)
+        self.assertIn('不存在的字段', diag['empty_fields'])
+
+    def test_live_generate_never_returns_empty_rule(self):
+        spec = self._empty_spec()
+        with self.assertRaises(llm.LLMSchemaFail):
+            rule_author.generate_rule(
+                _doc(), [{'target': '金额'}], llm_fn=lambda prompt, spec_conf: spec)
 
     def test_logs_include_validation_events_without_document_values(self):
         doc = _doc([['SECRET_CELL_VALUE', 'A']])

@@ -497,5 +497,18 @@ class LaunchExistingCleanupTests(unittest.TestCase):
         self.assertIn('意图保存失败', auto_service.service.STATE['error'])
 
 
+class SingleRulePerExtractionTest(unittest.TestCase):
+    def test_single_intent_uses_one_rule(self):
+        self.assertFalse(auto_service._wants_multiple_rules(
+            {'description': '抽取股东权益变动表25年上半年的数据'}))
+        self.assertFalse(auto_service._wants_multiple_rules(
+            {'description': '抽取多个表', 'targets': [{'name': 'A'}]}))
+
+    def test_explicit_multiple_targets_allow_multiple_rules(self):
+        self.assertTrue(auto_service._wants_multiple_rules(
+            {'description': '分别抽取A表和B表',
+             'targets': [{'name': 'A'}, {'name': 'B'}]}))
+
+
 if __name__ == '__main__':
     unittest.main()

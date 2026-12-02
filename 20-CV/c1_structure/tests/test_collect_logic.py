@@ -13,7 +13,7 @@ for _p in (PARENT, ROOT):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
-from c1_structure.collect_logic import OPS, apply_pipeline, build_logic
+from c1_structure.collect_logic import OPS, apply_pipeline, build_logic, engine
 
 
 def _table_doc():
@@ -85,6 +85,45 @@ class CollectLogicTest(unittest.TestCase):
         self.assertEqual(anchor['page'], 1)
         self.assertEqual(anchor['source_id'], 'p1:t1:r1:c2')
         self.assertEqual(r['review'], {'state': 'pending', 'at': None})
+
+    def test_regex_narrows_multi_anchors_to_matching_line(self):
+        """多锚点（如 region_text）+ regex：只保留含代码的锚点。"""
+        anchors_in = [
+            {'source_id': 'p1:l1', 'anchor_role': 'value',
+             'raw_text': '®', 'bbox': [10, 10, 30, 20], 'page': 1},
+            {'source_id': 'p1:l2', 'anchor_role': 'value',
+             'raw_text': '统一社会信用代码', 'bbox': [10, 30, 120, 42], 'page': 1},
+            {'source_id': 'p1:l3', 'anchor_role': 'value',
+             'raw_text': '91110000599649382G', 'bbox': [10, 45, 160, 57], 'page': 1},
+            {'source_id': 'p1:l4', 'anchor_role': 'value',
+             'raw_text': '备案名单', 'bbox': [10, 60, 80, 72], 'page': 1},
+        ]
+        result = engine._narrow_anchors(
+            '91110000599649382G', anchors_in, 'regex')
+        self.assertEqual(len(result), 1)
+        self.assertEqual(result[0]['source_id'], 'p1:l3')
+        self.assertEqual(result[0]['raw_text'], '91110000599649382G')
+
+    def test_narrow_keeps_all_anchors_when_no_line_matches(self):
+        """变换值不在单行原文中时保留全部锚点，不丢证据。"""
+        anchors = [
+            {'source_id': 'p1:l1', 'anchor_role': 'value',
+             'raw_text': '合计', 'bbox': [0, 0, 10, 10]},
+            {'source_id': 'p1:l2', 'anchor_role': 'value',
+             'raw_text': '1234', 'bbox': [0, 10, 10, 20]},
+        ]
+        result = engine._narrow_anchors('9,999', anchors, 'number')
+        self.assertEqual(len(result), 2)
+
+    def test_narrow_preserves_label_anchor(self):
+        anchors = [
+            {'source_id': 'p1:l1', 'anchor_role': 'value', 'raw_text': '无关'},
+            {'source_id': 'p1:l2', 'anchor_role': 'value', 'raw_text': 'ABC123'},
+            {'source_id': 'p1:l3', 'anchor_role': 'label', 'raw_text': '编号'},
+        ]
+        result = engine._narrow_anchors('ABC123', anchors, 'regex')
+        self.assertEqual(len(result), 2)
+        self.assertEqual(result[-1]['anchor_role'], 'label')
 
     def test_cell_source_ref(self):
         """source ref 按 tables 选择器解析，row 可用固定下标。"""

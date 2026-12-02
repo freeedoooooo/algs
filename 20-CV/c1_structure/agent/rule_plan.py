@@ -38,6 +38,35 @@ def normalize_refs(spec):
     return spec
 
 
+def normalize_table_selectors(spec):
+    """把嵌套 tables[].selector 中的选表条件提升到顶层，兼容 LLM 的两种写法。
+
+    提示词曾允许 selector.match，而执行器 select_candidates() 只读顶层 match，
+    导致嵌套写法被静默忽略、unique:true 命中多张表整单失败。这里在干跑前把
+    selector 下的 match/region/header_contains/index/scope/source_id 提升到顶层
+    （顶层同名字段优先），原地修改并返回修正说明列表。
+    """
+    repairs = []
+    if not isinstance(spec, dict):
+        return repairs
+    for i, sel in enumerate(spec.get('tables') or []):
+        if not isinstance(sel, dict):
+            continue
+        nested = sel.get('selector')
+        if not isinstance(nested, dict):
+            continue
+        for key in ('match', 'region', 'header_contains', 'index', 'scope',
+                    'source_id'):
+            if key in nested and key not in sel:
+                sel[key] = nested[key]
+                repairs.append('tables[{}].selector.{} 提升至顶层'.format(i, key))
+        # selector.value 是 source_id 的历史别名（selection.py 也读它）。
+        if 'value' in nested and 'source_id' not in sel:
+            sel['source_id'] = nested['value']
+            repairs.append('tables[{}].selector.value 提升至顶层 source_id'.format(i))
+    return repairs
+
+
 def sanitize_source_ids(spec, document_map):
     """净化规则中的表单实例 ID：只保留文档中真实存在的区域。
 

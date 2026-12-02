@@ -127,6 +127,16 @@ def _find_reusable_rule(doc, intent, log):
     return resolved
 
 
+def _wants_multiple_rules(intent):
+    """一次自然语言抽取默认只生成一条规则、一个结果。
+
+    只有显式给出多个目标（intent.targets）时才允许多规则并行；想从同一
+    文档得到多个结果，应为不同目标分别建规则、分别执行。
+    """
+    targets = (intent or {}).get('targets')
+    return isinstance(targets, list) and len(targets) > 1
+
+
 def _generated_rules(result):
     if hasattr(result, 'rules'):
         return list(result.rules or [])
@@ -232,16 +242,17 @@ def _run(paths, params, log, task_ctx, intent, rule_generator, parsed=False):
                         'doc_type': item.get('doc_type'), 'doc': ref_doc})
             if rule_generator is None:
                 from .agent import rule_author
+                multiple = _wants_multiple_rules(intent)
                 log.stage('rule', '开始根据自然语言生成抽取规则',
                           event='rule_generate_start', file_id=doc_id,
-                          references=len(reference_ids))
+                          references=len(reference_ids), multiple_rules=multiple)
                 generated = rule_author.generate_rule(
                     doc,
                     user_prompt=intent.get('description') or intent.get('prompt'),
                     refs={'file_id': doc_id,
                           'reference_doc_ids': reference_ids},
                     doc_type=f.get('doc_type'), reference_docs=reference_docs,
-                    multiple_rules=True)
+                    multiple_rules=multiple)
             else:
                 generated = rule_generator(doc, intent)
             used_names = {r['name'] for r in catalog.list_rules()}

@@ -72,6 +72,17 @@ class Element {
     this.parentNode = null;
     this.isConnected = false;
   }
+  cloneNode(deep = false) {
+    const node = new Element(this.tagName);
+    node.className = this.className;
+    node.textContent = this.textContent;
+    node.hidden = this.hidden;
+    node.disabled = this.disabled;
+    node.value = this.value;
+    node.attrs = {...this.attrs};
+    if (deep) this.children.forEach(child => node.appendChild(child.cloneNode(true)));
+    return node;
+  }
   setAttribute(name, value) { this.attrs[name] = String(value); }
   getAttribute(name) { return this.attrs[name] ?? null; }
   removeAttribute(name) { delete this.attrs[name]; }
@@ -399,6 +410,9 @@ function createChat(threadMessages = [], config = {}) {
         return Promise.resolve(response({ok: true, action: body.action,
           message: '操作完成', refresh, result_id: resultId}));
       }
+      if (/^\/api\/chat\/threads\/\d+\/messages$/.test(url) && options.method === 'POST') {
+        return Promise.resolve(response({ok: true, id: 301}));
+      }
       if (url.endsWith('/load-plan') && options.method === 'POST') {
         const id = Number(url.split('/')[3]);
         posts.push(id);
@@ -427,6 +441,11 @@ test('抽取完成后自动打开最新结果预览，但不自动执行入库',
   await flush();
   assert.equal(descendants(chat.messages, 'stage-card').length, 2);
   assert.deepEqual(chat.posts, [56], '应自动读取最新结果的方案用于预览');
+  const bubbles = descendants(chat.messages, 'bubble');
+  assert.ok(bubbles.some(node => node.innerHTML.includes('打开结果 #56')),
+    '助理回复应带可点结果链接');
+  assert.ok(!bubbles.some(node => node.innerHTML.includes('重新打开结果')),
+    '按钮文案不应带“重新”');
   chat.pending.get(56)(response({ok: true, status: 'ready', message: '方案 ready',
     target: {}, mapping: {record_count: 2, fields: [
       {name: '字段', samples: ['值1', '值2']},

@@ -7,7 +7,7 @@ import urllib.error
 from types import SimpleNamespace
 from unittest import mock
 
-from c1_structure.agent import context, llm, validate
+from c1_structure.agent import context, llm, rule_explain, validate
 from c1_structure.agent.prompts import rule_author_v1
 
 
@@ -455,6 +455,31 @@ class ContextTest(unittest.TestCase):
         ctx = context.doc_to_context(_doc(), budget=20)
         self.assertTrue(ctx['truncated'])
 
+    def test_query_keeps_large_first_page_and_relevant_lines(self):
+        lines = ['营业执照', '统一社会信用代码', 'CODE12345678901234']
+        lines += ['无关说明{}'.format(i) for i in range(60)]
+        texts = [{'text': text,
+                  'box': [[100, 100 + i * 10], [900, 100 + i * 10],
+                          [900, 108 + i * 10], [100, 108 + i * 10]]}
+                 for i, text in enumerate(lines)]
+        doc = {'file': {'name': 'big.pdf', 'kind': 'pdf'},
+               'pages': [
+                   {'index': 1, 'size': [1000, 1000], 'space': 'source',
+                    'texts': texts},
+                   {'index': 2, 'size': [1000, 1000], 'space': 'source',
+                    'texts': [{'text': '第二页',
+                               'box': [[0, 0], [100, 0], [100, 10], [0, 10]]}]}]}
+        ctx = context.doc_to_context(
+            doc, budget=1500, query='抽取营业执照中的统一社会信用代码')
+        pages = ctx['document_map']['pages']
+        self.assertEqual([1, 2], [page['index'] for page in pages])
+        self.assertEqual(0, ctx['document_map']['omitted_pages'])
+        self.assertTrue(ctx['truncated'])
+        kept = [item['text'] for item in pages[0]['texts']]
+        self.assertIn('统一社会信用代码', kept)
+        self.assertIn('CODE12345678901234', kept)
+        self.assertIn('统一社会信用代码', ctx['text_hint'])
+
 
 class DocumentMapTest(unittest.TestCase):
     def _spatial_doc(self):
@@ -512,6 +537,19 @@ class DocumentMapTest(unittest.TestCase):
         position = context.doc_to_context(doc)['tables'][0]['position']
         self.assertEqual(position['space'], 'rectified')
         self.assertEqual(position['norm'], [0.05, 0.1, 0.4, 0.1975])
+
+    def test_rectified_text_uses_rectified_size(self):
+        doc = self._spatial_doc()
+        doc['pages'][0]['space'] = 'rectified'
+        page = context.doc_to_context(doc)['document_map']['pages'][0]
+        self.assertEqual('rectified', page['space'])
+        self.assertEqual([2000, 2000], page['size'])
+        # 文本行 bbox [100,500,900,550] 在 2000x2000 的矫正空间里归一化
+        self.assertEqual([0.05, 0.25, 0.45, 0.275],
+                         page['texts'][0]['position']['norm'])
+        # 表格仍按自身 coord.space 选基准，source 表不受页面矫正影响
+        self.assertEqual([0.1, 0.2, 0.8, 0.395],
+                         context.doc_to_context(doc)['tables'][0]['position']['norm'])
 
     def test_empty_page_and_stitched_table(self):
         doc = self._spatial_doc()
@@ -591,6 +629,74 @@ class ValidateTest(unittest.TestCase):
         self.assertNotIn('spec_version', text)
         self.assertIn('target', text)
         self.assertIn(rule_author_v1.PROMPT_VERSION, text)
+
+
+class RuleExplainTest(unittest.TestCase):
+    def test_complex_spec_explains_steps_in_order(self):
+        spec = {
+            'extraction_mode': 'complex', 'task_shape': 'field_form',
+            'fields': [{
+                'target': '统一社会信用代码',
+                'pipeline': [
+                    {'op': 'region_text', 'page': 1,
+                     'region': {'page': 1, 'rect': [0, 0, 1, 0.5],
+                                'space': 'rectified'}, 'source': 'texts'},
+                    {'op': 'regex', 'pattern': '[0-9A-Z]{18}'},
+                    {'op': 'trim'},
+                ],
+                'validate': [{'op': 'required'},
+                             {'op': 'regex', 'pattern': '^[0-9A-Z]{18}$'}],
+            }],
+        }
+        text = rule_explain.explain(spec)
+        self.assertIn('复杂抽取', text)
+        self.assertIn('统一社会信用代码', text)
+        self.assertLess(text.index('收集文本行'), text.index('提取匹配内容'))
+        self.assertLess(text.index('提取匹配内容'), text.index('去掉首尾空格'))
+        self.assertIn('矫正后', text)
+        self.assertIn('须匹配', text)
+
+    def test_kv_and_simple_mode_are_human_readable(self):
+        spec = {
+            'extraction_mode': 'simple',
+            'tables': [{'ref': 't0', 'selector': {'header_contains': '金额'}}],
+            'fields': [{'target': '金额', 'pipeline': [
+                {'op': 'cell', 'source': 't0', 'column': {'name': '金额'}},
+                {'op': 'number', 'strip': ','}]}],
+        }
+        text = rule_explain.explain(spec)
+        self.assertIn('简单抽取', text)
+        self.assertIn('表头包含「金额」', text)
+        self.assertIn('从表格取「金额」列', text)
+        self.assertIn('转成数字', text)
+
+    def test_selector_match_all_nested_is_human_readable(self):
+        spec = {
+            'extraction_mode': 'complex', 'task_shape': 'table_records',
+            'tables': [{'ref': 'main', 'role': 'record_source',
+                        'selector': {'match': {'all': [
+                            {'header_contains': '会计师事务所名称'}]}}}],
+            'records': {'strategy': 'row', 'source_ref': 'main'},
+        }
+        text = rule_explain.explain(spec)
+        self.assertIn('表头包含「会计师事务所名称」', text)
+        self.assertIn('同时满足', text)
+        self.assertNotIn('按、默、认、顺、序', text)
+        self.assertNotIn('按默认顺序', text)
+
+    def test_selector_match_any_nested(self):
+        spec = {'tables': [{'ref': 'main', 'selector': {'match': {'any': [
+            {'header_contains': '名称'}, {'title_contains': '名单'}]}}}]}
+        text = rule_explain.explain(spec)
+        self.assertIn('任一满足', text)
+        self.assertIn('表头包含「名称」', text)
+        self.assertIn('标题包含「名单」', text)
+
+    def test_ensure_explanation_keeps_manual_text(self):
+        self.assertEqual(
+            rule_explain.ensure_explanation({}, '人工解释'), '人工解释')
+        self.assertIn('复杂抽取', rule_explain.ensure_explanation(
+            {'extraction_mode': 'complex'}, '  '))
 
 
 if __name__ == '__main__':

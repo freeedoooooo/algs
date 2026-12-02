@@ -1,12 +1,13 @@
 /* web/extract.js — 单行抽取规则管理：列表＋编辑抽屉。 */
-var items=[], cur=null, origName='', origDesc='', cands=null, pendingTable=null,
+var items=[], cur=null, origName='', origDesc='', origFlow='', cands=null, pendingTable=null,
     filledFromFile=false, validationReport=null, page=1, size=getListPer();
 var rows=document.getElementById('rows');
 var pg=bindPager(document.getElementById('pager'),
   function(d){ page+=d; render(); },
   function(n){ size=n; page=1; render(); });
 var edit=document.getElementById('edit');
-var ename=document.getElementById('ename'), edesc=document.getElementById('edesc');
+var ename=document.getElementById('ename'), edesc=document.getElementById('edesc'),
+    eflow=document.getElementById('eflow');
 var refsel=document.getElementById('refsel');
 var tblsel=document.getElementById('tblsel'), tmanual=document.getElementById('tmanual');
 var tindex=document.getElementById('tindex'), tkw=document.getElementById('tkw');
@@ -240,7 +241,7 @@ function render(){
   var q=document.getElementById('q').value.trim().toLowerCase();
   var list=items.filter(function(r){
     if(!q) return true;
-    return ((r.name||'')+' '+(r.description||'')).toLowerCase().indexOf(q)>=0;
+    return ((r.name||'')+' '+(r.description||'')+' '+(r.flow_explanation||'')).toLowerCase().indexOf(q)>=0;
   });
   var info=pageSlice(list,page,size);
   page=info.page;
@@ -255,6 +256,8 @@ function render(){
       '<td class="left">'+escHtml(r.name)+'</td>'+
       '<td class="left"><span class="desc" title="'+escHtml(r.description||'')+'">'+
         escHtml(r.description||'—')+'</span></td>'+
+      '<td class="left"><span class="desc" title="'+escHtml(r.flow_explanation||'')+'">'+
+        escHtml((r.flow_explanation||'—').split('\n')[0])+'</span></td>'+
       '<td class="num">'+(((r.output_schema_json||{}).fields||[]).length)+'</td>'+
       '<td class="num">'+fmtTime(r.updated_at)+'</td>'+
       '<td class="col-act"><div class="ledger-actions">'+
@@ -480,7 +483,7 @@ function openEditor(id){
   if(id==null){
     document.getElementById('etitle').textContent='新建规则';
     document.getElementById('everbadge').innerHTML='';
-    ename.value=''; edesc.value=''; origName=''; origDesc='';
+    ename.value=''; edesc.value=''; eflow.value=''; origName=''; origDesc=''; origFlow='';
     delbtn.hidden=true;
     document.getElementById('versec').hidden=true;
     addRow('',null);
@@ -491,7 +494,8 @@ function openEditor(id){
     document.getElementById('etitle').textContent='编辑规则 #'+id;
     document.getElementById('everbadge').innerHTML='<span class="badge green">单行规则</span>';
     ename.value=j.name||''; edesc.value=j.description||'';
-    origName=j.name||''; origDesc=j.description||'';
+    eflow.value=j.flow_explanation||'';
+    origName=j.name||''; origDesc=j.description||''; origFlow=j.flow_explanation||'';
     var mp=j.extraction_spec_json||{};
     validationReport=j.validation_report_json||null;
     if(mp.extraction_mode==='intelligent'||(!mp.extraction_mode&&mp.spec_version===3)){
@@ -605,7 +609,8 @@ savebtn.onclick=function(){
     name:name,description:desc||null,
     output_schema_json:schema,extraction_spec_json:spec,
     reference_doc_ids_json:referenceIds,
-    validation_report_json:validationReport||{}
+    validation_report_json:validationReport||{},
+    flow_explanation:eflow.value
   };
   savebtn.disabled=true;
   var p;
@@ -622,7 +627,7 @@ savebtn.onclick=function(){
       var it=items.filter(function(r){return r.name===name;})[0];
       if(it) openEditor(it.id);
     }else{
-      origName=name; origDesc=desc;
+      origName=name; origDesc=desc; origFlow=eflow.value.trim();
     }
   }).catch(function(e){emsg.textContent=e.message;})
    .then(function(){savebtn.disabled=false;});

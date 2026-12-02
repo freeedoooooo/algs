@@ -7,7 +7,7 @@
 from . import rule_author_v1
 from ._schema import schema_text
 
-PROMPT_VERSION = 'v2'
+PROMPT_VERSION = 'v2.4'
 
 # 复用 v1 系统约束，只替换第 1 条（v1 要求 target 与用户字段逐字一致，
 # v2 改为：从提示词推断中文逻辑字段，不参考数据库物理列）。
@@ -36,23 +36,47 @@ _EXTRA_RULES = '''
    kv 算子必须写成 {op: kv, source: texts, label: {text: 标签词, match: contains},
    value: {direction: right|inline|below}, page: 页码}；label.text 是文档中的标签词（如"统一社会信用代码"），
    不是样本值；同行"标签：值"用 inline，标签右侧用 right，标签下一行用 below。不得写成 {op: kv, key: ...}。
+   direction 必须按文档地图中标签与值的 bbox 相对位置判断：值在下方用 below、在右侧用 right；
+   不要凭文字出现顺序、别页内容或想象中的版式猜方向。page 从 1 开始（1=第一页），
+   用户说"第N页"就写 page=N；页码只能取自主文档地图，不得从文本提示顺序推断。
    标签后的值在同一列跨连续多行时（例如证照/说明文字里标签右侧的多行描述），必须用
    value: {direction: right|below, collect: true, max_lines: N}（N 取 6~10），
    系统按阅读顺序拼接同列连续行并保留每行锚点；不要只用单行 kv，也不要用 inline，
    否则只能取到第一行或取空。没有固定标签、整块区域都是正文时才用 region_text。
 10. 参考样例值形态选择变换算子：千分位/货币→number(strip)，多余空格→trim，日期→date，固定格式→regex。
-11. 用户指定页码或页面区域时，使用文档地图里的 page/rect 生成 region；区域内文字用 region_text，
+    代码/编号等有固定形态的字段建议同时加 validate regex 校验，避免误取同行右侧或别处的无关文字。
+11. 用户指定页码或页面区域时，使用文档地图里的 page/rect 生成 region（页码从 1 开始）；区域内文字用 region_text，
     表格用 tables[].region 或 block/kv 的 region 过滤。标签旁取值优先 kv，不要跨区域串值。
 12. 参考附件仅用于理解字段语义、版式和取值方式；最终 spec 的表 ref、页码和区域必须来自主文档，
     不得把参考附件中的 ref 混入规则，也不得为参考附件生成抽取结果。
 13. 规则不包含版本号、数据库表名、物理列映射或入库绑定；只描述中文逻辑字段与 extraction_spec_json。
 14. tables[].match 支持 header_contains/title_contains/context_contains/first_column_contains/row_contains
-    及对应 *_regex，可用 {all:[...]} 组合；不要保存仅对本次文档有效的表序号。
-15. records.row_filter 支持 {kind: period_block, period:{start,end}, label_column:{index}}
-    或 start/end/where 条件；期间必须取用户明确要求的完整区间，不能只按单个年份截断。
+   及对应 *_regex，可用 {all:[...]} 组合；不要保存仅对本次文档有效的表序号。
+   match/region/index 等选表字段必须直接写在 tables[] 这一层，禁止写成 {selector:{match:...}} 嵌套形式，
+   嵌套写法不会被执行器识别，会导致选表失败。同一文档有多张同构表（如合并/公司股东权益变动表、
+   本期/上期表）时，tables[] 必须带 region.page 按页码消歧，确保唯一命中目标表。
+15. records.row_filter 可选，三种写法互斥，禁止混用：
+    ①期间块 {kind:"period_block", period:{start:"YYYY-MM-DD",end:"YYYY-MM-DD"}, label_column:{index:1}}；
+    ②起止行 {kind:"range", start:{op,column,value}, end:{op,column,value}}；
+    ③条件过滤 {kind:"where", where:[{op,column,value}]}。
+    start/end 只能是含 op、column、value 的条件对象，不能写日期字符串；"2025年上半年"这类日期区间必须用 ①。
+    op 仅支持 eq/neq/contains/not_contains/empty/not_empty/regex/date_between/date_overlaps/gt/gte/lt/lte，
+    不要写 between/in/equals/date_range 等别名；column 写 {index:N}，从 1 开始。
+    期间必须取用户明确要求的完整区间，不能只按单个年份截断。
 16. 所有列索引 column.index 与 label_column.index 都从 1 开始（第一列=1），禁止写 0。
     cell 算子的 source 必须与 tables[].ref 完全一致：若 tables[0].ref="t0"，则 source="t0"；
     records.source_ref 也必须与之相同。kv 算子的 source 固定为 "texts"。
+17. 行项目名 ≠ 列名（极易出错，务必区分）：财务报表等表格里"股东投入资本""净利润""营业收入"
+    这类项目名通常出现在第 1 列"项目"的行标签里，不是表头列名。当用户要"抽取某个项目的金额/数据"时：
+    - 禁止写 column.header_contains=项目名（表头没有这一列，会全部取空）；
+    - 必须用 records.row_filter.where 在该行标签列（一般 {index:1}）以 {op:contains, value:项目名} 定位到该行；
+      若用户同时指定期间（如"2025年上半年"），把 where 叠加在 period_block 上，
+      即 row_filter={kind:period_block, period, label_column, where:[{op:contains,column:{index:1},value:项目名}]}，
+      引擎会先取期间块再按项目名过滤，精确得到该期间的那一行。
+    - 用户说"这一行的所有列/数据"时，fields 必须把该行涉及的所有数值列都声明出来
+      （逐个用真实表头列名做 column.header_contains，真实表头以文档地图为准），不要只写一个以项目名命名的字段；
+      源表里为空的列允许为空，但不要因此删掉该字段。
+    - 判断依据：先看主文档上下文里该表的"列名"清单。项目名若在列名里→当列取；若只在行的第 1 列文字里→按本节当行定位。
 '''.strip()
 
 _MULTIPLE_RULES = '''

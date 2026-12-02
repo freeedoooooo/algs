@@ -3,10 +3,16 @@
 表顺序沿用 collect._candidate_tables；坐标归一化后仍标注原始 space，
 不把 source/rectified 混为一谈。所有内容共享字符预算，长文档按页截断。
 """
+import re
+
 from .. import collect
 
 DEFAULT_BUDGET = 12000
 SAMPLE_ROWS = 3
+# 页级预算下限：即使文档很长，每页也尽量保留一个可辨认的地图骨架。
+MIN_PAGE_CHARS = 320
+# 文本行提示上限（与旧行为一致）
+TEXT_HINT_CHARS = 1200
 
 
 def _xyxy(box):
@@ -94,10 +100,136 @@ def _neighbors(ref, regions):
     return {k: v[1] for k, v in found.items()}
 
 
+def _query_terms(query, limit=60):
+    """从用户需求里提取可匹配的语义片段（通用，不绑定任何字段/文档）。"""
+    raw = str(query or '')
+    terms = []
+    for run in re.findall(r'[A-Za-z0-9]{3,}|[\u4e00-\u9fff]{2,}', raw):
+        if run[0].isascii():
+            terms.append(run.lower())
+            continue
+        # 中文按 2~6 字滑窗切分，既能命中完整标签也能命中部分标签。
+        for size in (6, 5, 4, 3, 2):
+            for pos in range(len(run) - size + 1):
+                terms.append(run[pos:pos + size])
+    seen = set()
+    out = []
+    for term in terms:
+        if term not in seen:
+            seen.add(term)
+            out.append(term)
+        if len(out) >= limit:
+            break
+    return out
+
+
+def _even_indexes(count, want):
+    """均匀取 want 个索引；数量不足时全取。"""
+    if count <= 0:
+        return []
+    if want <= 0:
+        return []
+    if count <= want:
+        return list(range(count))
+    if want == 1:
+        return [count // 2]
+    return sorted({round(i * (count - 1) / (want - 1)) for i in range(want)})
+
+
+def _focus_indexes(texts, terms):
+    """命中需求的文本行及其邻近行（值常在标签的下一行）。"""
+    if not terms:
+        return []
+    hits = set()
+    for i, item in enumerate(texts):
+        text = str(item.get('text') or '').lower()
+        if any(term in text for term in terms):
+            hits.add(i)
+    # 命中行优先，随后是紧邻行（下一行优先于上一行，值常紧跟标签）。
+    ordered = []
+    seen = set()
+    for i in sorted(hits):
+        if i not in seen:
+            seen.add(i)
+            ordered.append(i)
+    for i in sorted(hits):
+        for step in (1, 2, -1, -2):
+            j = i + step
+            if 0 <= j < len(texts) and j not in seen:
+                seen.add(j)
+                ordered.append(j)
+    return ordered[:12]
+
+
+def _page_subset(pmap, text_idx=None, block_idx=None):
+    """按保留的文本/块索引重建页面地图，区域同步收缩，表格区域保留。"""
+    texts = pmap.get('texts') or []
+    blocks = pmap.get('blocks') or []
+    pick_texts = list(text_idx) if text_idx is not None else list(range(len(texts)))
+    pick_blocks = block_idx if block_idx is not None else list(range(len(blocks)))
+    kept_texts = [dict(texts[i]) for i in pick_texts if 0 <= i < len(texts)]
+    kept_blocks = [dict(blocks[i]) for i in pick_blocks if 0 <= i < len(blocks)]
+    text_refs = {item['ref'] for item in kept_texts}
+    block_refs = {item['ref'] for item in kept_blocks}
+    regions = [dict(region) for region in (pmap.get('regions') or [])
+               if region.get('kind') == 'table'
+               or (region.get('kind') == 'text' and region.get('ref') in text_refs)
+               or (region.get('kind') == 'block' and region.get('ref') in block_refs)]
+    out = dict(pmap)
+    out['texts'] = kept_texts
+    out['blocks'] = kept_blocks
+    out['regions'] = regions
+    return out
+
+
+def _compact_page(pmap, cap, terms):
+    """大页降级压缩：先保需求命中行及邻近行，再按均匀采样补齐，不整页丢弃。"""
+    if len(str(pmap)) <= cap:
+        return pmap
+    texts = pmap.get('texts') or []
+    blocks = pmap.get('blocks') or []
+    if not texts and not blocks:
+        return pmap
+    # 命中行按「匹配到的最长语义片段」排序，越具体越优先；
+    # 最终兜底保留最具体的一行及其下一行（标签与其值常相邻）。
+    scored = []
+    for i, item in enumerate(texts):
+        text = str(item.get('text') or '').lower()
+        score = max((len(term) for term in terms if term in text), default=0)
+        if score:
+            scored.append((-score, i))
+    hits = [i for _, i in sorted(scored)]
+    focus = _focus_indexes(texts, terms)[:12]
+    block_all = list(range(len(blocks)))
+    for n_text, n_block in ((24, len(blocks)), (16, 6), (12, 4),
+                            (8, 3), (5, 2), (2, 1)):
+        idx = sorted(set(focus) | set(_even_indexes(len(texts), n_text)))
+        bdx = block_all if n_block >= len(blocks) else _even_indexes(len(blocks), n_block)
+        reduced = _page_subset(pmap, idx, bdx)
+        if len(str(reduced)) <= cap:
+            return reduced
+    if hits:
+        # 值可能紧跟标签，也可能隔一行（如证照上方还有身份码），保留后两行。
+        idx = [i for i in (hits[0], hits[0] + 1, hits[0] + 2)
+               if 0 <= i < len(texts)]
+    else:
+        idx = _even_indexes(len(texts), 3)
+    minimal = _page_subset(pmap, idx, _even_indexes(len(blocks), 1))
+    for item in minimal['texts']:
+        item['text'] = str(item.get('text') or '')[:60]
+    for item in minimal['blocks']:
+        item['text'] = str(item.get('text') or '')[:60]
+    return minimal
+
+
 def _page_map(page, page_tables):
     pindex = page.get('index')
-    size = page.get('size')
     space = page.get('space') or 'source'
+    # 坐标空间决定归一化基准：矫正后的文本/块坐标落在 rectified_size 里，
+    # 不能再用原始 size，否则 norm 会失真（甚至 >1），误导 LLM 判断上下左右。
+    source_size = page.get('size')
+    rect_size = page.get('rectified_size')
+    size = rect_size if space == 'rectified' and rect_size else source_size
     blocks = []
     for i, block in enumerate(page.get('blocks') or []):
         item = {'ref': 'p{}.b{}'.format(pindex, i),
@@ -116,7 +248,7 @@ def _page_map(page, page_tables):
     for table_id, table in page_tables:
         coord = table.get('coord') or {}
         tspace = coord.get('space') or space
-        tsize = page.get('rectified_size') if tspace == 'rectified' else size
+        tsize = rect_size if tspace == 'rectified' and rect_size else source_size
         region = {'ref': table_id, 'kind': 'table',
                   'position': _position(_table_bbox(
                       table, pindex if table_id.startswith('stitched.') else None),
@@ -141,7 +273,7 @@ def _page_map(page, page_tables):
             'regions': regions}
 
 
-def doc_to_context(doc, budget=DEFAULT_BUDGET):
+def doc_to_context(doc, budget=DEFAULT_BUDGET, query=None):
     """c1-structure 信封 → 旧版上下文键 + document_map；纯函数，不改输入。"""
     doc = doc or {}
     pages = doc.get('pages') or []
@@ -197,26 +329,45 @@ def doc_to_context(doc, budget=DEFAULT_BUDGET):
             continue
         out_tables.append(item)
         used += chunk
+    terms = _query_terms(query)
+    # 预留文本提示预算后把剩余预算平均分给各页：大页在页内压缩，
+    # 不再因为体积大就整页丢弃（否则证照/封面等关键页会静默消失）。
+    page_budget = max(
+        MIN_PAGE_CHARS,
+        (budget - used - TEXT_HINT_CHARS) // max(1, len(maps)))
     for pmap in maps:
-        chunk = len(str(pmap))
+        compact = _compact_page(pmap, page_budget, terms)
+        chunk = len(str(compact))
         if used + chunk > budget:
             truncated = True
             continue
-        map_pages.append(pmap)
+        if chunk != len(str(pmap)):
+            truncated = True
+        map_pages.append(compact)
         used += chunk
     if len(out_tables) != len(tables) or len(map_pages) != len(maps):
         truncated = True
+    # 页内压缩后，表格邻居按保留区域重算，避免指向被丢弃的文本行。
+    for pmap in map_pages:
+        for region in pmap.get('tables') or []:
+            ref = region.get('ref')
+            if ref in table_meta:
+                table_meta[ref]['neighbors'] = _neighbors(
+                    ref, pmap.get('regions') or [])
 
     texts = []
     for pg in pages:
         lines = pg.get('texts') or []
-        for i in _sample_indexes(len(lines)):
+        idx = set(_sample_indexes(len(lines)))
+        if terms:
+            idx.update(_focus_indexes(lines, terms)[:6])
+        for i in sorted(idx):
             text = str((lines[i] or {}).get('text') or '')
             if text.strip():
                 texts.append('p{}: {}'.format(pg.get('index'), text))
     hint = '\n'.join(texts)
-    if len(hint) > 1200:
-        hint = hint[:1200]
+    if len(hint) > TEXT_HINT_CHARS:
+        hint = hint[:TEXT_HINT_CHARS]
         truncated = True
     if used + len(hint) > budget:
         truncated = True
