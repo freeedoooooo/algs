@@ -221,6 +221,54 @@ def normalize_row_filter(spec):
     return repairs
 
 
+def normalize_pipeline_ops(spec):
+    """生成路径确定性修正 LLM 把 strip 写成独立算子的写法；返回修正说明列表。
+
+    strip 不是独立算子（不在 registry.OPS），只是 number/trim 的参数。LLM 偶发把
+    去千分位写成 pipeline 里的一个 {"op":"strip"} 步骤，静态校验会整单拒绝。
+    这里在静态校验前做等价改写：
+      - strip 紧邻 number（前一个或后一个 step）：把 strip 携带的字符并入 number
+        的 strip 参数，删除 strip 步骤（number 本身已容错逗号千分位）；
+      - 否则降级为 trim（去空白），保证 pipeline 可执行、不丢值。
+    原地修改 spec 并返回修正说明。其他未知算子不动，仍交给静态校验报错。
+    """
+    if not isinstance(spec, dict):
+        return []
+    repairs = []
+    for field in spec.get('fields') or []:
+        if not isinstance(field, dict):
+            continue
+        pipeline = field.get('pipeline')
+        if not isinstance(pipeline, list):
+            continue
+        target = str(field.get('target') or '字段')
+        kept = []
+        for index, step in enumerate(pipeline):
+            if not isinstance(step, dict) or step.get('op') != 'strip':
+                kept.append(step)
+                continue
+            chars = step.get('chars') or step.get('strip') or step.get('value') or ''
+            # 向前/向后找相邻的 number 步骤（遍历已保留的部分 + 后续原始 pipeline）。
+            prev_num = next((s for s in reversed(kept)
+                             if isinstance(s, dict) and s.get('op') == 'number'), None)
+            next_num = next((s for s in pipeline[index + 1:]
+                             if isinstance(s, dict) and s.get('op') == 'number'), None)
+            num_step = prev_num or next_num
+            if num_step is not None:
+                old = num_step.get('strip')
+                if chars and not old:
+                    num_step['strip'] = chars
+                repairs.append('{}.pipeline strip 合并入相邻 number'.format(target))
+            else:
+                step['op'] = 'trim'
+                step.pop('chars', None)
+                step.pop('value', None)
+                repairs.append('{}.pipeline 独立 strip 降级为 trim'.format(target))
+                kept.append(step)
+        field['pipeline'] = kept
+    return repairs
+
+
 def _region_issues(region, where):
     if region is None:
         return []

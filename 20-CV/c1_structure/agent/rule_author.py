@@ -147,13 +147,20 @@ def _generated_spec_issues(spec):
 def _validate_and_dry_run(spec, doc, label='生成规则', allow_empty=False):
     # LLM 常把期间写成 start/end 字符串或用了别名 op；先做等价规范化，
     # 再做静态校验，避免一条可执行的规则因写法差异整单失败。
-    from .validate import normalize_row_filter
+    from .validate import normalize_row_filter, normalize_pipeline_ops
     repairs = normalize_row_filter(spec)
     if repairs:
         emit_event('info', 'rule', 'rule_row_filter_normalized',
                    '行筛选条件已规范化', repairs=len(repairs), details=repairs)
         logger.info('event=rule_row_filter_normalized label=%s repairs=%s',
                     label, ' | '.join(repairs))
+    op_repairs = normalize_pipeline_ops(spec)
+    if op_repairs:
+        emit_event('info', 'rule', 'rule_pipeline_ops_normalized',
+                   '独立 strip 算子已规范化', repairs=len(op_repairs),
+                   details=op_repairs)
+        logger.info('event=rule_pipeline_ops_normalized label=%s repairs=%s',
+                    label, ' | '.join(op_repairs))
     issues = _generated_spec_issues(spec)
     if issues:
         emit_event('warn', 'rule', 'rule_static_validation_failed',
