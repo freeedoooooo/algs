@@ -65,25 +65,35 @@ class LoggingTests(unittest.TestCase):
         again = logging_config.configure_logging()
         handlers = [h for h in logger.handlers
                     if h.name == logging_config._HANDLER_NAME]
-        file_handlers = [h for h in logger.handlers
-                         if h.name == logging_config._FILE_HANDLER_NAME]
         self.assertIs(logger, again)
         self.assertEqual(1, len(handlers))
-        self.assertEqual(1, len(file_handlers))
         self.assertEqual(logging_config._FORMAT,
                          handlers[0].formatter._fmt)
         self.assertIn('%(request_id)s', logging_config._FORMAT)
         self.assertEqual([], logging.getLogger('uvicorn.access').handlers)
-        self.assertEqual(logging_config.config.LOG_FILE,
-                         file_handlers[0].baseFilename)
-        self.assertEqual(logging_config.config.LOG_MAX_BYTES,
-                         file_handlers[0].maxBytes)
-        self.assertEqual(logging_config.config.LOG_BACKUP_COUNT,
-                         file_handlers[0].backupCount)
-        uvicorn_file = logging_config.uvicorn_log_config()['handlers']['file']
-        self.assertEqual(logging_config.config.LOG_FILE,
-                         uvicorn_file['filename'])
+        # 三级累积分流：info/warn/error 各一个按天滚动 handler
+        by_name = {h.name: h for h in logger.handlers}
+        for level, path_const, handler_name in logging_config._LEVEL_FILES:
+            handler = by_name[handler_name]
+            self.assertEqual(getattr(logging_config.config, path_const),
+                             handler.baseFilename)
+            self.assertEqual('MIDNIGHT', handler.when)
+            self.assertEqual(logging_config.config.LOG_ROTATE_DAYS,
+                             handler.backupCount)
+            self.assertEqual(logging_config._threshold(level), handler.level)
+        self.assertLess(logging_config._threshold('info'),
+                        logging_config._threshold('warn'))
+        self.assertLess(logging_config._threshold('warn'),
+                        logging_config._threshold('error'))
         uvicorn_config = logging_config.uvicorn_log_config()
+        uvh = uvicorn_config['handlers']
+        for level, path_const, _ in logging_config._LEVEL_FILES:
+            conf = uvh['file_' + level]
+            self.assertEqual(getattr(logging_config.config, path_const),
+                             conf['filename'])
+            self.assertEqual('midnight', conf['when'])
+            self.assertEqual(logging_config.config.LOG_ROTATE_DAYS,
+                             conf['backupCount'])
         self.assertEqual([], uvicorn_config['loggers']['uvicorn.access']['handlers'])
         self.assertTrue(uvicorn_config['filters']['request_context']['()'].endswith(
             '.RequestContextFilter'))
@@ -131,45 +141,84 @@ class LoggingTests(unittest.TestCase):
         self.assertIn('抽取完成', logs.output[0])
         self.assertIn('event=extract_complete', logs.output[0])
 
-    def test_task_logs_share_one_rotating_file(self):
+    def test_task_logs_split_by_level_into_daily_files(self):
         with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / 'app.log'
-            with patch.object(logging_config.config, 'LOG_FILE', str(path)), \
-                    patch.object(logging_config.config, 'LOG_MAX_BYTES', 180), \
-                    patch.object(logging_config.config, 'LOG_BACKUP_COUNT', 2), \
-                    patch.object(logging_config, '_FILE_HANDLER_NAME',
-                                 'c1-structure-test-file'):
+            info_path = Path(tmp) / 'info.log'
+            warn_path = Path(tmp) / 'warn.log'
+            error_path = Path(tmp) / 'error.log'
+            with patch.object(logging_config.config, 'LOG_INFO_FILE', str(info_path)), \
+                    patch.object(logging_config.config, 'LOG_WARN_FILE', str(warn_path)), \
+                    patch.object(logging_config.config, 'LOG_ERROR_FILE', str(error_path)), \
+                    patch.object(logging_config.config, 'LOG_ROTATE_DAYS', 7), \
+                    patch.object(logging_config, '_LEVEL_FILES',
+                                 (('info', 'LOG_INFO_FILE', 'c1-test-info'),
+                                  ('warn', 'LOG_WARN_FILE', 'c1-test-warn'),
+                                  ('error', 'LOG_ERROR_FILE', 'c1-test-error'))):
                 logger = logging_config.configure_logging()
-                handler = next(h for h in logger.handlers
-                               if h.name == 'c1-structure-test-file')
+                names = ('c1-test-info', 'c1-test-warn', 'c1-test-error')
+                handlers = [next((x for x in logger.handlers if x.name == name), None)
+                            for name in names]
+                handlers = [h for h in handlers if h is not None]
+                self.assertEqual(3, len(handlers))
                 try:
-                    tasklog.TaskLog('first').info('extract', '第一次抽取')
-                    tasklog.TaskLog('second').info('extract', '第二次抽取' * 20)
-                    self.assertTrue(path.is_file())
-                    self.assertTrue(Path(str(path) + '.1').is_file())
-                    self.assertIn('[second]', path.read_text(encoding='utf-8'))
+                    probe = logging.getLogger('c1_structure.test_levels')
+                    probe.log(logging.INFO, 'info-line')
+                    probe.log(logging.WARNING, 'warn-line')
+                    probe.log(logging.ERROR, 'error-line')
+                    for h in handlers:
+                        h.flush()
+                    info_text = info_path.read_text(encoding='utf-8')
+                    warn_text = warn_path.read_text(encoding='utf-8')
+                    error_text = error_path.read_text(encoding='utf-8')
+                    # 累积分流：info 含三行，warn 含两行，error 仅一行
+                    self.assertTrue(all(x in info_text for x in
+                                        ('info-line', 'warn-line', 'error-line')))
+                    self.assertIn('warn-line', warn_text)
+                    self.assertIn('error-line', warn_text)
+                    self.assertNotIn('info-line', warn_text)
+                    self.assertIn('error-line', error_text)
+                    self.assertNotIn('warn-line', error_text)
+                    self.assertNotIn('info-line', error_text)
+                    self.assertEqual(7, handlers[0].backupCount)
+                    self.assertEqual('MIDNIGHT', handlers[0].when)
                 finally:
-                    for name in ('c1_structure',) + logging_config._UVICORN_LOGGERS:
-                        logging.getLogger(name).removeHandler(handler)
-                    handler.close()
-            self.assertEqual(['app.log', 'app.log.1'],
-                             sorted(p.name for p in Path(tmp).iterdir()))
+                    for h in handlers:
+                        for name in ('c1_structure',) + logging_config._UVICORN_LOGGERS:
+                            logging.getLogger(name).removeHandler(h)
+                        h.close()
+            self.assertEqual({'info.log', 'warn.log', 'error.log'},
+                             {p.name for p in Path(tmp).iterdir()})
 
 
 class LogApiTests(unittest.TestCase):
-    def test_download_returns_current_unified_log(self):
+    def test_download_defaults_to_info_log(self):
         with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / 'app.log'
-            path.write_bytes(b'current log\n')
-            with patch.object(app.config, 'LOG_FILE', str(path)):
+            path = Path(tmp) / 'info.log'
+            path.write_bytes(b'info log\n')
+            with patch.object(app.config, 'LOG_INFO_FILE', str(path)):
                 response = TestClient(app.app).get('/api/logs')
             self.assertEqual(200, response.status_code)
-            self.assertEqual('current log\n', response.text)
-            self.assertIn('app.log', response.headers['content-disposition'])
+            self.assertEqual('info log\n', response.text)
+            self.assertIn('info.log', response.headers['content-disposition'])
+
+    def test_download_selected_level(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'error.log'
+            path.write_bytes(b'error log\n')
+            with patch.object(app.config, 'LOG_ERROR_FILE', str(path)):
+                response = TestClient(app.app).get('/api/logs?level=error')
+            self.assertEqual(200, response.status_code)
+            self.assertEqual('error log\n', response.text)
+            self.assertIn('error.log', response.headers['content-disposition'])
+
+    def test_unknown_level_returns_400(self):
+        response = TestClient(app.app).get('/api/logs?level=bogus')
+        self.assertEqual(400, response.status_code)
+        self.assertFalse(response.json()['ok'])
 
     def test_missing_log_returns_404(self):
         with tempfile.TemporaryDirectory() as tmp:
-            with patch.object(app.config, 'LOG_FILE',
+            with patch.object(app.config, 'LOG_INFO_FILE',
                               str(Path(tmp) / 'missing.log')):
                 response = TestClient(app.app).get('/api/logs')
             self.assertEqual(404, response.status_code)

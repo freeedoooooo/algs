@@ -508,17 +508,26 @@ async def status():
         return dict(service.STATE)
 
 
+_LOG_LEVEL_FILES = {
+    'info': 'LOG_INFO_FILE', 'warn': 'LOG_WARN_FILE', 'error': 'LOG_ERROR_FILE',
+}
+
+
 @app.get('/api/logs')
-def api_logs():
-    """下载当前统一日志文件。"""
+def api_logs(request: Request):
+    """下载按级别分流的日志；默认 info（含全部级别，兼容既有前端）。"""
+    level = (request.query_params.get('level') or 'info').lower()
+    attr = _LOG_LEVEL_FILES.get(level)
+    if attr is None:
+        return JSONResponse({'ok': False, 'error': '未知日志级别'}, status_code=400)
     try:
-        with open(config.LOG_FILE, 'rb') as f:
+        with open(getattr(config, attr), 'rb') as f:
             content = f.read()
     except FileNotFoundError:
         return JSONResponse({'ok': False, 'error': '暂无日志'}, status_code=404)
     return Response(content, media_type='text/plain; charset=utf-8',
                     headers={'Content-Disposition':
-                             'attachment; filename="app.log"'})
+                             'attachment; filename="{}.log"'.format(level)})
 
 
 @app.get('/parse-report')
