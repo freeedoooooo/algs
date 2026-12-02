@@ -219,6 +219,16 @@ class ChatMultiDocTests(unittest.TestCase):
         self.assertEqual(sum(link['is_active'] for (thread_id, _), link
                              in self.cur.links.items() if thread_id == 9), 1)
 
+    def test_update_clears_stale_selected_result_instead_of_raising(self):
+        # 会话里存的 55 已被重新抽取清除（从结果集移除）：
+        # 不显式传 id 时应清空引用，而非抛「抽取结果不属于当前资料」。
+        self.cur.results.discard((55, 27))
+        with patch.object(chat.db, 'connect', return_value=self.conn), \
+                patch.object(chat, 'get_thread',
+                             side_effect=lambda tid, **kwargs: {'id': tid}):
+            chat.update_thread(9, doc_id=27)
+        self.assertIsNone(self.cur.links[(9, 27)]['selected_result_id'])
+
     def test_update_rejects_unlinked_document_and_wrong_result(self):
         with patch.object(chat.db, 'connect', return_value=self.conn):
             with self.assertRaises(NotFound):

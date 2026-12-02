@@ -1,3 +1,4 @@
+import threading
 import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, call, patch
@@ -36,10 +37,11 @@ class AutoServiceTests(unittest.TestCase):
                          side_effect=lambda rule_id: next(
                              t for t in resolved if t['rule_id'] == rule_id)),
             patch.object(auto_service.service, 'run_extract',
-                         side_effect=lambda doc_id, rule_id, **kwargs: (
-                             (result_ids or [31])[resolved.index(
+                         side_effect=lambda doc_id, rule_id, **kwargs: {
+                             'ok': True, 'doc_id': doc_id, 'rule_id': rule_id,
+                             'extract_result_id': (result_ids or [31])[resolved.index(
                                  next(t for t in resolved if t['rule_id'] == rule_id))],
-                              self.recs)),
+                             'records_n': len(self.recs)}),
             patch.object(auto_service.catalog, 'create_rule',
                          side_effect=[t['rule_id'] for t in resolved]),
             patch.object(auto_service.catalog, 'get_extract_result',
@@ -71,7 +73,8 @@ class AutoServiceTests(unittest.TestCase):
             def extract(doc_id, rule_id, **kwargs):
                 records = extractor({'file_id': doc_id},
                                     next(t for t in resolved if t['rule_id'] == rule_id))
-                return next(ids), records
+                return {'ok': True, 'doc_id': doc_id, 'rule_id': rule_id,
+                        'extract_result_id': next(ids), 'records_n': len(records)}
             auto_service.service.run_extract.side_effect = extract
         auto_service._run(['a.pdf'], {}, self.log, self.task_ctx,
                           intent or self.intent,
@@ -411,6 +414,9 @@ class LaunchExistingCleanupTests(unittest.TestCase):
         sql = ' '.join(str(c) for c in cur.execute.call_args_list)
         self.assertIn('c1_extract_result', sql)
         self.assertIn('c1_extract_record', sql)
+        # 同步断开聊天会话对已删结果的选中引用，防失效 result_id
+        self.assertIn('c1_chat_thread_doc', sql)
+        self.assertIn('selected_result_id=NULL', sql)
         self.assertNotIn('c1_load_binding', sql)
         self.assertNotIn('c1_load_receipt', sql)
         conn.commit.assert_called_once()
@@ -419,6 +425,76 @@ class LaunchExistingCleanupTests(unittest.TestCase):
         import inspect
         src = inspect.getsource(auto_service.launch_existing)
         self.assertIn('purge_extract_results_only', src)
+
+    def test_launch_existing_with_prior_results_does_not_deadlock(self):
+        # 真实回调会再次获取 service.LOCK；若日志仍在锁内发射，第二次抽取会卡死请求线程。
+        state = patch.dict(auto_service.service.STATE, {
+            'running': False, 'logs': [], 'stage': 'ready',
+            'error': None, 'extract_results': []})
+
+        def on_log(row):
+            with auto_service.service.LOCK:
+                auto_service.service.STATE['logs'].append(row)
+
+        box = {}
+        done = threading.Event()
+
+        def call():
+            try:
+                box['result'] = auto_service.launch_existing(
+                    35, {'description': '抽取社会信用编码'})
+            except Exception as exc:  # 让断言显示具体异常而非空白超时
+                box['error'] = exc
+            finally:
+                done.set()
+
+        patches = [
+            state,
+            patch.object(auto_service.catalog, 'get_file', return_value={
+                'id': 35, 'name': '证照.pdf', 'doc_type': 'pdf'}),
+            patch.object(auto_service.content, 'get_extract', return_value={'pages': []}),
+            patch.object(auto_service.catalog, 'purge_extract_results_only',
+                         return_value=2),
+            patch.object(auto_service.load_planner, 'save_intent'),
+            patch.object(auto_service.service, '_on_log', side_effect=on_log),
+            patch.object(auto_service, 'threading',
+                         SimpleNamespace(Thread=Mock())),
+        ]
+        for p in patches:
+            p.start()
+        self.addCleanup(lambda: [p.stop() for p in reversed(patches)])
+        worker = threading.Thread(target=call, daemon=True)
+        worker.start()
+        self.assertTrue(done.wait(3), 'launch_existing 在清除旧结果后发生死锁')
+        self.assertIn('result', box, box.get('error'))
+        self.assertTrue(box['result']['ok'])
+        events = [row.get('event') for row in auto_service.service.STATE['logs']]
+        self.assertIn('prior_results_cleared', events)
+        self.assertIn('existing_extract_start', events)
+        auto_service.threading.Thread.assert_called_once()
+
+    def test_launch_existing_resets_running_state_if_start_fails(self):
+        state = patch.dict(auto_service.service.STATE, {
+            'running': False, 'logs': [], 'stage': 'ready',
+            'error': None, 'extract_results': []})
+        patches = [
+            state,
+            patch.object(auto_service.catalog, 'get_file', return_value={
+                'id': 35, 'name': '证照.pdf', 'doc_type': 'pdf'}),
+            patch.object(auto_service.content, 'get_extract', return_value={'pages': []}),
+            patch.object(auto_service.catalog, 'purge_extract_results_only',
+                         return_value=1),
+            patch.object(auto_service.load_planner, 'save_intent',
+                         side_effect=RuntimeError('意图保存失败')),
+        ]
+        for p in patches:
+            p.start()
+        self.addCleanup(lambda: [p.stop() for p in reversed(patches)])
+        with self.assertRaisesRegex(RuntimeError, '意图保存失败'):
+            auto_service.launch_existing(35, {'description': '抽取社会信用编码'})
+        self.assertFalse(auto_service.service.STATE['running'])
+        self.assertEqual('error', auto_service.service.STATE['stage'])
+        self.assertIn('意图保存失败', auto_service.service.STATE['error'])
 
 
 if __name__ == '__main__':

@@ -48,7 +48,7 @@ def _items(ctx, args):
     if want is not None:
         pages = [pg for pg in pages if pg.get('index') == want]
     elif ctx.get('page_only') and ctx.get('page'):
-        # one_per_page 策略：每页一条记录，kv 只在本页找标签，避免跨页串值
+        # 单实例策略（form_instances）：kv 只在本实例所在页找标签，避免跨页串值
         cur = ctx['page'].get('index')
         pages = [pg for pg in pages if pg.get('index') == cur]
     source = args.get('source') or 'texts'
@@ -100,6 +100,56 @@ def _by_direction(label, items, cfg):
     return sorted(out, key=lambda x: x[0])
 
 
+def _collect_lines(first, items, cfg):
+    """从首行起按阅读顺序收集同一文字列里的连续多行。
+
+    通用能力，不针对任何资料：判定条件只有「左边界与首行同列」和
+    「与上一行的纵向间距不超过首行行高的 line_gap 倍」。
+    max_lines 上限防止跨到下一块内容；默认关闭，旧规则行为不变。
+    """
+    try:
+        max_lines = int(cfg.get('max_lines') or 8)
+    except (TypeError, ValueError):
+        max_lines = 8
+    max_lines = max(1, min(max_lines, 50))
+    try:
+        ratio = float(cfg.get('line_gap') or 1.6)
+    except (TypeError, ValueError):
+        ratio = 1.6
+    ratio = max(0.5, min(ratio, 4.0))
+
+    fb = first['bbox']
+    line_h = max(1.0, fb[3] - fb[1])
+    col_tol = max(12.0, (fb[2] - fb[0]) * 0.35)
+    # OCR 框是斜四边形：相邻行的 y 极值可能互相侵入几个像素，
+    # 用半个行高作为回跳容差，既不漏行也不会跳回上一行。
+    overlap_tol = max(3.0, line_h * 0.5)
+    picked = [first]
+    rest = [it for it in items if it is not first and it.get('bbox')]
+    prev = first
+    while len(picked) < max_lines:
+        bottom = prev['bbox'][3]
+        best = None
+        for it in rest:
+            cb = it['bbox']
+            if cb[1] < bottom - overlap_tol:  # 不允许回跳到上一行
+                continue
+            if abs(cb[0] - fb[0]) > col_tol:  # 串到另一列
+                continue
+            gap = cb[1] - bottom
+            if gap > line_h * ratio:          # 段落/板块之间断开
+                continue
+            if best is None or gap < best[0] or (gap == best[0]
+                                                and cb[0] < best[1]['bbox'][0]):
+                best = (gap, it)
+        if best is None:
+            break
+        picked.append(best[1])
+        rest.remove(best[1])
+        prev = best[1]
+    return picked
+
+
 @register('kv', kind='source')
 def op_kv(ctx, args, value, anchors):
     """按 label 找锚点行，按 direction 取值；返回 [值锚点, 标签锚点]。"""
@@ -131,6 +181,29 @@ def op_kv(ctx, args, value, anchors):
                                    found, anchor_role='value')
         value_anchor['transforms'] = [{'op': 'kv_inline', 'args': {'regex': vcfg.get('regex')}}]
         return found, [value_anchor, label_anchor], {}
+
+    if vcfg.get('collect'):
+        candidates = _by_direction(label, items, vcfg)
+        if not candidates:
+            return '', [label_anchor], {'issues': ['kv_value_not_found']}
+        lines = _collect_lines(candidates[0][1], items, vcfg)
+        sep = str(vcfg.get('sep', '\n'))
+        parts, value_anchors = [], []
+        for it in lines:
+            part = _value_of(it['text'], vcfg)
+            if not part:
+                continue
+            parts.append(part)
+            anchor = make_anchor(ctx.get('document_map'), it['source_id'],
+                                 part, anchor_role='value')
+            if vcfg.get('regex'):
+                anchor['transforms'] = [{'op': 'regex',
+                                         'args': {'pattern': vcfg.get('regex'),
+                                                  'group': vcfg.get('group', 0)}}]
+            value_anchors.append(anchor)
+        if not parts:
+            return '', [label_anchor], {'issues': ['kv_value_not_found']}
+        return sep.join(parts), value_anchors + [label_anchor], {}
 
     for _gap, it in _by_direction(label, items, vcfg):
         found = _value_of(it['text'], vcfg)

@@ -242,6 +242,14 @@ def purge_extract_results_only(doc_id):
                 cur.execute('DELETE FROM c1_extract_record'
                             ' WHERE extract_result_id=%s', (result_id,))
                 cur.execute('DELETE FROM c1_extract_result WHERE id=%s', (result_id,))
+            # 同步断开聊天会话对已删除结果的选中引用，否则后续 update_thread
+            # 会读到失效 id 并抛「抽取结果不属于当前资料」。仅清引用，不动会话本身。
+            cur.execute(
+                'UPDATE c1_chat_thread_doc SET selected_result_id=NULL'
+                ' WHERE doc_id=%s AND selected_result_id IS NOT NULL'
+                ' AND selected_result_id NOT IN'
+                ' (SELECT id FROM c1_extract_result WHERE doc_id=%s)',
+                (doc_id, doc_id))
             conn.commit()
             return len(ids)
     finally:

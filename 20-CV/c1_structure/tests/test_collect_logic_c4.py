@@ -87,7 +87,7 @@ class CollectLogicC4Test(unittest.TestCase):
                           records[0]['lineage']['金额']], ['100', '300'])
         self.assertEqual([r['index'] for r in records], [1, 2])
 
-    def test_one_per_page_with_kv(self):
+    def test_kv_requires_form_instances_not_one_per_page(self):
         doc = _pages_doc([
             ['统一社会信用代码：91310115MA1K3PQ45X'],
             ['统一社会信用代码：91310115MA1K3PQ46Y'],
@@ -99,21 +99,8 @@ class CollectLogicC4Test(unittest.TestCase):
                      'label': {'text': '统一社会信用代码'},
                      'value': {'direction': 'inline',
                                'regex': '[0-9A-Z]{18}'}}]}]}
-        records = build_logic(doc, {'extraction_spec_json': spec})
-        self.assertEqual(len(records), 2)
-        self.assertEqual(records[0]['values']['信用代码'],
-                         '91310115MA1K3PQ45X')
-        self.assertEqual(records[1]['values']['信用代码'],
-                         '91310115MA1K3PQ46Y')
-        self.assertEqual(len(records[0]['lineage']['信用代码']), 2)
-
-    def test_one_per_page_without_fields(self):
-        doc = _pages_doc([['无关文本'], ['无关文本']])
-        spec = {'spec_version': 2,
-                'records': {'strategy': 'one_per_page'}}
-        records = build_logic(doc, {'extraction_spec_json': spec})
-        self.assertEqual([r['values']['text'] for r in records],
-                         ['第1页正文', '第2页正文'])
+        with self.assertRaisesRegex(ValueError, '未知记录切分策略'):
+            build_logic(doc, {'extraction_spec_json': spec})
 
     def test_unknown_strategy_raises(self):
         with self.assertRaises(ValueError):

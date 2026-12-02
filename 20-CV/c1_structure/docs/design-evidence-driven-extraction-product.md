@@ -58,7 +58,7 @@
 
 “自由文本”可以继续作为路由候选，因为它能提醒规划器不要强行套表格；但进入执行和入库层之前，必须落成一个明确字段，例如“违约条款”“备注”“异常描述”。
 
-执行层增加通用的 `form_instances` 记录迭代策略：`field_form` 选择一个文档或区域实例，`repeated_forms` 选择多个页面或区域实例。它只是记录切分方式，不是第三种输出形状。新版本只保留 `row/key_value/group_by/one_per_page/form_instances` 的明确语义，不为旧规则增加兼容分支。
+执行层增加通用的 `form_instances` 记录迭代策略：`field_form` 选择一个文档或区域实例，`repeated_forms` 选择多个页面或区域实例。它只是记录切分方式，不是第三种输出形状。新版本只保留 `row/key_value/group_by/form_instances` 的明确语义，不为旧规则增加兼容分支；原有的 `one_per_page`（按页切分）已移除，按页正文改由 `page_text` 算子写在表单字段内表达。
 
 入库层不关心原文开始是表格还是自由文本，只关心三件事：
 
@@ -1474,7 +1474,7 @@ POST /api/sources/34/extract
 
 | 决策点 | 规则 JSON 字段 | 执行语义 |
 |---|---|---|
-| 记录粒度 | `records.strategy` | `row` / `form_instances` / `key_value` / `group_by` / `one_per_page` |
+| 记录粒度 | `records.strategy` | `row` / `form_instances` / `key_value` / `group_by` |
 | 目标表 | `tables[].selector` | `source_id` / `header_contains` / `header_regex` / `match`（and/or 组合） |
 | 期间/行范围 | `records.row_filter` | `date_between` / `period_block` / `where`（eq/contains/regex/…） |
 | 字段取值 | `fields[].pipeline` | `cell` / `kv` / `row` / `block` / `region_text` 等来源算子 + 转换链 |
@@ -1555,7 +1555,7 @@ POST /api/sources/34/extract
 | `c1-structure/1` | 解析层 | 保留 |
 | `agent/semantic.py` 的表格画像 | DocumentMap + 表格路由 | 复用 |
 | `agent/semantic.py` 的 `_table_id` | 稳定 ID | 由 DocumentMap 的 1 基冒号 ID 替代，不做旧格式映射 |
-| `collect_logic` 的 `row/key_value/group_by/one_per_page` | 执行层 | 保留语义，增加 `form_instances`、标准输出和统一证据 |
+| `collect_logic` 的 `row/key_value/group_by` | 执行层 | 保留语义，增加 `form_instances`、标准输出和统一证据；移除 `one_per_page` |
 | `cell/row/block/region_text/page_text/kv` | 来源算子 | 复用并补齐通用锚点 |
 | `trim/cut/replace/regex/number/date` 等 | 转换链 | 记录输入和步骤 |
 | `sum/count/join/link/concat/template/coalesce/lookup` | 派生值 | 必须记录输入证据 |

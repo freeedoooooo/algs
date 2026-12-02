@@ -67,7 +67,7 @@ def _shape_from_spec(spec):
     if strategy == 'form_instances':
         return 'repeated_forms' if (spec.get('records') or {}).get('instance_selector', {}).get('scope') == 'page' \
             else 'field_form'
-    if strategy in ('key_value', 'group_by', 'one_per_page'):
+    if strategy in ('key_value', 'group_by'):
         return 'field_form'
     return None
 

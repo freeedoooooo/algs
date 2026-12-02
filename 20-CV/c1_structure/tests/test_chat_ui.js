@@ -417,7 +417,7 @@ function createChat(threadMessages = [], config = {}) {
   return {context, posts, pending, requests, mutations, commands, messageRequests, messages: document.getElementById('messages')};
 }
 
-test('资料结果只渲染一张卡片，完成后不自动发起规划', async () => {
+test('抽取完成后自动打开最新结果预览，但不自动执行入库', async () => {
   const chat = createChat();
   await flush();
   await flush();
@@ -426,9 +426,29 @@ test('资料结果只渲染一张卡片，完成后不自动发起规划', async
   await flush();
   await flush();
   assert.equal(descendants(chat.messages, 'stage-card').length, 2);
+  assert.deepEqual(chat.posts, [56], '应自动读取最新结果的方案用于预览');
+  chat.pending.get(56)(response({ok: true, status: 'ready', message: '方案 ready',
+    target: {}, mapping: {record_count: 2, fields: [
+      {name: '字段', samples: ['值1', '值2']},
+    ]}, recommendations: [], warnings: []}));
+  await flush();
+  await flush();
+  const plan = descendants(chat.messages, 'plan-card')[0];
+  assert.match(plan.innerHTML, /结果 #56/);
+  assert.match(plan.innerHTML, /数据预览（前 2 条）/);
+  assert.equal(chat.mutations.some(item => item.url.includes('/load-plan/apply')), false,
+    '只允许读取方案，不得触发入库写操作');
+});
+
+test('抽取失败时不自动打开结果预览', async () => {
+  const chat = createChat();
+  await flush();
+  await flush();
+  chat.context.__chatTest.finishPlan({error: '门禁未通过', extract_results: []});
+  await flush();
+  await flush();
   assert.deepEqual(chat.posts, []);
-  assert.equal(chat.context.document.getElementById('chatState').textContent,
-    '抽取完成，请选择结果');
+  assert.equal(descendants(chat.messages, 'plan-card').length, 0);
 });
 
 test('规划请求未完成时可切换结果，旧响应不会覆盖新方案', async () => {

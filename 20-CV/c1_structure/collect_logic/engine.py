@@ -256,37 +256,6 @@ def _records_group_by(doc, spec, fields, by_ref, diagnostics=None,
     return _finalize(records)
 
 
-def _records_one_per_page(doc, spec, fields, by_ref, document_map=None):
-    """每页一条记录；无 fields 时填 page_text，非表格 kv 规则走这里。"""
-    pages = doc.get('pages') or []
-    cands = collect._candidate_tables(doc)
-    driver = _record_cands(doc, spec, by_ref) if fields else None
-    records = []
-    for pg in pages:
-        page_cands = [c for c in (driver or cands)
-                      if c[3] in (None, pg.get('index'))]
-        picked = page_cands[0] if page_cands else None
-        ctx = {'doc': doc, 'page': pg, 'page_index': pg.get('index'),
-               'table': picked[0] if picked else None,
-               'table_scope': picked[1] if picked else None,
-               'table_index': picked[2] if picked else None,
-               'page_default': pg.get('index'), 'row': None, 'row_index': 0,
-               'page_only': True, 'tables_by_ref': by_ref,
-               'document_map': document_map, 'record_kind': 'form',
-               'values': {}, 'lineage': {}}
-        if fields:
-            rec = _record_from_ctx(ctx, fields)
-        else:
-            value, anchors, _meta = apply_pipeline([{'op': 'page_text'}], ctx)
-            lineage = {'text': dedupe_anchors(anchors)}
-            rec = {'record_kind': 'form', 'values': {'text': value},
-                   'original': {'text': value}, 'lineage': lineage,
-                   'derivation': {'text': derivation_of(lineage['text'])},
-                   'review': {'state': 'pending', 'at': None}}
-        records.append(rec)
-    return _finalize(records)
-
-
 def _records_form_instances(doc, spec, fields, by_ref, document_map):
     cfg = spec.get('records') or {}
     selector = cfg.get('instance_selector') or {}
@@ -338,7 +307,6 @@ def build_logic(doc, tpl=None, *, diagnostics=None, document_map=None):
     strategy = (spec.get('records') or {}).get('strategy') or 'row'
     handlers = {'row': _records_row, 'key_value': _records_key_value,
                 'group_by': _records_group_by,
-                'one_per_page': _records_one_per_page,
                 'form_instances': _records_form_instances}
     handler = handlers.get(strategy)
     if handler is None:

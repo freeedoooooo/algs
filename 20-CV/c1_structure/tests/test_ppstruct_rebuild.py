@@ -1,8 +1,11 @@
 """PPStructure 表格 OCR 几何重建与显式表头行回归。"""
 import os
 import sys
+import tempfile
 import unittest
 from unittest import mock
+
+import numpy as np
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PARENT = os.path.dirname(ROOT)
@@ -75,6 +78,61 @@ class OCRRebuildTest(unittest.TestCase):
                 mock.Mock(), 'rectified.png')
         self.assertEqual([3], [table['page'] for table in raw])
         self.assertEqual('ppstruct', page['table_route'])
+
+
+class BoxesBaseImageTests(unittest.TestCase):
+    def test_rectified_space_uses_rectified_image_as_boxes_base(self):
+        with tempfile.TemporaryDirectory() as case_abs:
+            pages = os.path.join(case_abs, 'pages')
+            os.makedirs(pages)
+            src = os.path.join(pages, 'p1.png')
+            rect = os.path.join(pages, 'p1_rectified.png')
+            with open(src, 'wb') as fh:
+                fh.write(b'source')
+            with open(rect, 'wb') as fh:
+                fh.write(b'rectified')
+            page = {'source': 'pages/p1.png',
+                    'rectified': 'pages/p1_rectified.png',
+                    'text_space': 'rectified'}
+            self.assertEqual(os.path.normpath(rect),
+                             runner._boxes_base_image(page, case_abs))
+            page['text_space'] = 'source'
+            self.assertEqual(os.path.normpath(src),
+                             runner._boxes_base_image(page, case_abs))
+            page['text_space'] = 'rectified'
+            page['rectified'] = 'pages/missing.png'
+            self.assertEqual(os.path.normpath(src),
+                             runner._boxes_base_image(page, case_abs))
+
+
+class RectifiedImageTests(unittest.TestCase):
+    def test_extract_saves_rectified_image_without_any_table(self):
+        # 无表格页面（如营业执照）开启矫正时也必须落盘矫正图，
+        # 否则 text_space=rectified 但 rectified_image 为空，前端无法正确显示。
+        res = {
+            'doc_preprocessor_res': {
+                'output_img': np.zeros((20, 30, 3), dtype=np.uint8),
+            },
+            'parsing_res_list': [
+                {'block_label': 'text', 'block_content': '经营范围'},
+            ],
+            'overall_ocr_res': {'rec_texts': [], 'dt_polys': []},
+        }
+        engine = mock.Mock()
+        engine.predict.return_value = [res]
+        with tempfile.TemporaryDirectory() as case_abs, mock.patch(
+                'c1_structure.pipeline.ppstruct.engines.structure',
+                return_value=engine):
+            out = ppstruct.extract(
+                'page.png', case_abs, use_unwarp=True, params={},
+                rect_name='p1_rectified.png')
+            rect_path = os.path.join(case_abs, 'pages', 'p1_rectified.png')
+            self.assertTrue(os.path.isfile(rect_path))
+            self.assertTrue(os.path.getsize(rect_path) > 0)
+        self.assertEqual([30, 20], out['rect_size'])
+        self.assertEqual('rectified', out['text_space'])
+        self.assertEqual([], out['raw'])
+        self.assertTrue(any('已保存矫正图' in note for note in out['notes']))
 
 
 if __name__ == '__main__':

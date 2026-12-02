@@ -52,17 +52,19 @@ def _inner(res):
 def _slim_parsing(p):
     """裁掉官方 JSON 里代码从不读取的死字段 / 自我重复 / 参数回显 / 本机路径。
 
-    保留语义源：parsing_res_list、overall_ocr_res.{rec_texts,rec_scores,dt_polys}、
+    保留语义源：parsing_res_list、
+    overall_ocr_res.{rec_texts,rec_scores,rec_polys,rec_boxes,dt_polys}、
     table_res_list.{pred_html,cell_box_list}、width/height、doc_preprocessor_res.angle。
-    这些正是 adapter 派生投影 / layout 与 raw 表溯源所需的全部。
+    rec_polys/rec_boxes 与 rec_texts 一一对应，是 adapter 配框的首选源；
+    dt_polys 数量可能更少，不能单独用于配框。
     """
     for k in ('input_path', 'model_settings', 'page_index', 'page_count',
               'layout_det_res'):
         p.pop(k, None)
     o = p.get('overall_ocr_res')
     if isinstance(o, dict):
-        for k in ('input_path', 'page_index', 'model_settings', 'rec_polys',
-                  'rec_boxes', 'textline_orientation_angles', 'text_det_params',
+        for k in ('input_path', 'page_index', 'model_settings',
+                  'textline_orientation_angles', 'text_det_params',
                   'text_type', 'text_rec_score_thresh', 'return_word_box'):
             o.pop(k, None)
     for t in p.get('table_res_list') or []:
@@ -394,6 +396,19 @@ def extract(img_path, case_abs, use_unwarp=True, params=None, emit=None,
         inner = _inner(res)
         parsing = _slim_parsing(_plain(inner))
 
+        # 矫正图必须按页独立落盘，不能依赖是否解析出表格：
+        # use_unwarp=on 时 OCR 坐标属于矫正图空间，缺图会导致框与底图错位、
+        # parse.json 的 rectified_image 为空。
+        if use_unwarp:
+            rect_size = _save_rectified(res, case_abs, rect_name)
+            if rect_size:
+                note('ok', '第 {} 页：已保存矫正图 pages/{}（{}×{}），框 1:1 叠加'
+                     .format(pno, rect_name,
+                             rect_size[0], rect_size[1]))
+        else:
+            note('ok', '第 {} 页：文档矫正已关闭，框基于原图（space=source），'
+                 '坐标 1:1 精确'.format(pno))
+
         htmls = _html_blocks(res)
         boxes_by_table = _cell_boxes(res)
         ocr_items = _ocr_items(parsing)
@@ -406,15 +421,6 @@ def extract(img_path, case_abs, use_unwarp=True, params=None, emit=None,
                     parsed.append((rows, brows, tb))
         if not parsed:
             continue
-        if use_unwarp:
-            rect_size = _save_rectified(res, case_abs, rect_name)
-            if rect_size:
-                note('ok', '第 {} 页：已保存矫正图 pages/{}（{}×{}），框 1:1 叠加'
-                     .format(pno, rect_name,
-                             rect_size[0], rect_size[1]))
-        else:
-            note('ok', '第 {} 页：文档矫正已关闭，框基于原图（space=source），'
-                 '坐标 1:1 精确'.format(pno))
         coord = _coord(use_unwarp, rect_size, rect_name)
         for rows, brows, tb in parsed:
             rebuilt = _rebuild_from_ocr(rows, brows, tb, ocr_items)

@@ -597,8 +597,25 @@
       var list=resultList(detail);
       loadStageResult('parse');
       if(status.error)addMessage('assistant','<div class="result-box err">'+escHtml(status.error)+'</div>');
-      stateBadge(list.length?'抽取完成，请选择结果':'抽取完成，无结果',list.length?'green':'yellow');
-      refreshRecentTasks();setBusy(false);scrollBottom();
+      // 抽取成功且存在结果：自动打开本次最新结果的预览；失败时只保留错误提示，不自动预览。
+      var latest=null;
+      if(!status.error){
+        var summaries=status.extract_results||[];
+        var candidate=summaries.length?summaries[summaries.length-1].extract_result_id:null;
+        if(candidate==null&&list.length)candidate=list[list.length-1].id;
+        if(candidate!=null){
+          candidate=Number(candidate);
+          if(list.some(function(r){return Number(r.id)===candidate;}))latest=candidate;
+        }
+      }
+      refreshRecentTasks();
+      if(latest!=null){
+        addMessage('assistant','已自动打开结果 #'+escHtml(latest)+' 的预览，可直接查看样本数据。',null,false);
+        selectResult(latest);
+      }else{
+        stateBadge(list.length?'抽取完成，请选择结果':'抽取完成，无结果',list.length?'green':'yellow');
+        setBusy(false);scrollBottom();
+      }
     }).catch(function(err){
       stateBadge('结果读取失败','red');setBusy(false);
       addMessage('assistant','<div class="result-box err">'+escHtml(err.message)+'</div>');

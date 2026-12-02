@@ -14,7 +14,8 @@ FIELD_SCHEMA = {
          'column': '列选择器：{index: 1}（索引从 1 开始，1=第一列，禁止 0）或 {name/header_contains/header_regex}'},
         {'op': 'kv', 'source': 'texts',
          'label': '{text: 标签语义词, match: contains}，text 必须是文档中出现的标签词，不得写样本值',
-         'value': '{direction: right|inline|below}；同行含冒号用 inline，标签右侧用 right，标签下一行用 below',
+         'value': '{direction: right|inline|below}；同行含冒号用 inline，标签右侧用 right，标签下一行用 below；'
+                  '值在同一列跨连续多行时加 collect: true 与 max_lines: N（可选 sep、line_gap），不要用 inline',
          'page': '可选：正整数页码，限定在该页找标签'},
         {'op': 'row | block | page_text | region_text',
          'source': '表 ref 或 texts',
@@ -38,7 +39,7 @@ def generation_schema(multiple_rules=False):
                                 'first_column_contains/row_contains 及 *_regex，可用 all/any 组合'}],
         'task_shape': 'table_records | field_form | repeated_forms',
         'records': {'strategy': 'row（表格逐行）| form_instances（证照/表单标签值、每张表单一条）'
-                                ' | key_value（左键右值的两列表格）| group_by | one_per_page',
+                                ' | key_value（左键右值的两列表格）| group_by',
                     'source_ref': '记录驱动表 ref，表格策略必须指向 role=record_source',
                     'instance_selector': '表单策略必填：{scope: document|page, source_ids: [文档地图的区域ID]}',
                     'row_filter': '可选：{kind: period_block, period:{start,end}, '

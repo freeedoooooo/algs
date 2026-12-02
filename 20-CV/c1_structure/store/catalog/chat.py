@@ -81,12 +81,16 @@ def _validate_doc(cur, project_id, doc_id):
         raise NotFound('资料不存在或不属于所选项目')
 
 
+def _result_exists(cur, doc_id, result_id):
+    cur.execute('SELECT id FROM c1_extract_result WHERE id=%s AND doc_id=%s',
+                (result_id, doc_id))
+    return cur.rowcount > 0
+
+
 def _validate_result(cur, doc_id, result_id):
     if result_id is None:
         return
-    cur.execute('SELECT id FROM c1_extract_result WHERE id=%s AND doc_id=%s',
-                (result_id, doc_id))
-    if not cur.rowcount:
+    if not _result_exists(cur, doc_id, result_id):
         raise BadRequest('抽取结果不属于当前资料')
 
 
@@ -199,8 +203,14 @@ def update_thread(thread_id, doc_id=None, selected_result_id=None, title=None):
                 if not cur.rowcount:
                     raise BadRequest('资料尚未加入此会话')
                 if selected_result_id is None:
-                    selected_result_id = cur.fetchone()[0]
-                _validate_result(cur, doc_id, selected_result_id)
+                    # 未显式指定时沿用会话已选结果；若该结果已被重新抽取清除，
+                    # 清空引用而非报错（失效引用不应阻断聊天解释）。
+                    stored = cur.fetchone()[0]
+                    selected_result_id = (
+                        stored if stored is not None
+                        and _result_exists(cur, doc_id, stored) else None)
+                else:
+                    _validate_result(cur, doc_id, selected_result_id)
                 cur.execute(
                     'UPDATE c1_chat_thread_doc SET selected_result_id=%s'
                     ' WHERE thread_id=%s AND doc_id=%s',

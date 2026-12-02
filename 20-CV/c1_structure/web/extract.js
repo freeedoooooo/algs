@@ -182,30 +182,17 @@ var TPL={
         '<option value="inline">同一行冒号后</option><option value="right">同行右侧</option>'+
         '<option value="below">下一行</option></select></label>'+
         '<label>值正则<input class="tin" id="kv_regex" value="[0-9A-Z]{18}"></label>'+
-        '<label>记录策略<select class="tin" id="kv_strategy">'+
-        '<option value="one_per_page">每页一条</option><option value="row">表格行</option></select></label>';
+        '';
     },
     build:function(){
       var target=tv('kv_target')||'字段', label=tv('kv_label');
       if(!label) return null;
       var value={direction:tv('kv_dir')||'inline'}, re=tv('kv_regex');
       if(re) value.regex=re;
-      return {extraction_mode:'complex',records:{strategy:tv('kv_strategy')||'one_per_page'},
+      return {extraction_mode:'complex',task_shape:'field_form',
+        records:{strategy:'form_instances',instance_selector:{scope:'document',source_ids:[]}},
         fields:[{target:target,pipeline:[{op:'kv',source:'texts',
           label:{text:label,match:tv('kv_match')||'contains'},value:value}]}]};
-    }
-  },
-  page:{
-    render:function(){
-      return '<label class="full"><span class="lblrow">中文逻辑字段'+
-        '<span class="hint" tabindex="0" data-tip="该页正文写入 records 的这个键。&#10;固定行为：取该页 plain_text 全文，每页产出一条记录；不支持选列或正则。">?</span></span>'+
-        '<input class="tin" id="pg_target" value="正文"></label>';
-    },
-    build:function(){
-      var target=tv('pg_target')||'正文';
-      return {extraction_mode:'complex',
-        records:{strategy:'one_per_page'},
-        fields:[{target:target,pipeline:[{op:'page_text'}]}]};
     }
   }
 };

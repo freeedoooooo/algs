@@ -74,23 +74,33 @@ def launch_existing(file_id, intent):
         # 聊天里每次发送抽取需求：先清除该资料之前的全部抽取结果与逐格记录，
         # 保留解析产物、规则库和入库绑定/业务数据，从解析结果重新走全过程。
         cleared = catalog.purge_extract_results_only(doc_id)
-        if cleared:
-            log.stage('extract',
-                      '已清除该资料之前的 {} 条抽取结果，从解析产物重新开始'.format(cleared),
-                      event='prior_results_cleared', file_id=doc_id, cleared=cleared)
         service.STATE.update(
             running=True, ready=False, error=None, steps=[], cases=[],
             started=time.time(), elapsed=0, params={}, warnings=[], logs=[],
             progress=5, stage='extract', rule=None, file_id=doc_id,
             task_id=doc_id, test_mode=False, extract_results=[], clarification=None)
-    load_planner.save_intent(doc_id, intent)
-    log.stage('extract', '资料 {} · 使用已有解析产物开始抽取'.format(doc_id),
-              event='existing_extract_start', file_id=doc_id)
-    logger.info('event=existing_extract_launch file_id=%s intent_%s',
-                doc_id, text_fingerprint(description))
-    threading.Thread(target=run_with_task_log,
-                     args=(log, _run, [], {}, log, task_ctx, intent, None, True),
-                     daemon=True).start()
+    # TaskLog 的回调 service._on_log 会再次获取 service.LOCK（普通 Lock 不可重入），
+    # 因此所有日志发射必须在锁外，否则第二次抽取清旧结果时请求线程会死锁。
+    try:
+        if cleared:
+            log.stage('extract',
+                      '已清除该资料之前的 {} 条抽取结果，从解析产物重新开始'.format(cleared),
+                      event='prior_results_cleared', file_id=doc_id, cleared=cleared)
+        load_planner.save_intent(doc_id, intent)
+        log.stage('extract', '资料 {} · 使用已有解析产物开始抽取'.format(doc_id),
+                  event='existing_extract_start', file_id=doc_id)
+        logger.info('event=existing_extract_launch file_id=%s intent_%s',
+                    doc_id, text_fingerprint(description))
+        threading.Thread(target=run_with_task_log,
+                         args=(log, _run, [], {}, log, task_ctx, intent, None, True),
+                         daemon=True).start()
+    except Exception as exc:
+        # 状态已在锁内置为 running，启动失败必须复位，避免页面永远卡在“处理中”。
+        with service.LOCK:
+            service.STATE.update(running=False, ready=False, stage='error',
+                                 error=str(exc))
+        logger.exception('event=existing_extract_launch_failed file_id=%s', doc_id)
+        raise
     return {'ok': True, 'count': 1, 'file_id': doc_id,
             'task_id': doc_id, 'warnings': []}
 
@@ -158,17 +168,19 @@ def _rule_parts(item, index, doc_id, description, reference_doc_ids=None,
 
 def _extract_one(doc_id, doc, tpl, log, prompt=None):
     started = time.perf_counter()
-    result_id, recs = service.run_extract(
+    data = service.run_extract(
         doc_id, force=True, rule_id=tpl['rule_id'], prompt=prompt,
         check_running=False)
+    result_id = data['extract_result_id']
+    records_n = int(data.get('records_n') or 0)
     gate = catalog.get_extract_result(result_id).get('gate_result') or {}
     log.ok('extract', '规则抽取完成：{} 条记录，门禁 {}'.format(
-        len(recs), gate.get('status') or 'passed'),
+        records_n, gate.get('status') or 'passed'),
            event='rule_extract_complete', file_id=doc_id,
            rule_id=tpl['rule_id'], extract_result_id=result_id,
-           records=len(recs), gate_status=gate.get('status') or 'passed',
+           records=records_n, gate_status=gate.get('status') or 'passed',
            elapsed_ms=int((time.perf_counter() - started) * 1000))
-    return result_id, recs
+    return result_id, records_n
 
 
 def _intent_for_rule(intent, index):
@@ -288,7 +300,7 @@ def _run(paths, params, log, task_ctx, intent, rule_generator, parsed=False):
                       event='extract_start', file_id=doc_id,
                       rule_id=tpl['rule_id'], rule_index=index,
                       rules=len(rules))
-            result_id, recs = _extract_one(
+            result_id, records_n = _extract_one(
                 doc_id, doc, tpl, log,
                 _intent_for_rule(intent, index - 1).get('description') or
                 _intent_for_rule(intent, index - 1).get('prompt'))
@@ -298,12 +310,12 @@ def _run(paths, params, log, task_ctx, intent, rule_generator, parsed=False):
                 table_intent=_intent_for_rule(intent, index - 1))
             summaries.append({'extract_result_id': result_id,
                               'rule_id': tpl['rule_id'], 'rule_name': tpl['name'],
-                              'records_n': len(recs), 'plan': plan})
+                              'records_n': records_n, 'plan': plan})
             log.ok('extract', '抽取完成：{} 条记录，规则 {}；规划 {}'.format(
-                len(recs), tpl['name'], plan['status']),
+                records_n, tpl['name'], plan['status']),
                 event='extract_complete', file_id=doc_id,
                 rule_id=tpl['rule_id'], extract_result_id=result_id,
-                records=len(recs), plan_status=plan['status'])
+                records=records_n, plan_status=plan['status'])
         catalog.set_state(doc_id, 'to_review', None)
         with service.LOCK:
             service.STATE['progress'] = 90

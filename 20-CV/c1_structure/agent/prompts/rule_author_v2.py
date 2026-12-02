@@ -25,6 +25,10 @@ _EXTRA_RULES = '''
    证照/表单的「标签:值」版式（同一份表单出一条记录）→task_shape=field_form, strategy=form_instances；
    多份同类表单每份一条→task_shape=repeated_forms, strategy=form_instances；
    key_value 仅用于「左列是键、右列是值」的两列表格，不用于标签值散布的文本表单。
+   禁止按页切分记录：不存在「每页一条」策略，同一份表单的所有字段只出一条记录；
+   整页正文用 page_text 算子写在表单字段里，不要靠记录策略按页展开。
+   task_shape 与 strategy 必须匹配：field_form/repeated_forms 只能用 form_instances，
+   table_records 用 row；声明 field_form 时必须恰好产出一条记录。
    表单策略必须声明 records.instance_selector={scope,source_ids}，source_ids 取文档地图中的区域 ID；
    表格策略必须声明 tables[].role=record_source，并在 records.source_ref 中引用对应表 ref。
 9. 自行判断每个字段的首个取值算子 pipeline[0].op：
@@ -32,6 +36,10 @@ _EXTRA_RULES = '''
    kv 算子必须写成 {op: kv, source: texts, label: {text: 标签词, match: contains},
    value: {direction: right|inline|below}, page: 页码}；label.text 是文档中的标签词（如"统一社会信用代码"），
    不是样本值；同行"标签：值"用 inline，标签右侧用 right，标签下一行用 below。不得写成 {op: kv, key: ...}。
+   标签后的值在同一列跨连续多行时（例如证照/说明文字里标签右侧的多行描述），必须用
+   value: {direction: right|below, collect: true, max_lines: N}（N 取 6~10），
+   系统按阅读顺序拼接同列连续行并保留每行锚点；不要只用单行 kv，也不要用 inline，
+   否则只能取到第一行或取空。没有固定标签、整块区域都是正文时才用 region_text。
 10. 参考样例值形态选择变换算子：千分位/货币→number(strip)，多余空格→trim，日期→date，固定格式→regex。
 11. 用户指定页码或页面区域时，使用文档地图里的 page/rect 生成 region；区域内文字用 region_text，
     表格用 tables[].region 或 block/kv 的 region 过滤。标签旁取值优先 kv，不要跨区域串值。

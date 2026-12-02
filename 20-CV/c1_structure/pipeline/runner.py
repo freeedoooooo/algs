@@ -44,6 +44,16 @@ def _blank_page(pno=1):
     }
 
 
+def _boxes_base_image(pg, case_abs):
+    """带框图底图：矫正空间必须配矫正图，否则旧产物仍退化到原图。"""
+    base = pg.get('source')
+    if pg.get('text_space') == 'rectified' and pg.get('rectified'):
+        candidate = os.path.normpath(os.path.join(case_abs, pg['rectified']))
+        if os.path.isfile(candidate):
+            return candidate
+    return os.path.normpath(os.path.join(case_abs, base)) if base else None
+
+
 def _maybe_resplit(raw, img_path, params, use_unwarp, log):
     """图片/扫描路线：填了人工列边界才重切；on 时坐标空间不一致，warn 跳过。"""
     lines = params.get('_column_lines')
@@ -252,11 +262,8 @@ def parse_one(src_path, case_abs, params=None, emit=None):
     # 每页带框 PNG（投影已在 hydrate 后就绪）
     multi_pdf = file_rec['kind'] == 'pdf' and len(pages) > 1
     for pg in pages:
-        src = pg.get('source')
-        if not src:
-            continue
-        img_path = os.path.join(case_abs, src)
-        if not os.path.isfile(img_path) or not pg.get('boxes'):
+        img_path = _boxes_base_image(pg, case_abs)
+        if not img_path or not os.path.isfile(img_path) or not pg.get('boxes'):
             continue
         boxes_rel = ('pages/p{}_boxes.png'.format(pg['page'])
                      if multi_pdf else config.BOXES_NAME)

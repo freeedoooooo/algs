@@ -13,6 +13,7 @@ from ..collect_logic.registry import OPS
 from ..collect_logic.spatial import normalize_rect
 
 REQUIRED_TOP = ('extraction_mode', 'fields')
+_RECORD_STRATEGIES = {'row', 'form_instances', 'key_value', 'group_by'}
 _ROW_OPS = {'eq', 'neq', 'contains', 'not_contains', 'empty', 'not_empty',
             'regex', 'date_between', 'date_overlaps', 'gt', 'gte', 'lt', 'lte'}
 
@@ -132,6 +133,10 @@ def validate_spec(spec):
     if not isinstance(records, dict):
         issues.append('records 须为对象')
         records = {}
+    strategy = records.get('strategy')
+    if strategy is not None and strategy not in _RECORD_STRATEGIES:
+        issues.append('records.strategy 非法: {}（须为 {} 之一）'.format(
+            strategy, '/'.join(sorted(_RECORD_STRATEGIES))))
     source_ref = records.get('source_ref')
     if source_ref and source_ref not in table_refs:
         issues.append('records.source_ref 未在 tables 中声明: {}'.format(source_ref))

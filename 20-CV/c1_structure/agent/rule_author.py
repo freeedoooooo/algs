@@ -162,6 +162,11 @@ def _validate_and_dry_run(spec, doc, label='生成规则'):
         logger.error('event=rule_dry_run_failed label=%s error=%s',
                      label, diag['error'])
         raise llm.LLMSchemaFail(label + '干跑失败：' + diag['error'])
+    task_shape = spec.get('task_shape')
+    if task_shape == 'field_form' and diag.get('records_n') != 1:
+        raise llm.LLMSchemaFail(
+            '{}形状不一致：field_form 须恰好 1 条记录，实际 {} 条'.format(
+                label, diag.get('records_n')))
     logger.info('event=rule_validation_complete label=%s fields=%s records=%s anchor_coverage=%s empty_fields=%s',
                 label, len(spec.get('fields') or []), diag.get('records_n'),
                 diag.get('anchor_coverage'), len(diag.get('empty_fields') or []))

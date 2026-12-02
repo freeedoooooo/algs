@@ -300,21 +300,13 @@ class RegionSelectionTest(unittest.TestCase):
         self.assertEqual(len(records), 1)
         self.assertEqual(records[0]['lineage']['金额'][0]['page'], 2)
 
-    def test_region_text_one_per_page_stays_on_current_page(self):
-        doc = {'pages': [
-            {'index': 1, 'size': [1000, 1000], 'space': 'source',
-             'texts': [{'text': '第一页',
-                        'box': [[100, 100], [300, 100], [300, 130], [100, 130]]}]},
-            {'index': 2, 'size': [1000, 1000], 'space': 'source',
-             'texts': [{'text': '第二页',
-                        'box': [[100, 100], [300, 100], [300, 130], [100, 130]]}]}],
-            'stitched_tables': []}
+    def test_one_per_page_strategy_removed(self):
+        doc = _table_doc()
         spec = {'spec_version': 2, 'records': {'strategy': 'one_per_page'},
-                'fields': [{'target': '内容', 'pipeline': [
-                    {'op': 'region_text', 'region': {'rect': [0, 0, 0.5, 0.2]}}]}]}
-        records = build_logic(doc, {'extraction_spec_json': spec})
-        self.assertEqual([r['values']['内容'] for r in records],
-                         ['第一页', '第二页'])
+                'fields': [{'target': '名称', 'pipeline': [
+                    {'op': 'cell', 'column': {'name': '名称'}}]}]}
+        with self.assertRaisesRegex(ValueError, '未知记录切分策略'):
+            build_logic(doc, {'extraction_spec_json': spec})
 
     def test_unique_selector_rejects_multiple_matching_tables(self):
         doc = _table_doc()
