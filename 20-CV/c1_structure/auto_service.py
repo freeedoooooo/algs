@@ -158,7 +158,7 @@ def _generated_rules(result):
 
 
 def _rule_parts(item, index, doc_id, description, reference_doc_ids=None,
-                used_names=None):
+                used_names=None, file_name=None):
     spec = item.spec if hasattr(item, 'spec') else item.get('spec') if isinstance(item, dict) else item
     schema = item.schema if hasattr(item, 'schema') else item.get('schema') if isinstance(item, dict) else None
     if not schema:
@@ -169,10 +169,17 @@ def _rule_parts(item, index, doc_id, description, reference_doc_ids=None,
     name = item.get('name') if isinstance(item, dict) else getattr(item, 'name', None)
     item_description = item.get('description') if isinstance(item, dict) \
         else getattr(item, 'description', None)
-    name = str(name or '').strip() or '自动规则-{}-{}'.format(
-        doc_id, int(time.time()) + index)
+    # 自动生成的规则名要能看出来源：模型没给名字时用「自动规则-资料ID-资料名」。
+    # 不用时间戳——同一资料重新抽取时靠递增后缀去重，语义仍可读。
+    name = str(name or '').strip()
+    if not name:
+        name = '自动规则-资料{}'.format(doc_id)
+        doc_name = str(file_name or '').strip()
+        if doc_name:
+            name += '-' + doc_name
+    name = name[:128]
     used_names = used_names if used_names is not None else set()
-    base, suffix = name, 2
+    base, suffix = name[:120], 2  # name 列 varchar(128)，留位给重名后缀
     while name in used_names:
         name = '{}-{}'.format(base, suffix)
         suffix += 1
@@ -293,7 +300,8 @@ def _run(paths, params, log, task_ctx, intent, rule_generator, parsed=False):
                 parts = _rule_parts(
                     item, index, doc_id,
                     intent.get('description') or intent.get('prompt') or '',
-                    reference_ids or None, used_names)
+                    reference_ids or None, used_names,
+                    file_name=f.get('name') if f else None)
                 spec = parts['extraction_spec_json'] or {}
                 if not spec or spec.get('_stub') or not (spec.get('fields') or []):
                     log.warn('rule', '第{}条规则为空，已跳过'.format(index + 1),

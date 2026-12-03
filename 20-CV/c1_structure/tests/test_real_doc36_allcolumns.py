@@ -106,16 +106,20 @@ class RealDoc36AllColumnsTest(unittest.TestCase):
         """回归：真实 doc_36 的单条 GenerationResult 不再被判零候选而丢弃。"""
         from c1_structure import auto_service
         from c1_structure.agent import rule_author
+        from c1_structure.store import catalog
         spec = _real_spec()
         diag = validate.dry_run(spec, self.doc)
         self.assertIsNone(diag.get('error'))
         generated = rule_author._finalize(
-            spec, diag, None, None, {'mode': 'natural'}, 'test-real-doc36',
-            name='公司股东权益变动表-股东投入资本')
+            spec, diag, None, None, {'mode': 'natural'}, 'test-real-doc36')
         items = auto_service._generated_rules(generated)
         self.assertEqual(1, len(items))
+        file = catalog.get_file(DOC_ID)
         parts = auto_service._rule_parts(
-            items[0], 0, DOC_ID, USER_PROMPT, used_names=set())
+            items[0], 0, DOC_ID, USER_PROMPT, used_names=set(),
+            file_name=(file or {}).get('name'))
+        self.assertEqual('自动规则-资料{}-{}'.format(DOC_ID, file['name'])[:128],
+                         parts['name'])
         saved = parts['extraction_spec_json']
         self.assertEqual('股东投入资本',
                          saved['records']['row_filter']['where'][0]['value'])

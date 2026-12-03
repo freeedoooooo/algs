@@ -84,6 +84,10 @@ class AutoServiceTests(unittest.TestCase):
         self._run({'status': 'ready', 'message': 'ready'})
         auto_service.service.launch_load.assert_not_called()
         auto_service.catalog.create_binding.assert_not_called()
+        auto_service.catalog.create_rule.assert_called_once()
+        self.assertEqual(
+            '自动规则-资料1-a.pdf',
+            auto_service.catalog.create_rule.call_args.kwargs['name'])
         auto_service.service.run_extract.assert_called_once_with(
             1, force=True, rule_id=7, prompt='设备巡检表', check_running=False)
         auto_service.load_planner.plan_for_extract_result.assert_called_once_with(
@@ -508,6 +512,47 @@ class LaunchExistingCleanupTests(unittest.TestCase):
         self.assertFalse(auto_service.service.STATE['running'])
         self.assertEqual('error', auto_service.service.STATE['stage'])
         self.assertIn('意图保存失败', auto_service.service.STATE['error'])
+
+
+class AutoRuleNameTests(unittest.TestCase):
+    """自动规则名要能看出来源，且满足 name varchar(128) 唯一约束。"""
+
+    def setUp(self):
+        self.item = SimpleNamespace(
+            spec={'fields': [{'target': '字段'}]},
+            schema={'fields': [{'name': '字段'}]})
+
+    def _name(self, **kwargs):
+        return auto_service._rule_parts(
+            self.item, 0, 36, '抽取股东投入资本', **kwargs)['name']
+
+    def test_name_contains_doc_id_and_file_name(self):
+        self.assertEqual('自动规则-资料36-报表.pdf',
+                         self._name(file_name='报表.pdf'))
+
+    def test_name_without_file_name_still_has_doc_id(self):
+        self.assertEqual('自动规则-资料36', self._name())
+
+    def test_duplicate_name_gets_increment_suffix(self):
+        used = {'自动规则-资料36-报表.pdf'}
+        self.assertEqual('自动规则-资料36-报表.pdf-2',
+                         self._name(file_name='报表.pdf', used_names=used))
+        used.add('自动规则-资料36-报表.pdf-2')
+        self.assertEqual('自动规则-资料36-报表.pdf-3',
+                         self._name(file_name='报表.pdf', used_names=used))
+
+    def test_long_file_name_is_truncated_to_fit_column(self):
+        name = self._name(file_name=('很长的资料名称' * 30) + '.pdf')
+        self.assertLessEqual(len(name), 128)
+        self.assertTrue(name.startswith('自动规则-资料36-'))
+
+    def test_model_provided_name_is_preserved(self):
+        named = SimpleNamespace(name='公司股东权益变动表上半年数据',
+                                spec=self.item.spec, schema=self.item.schema)
+        parts = auto_service._rule_parts(
+            named, 0, 36, '抽取股东投入资本', file_name='报表.pdf')
+        self.assertEqual('公司股东权益变动表上半年数据', parts['name'])
+        self.assertEqual('抽取股东投入资本', parts['description'])
 
 
 class GeneratedRulesNormalizationTests(unittest.TestCase):
