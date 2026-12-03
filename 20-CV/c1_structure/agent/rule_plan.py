@@ -10,7 +10,7 @@ import re
 
 from .. import collect
 from ..collect_logic.selection import select_candidates
-from .document_map import table_source_id
+from .document_map import table_id_of
 
 
 def normalize_refs(spec):
@@ -92,6 +92,61 @@ def _page_table_title(doc, page_no):
     return ''
 
 
+def generalize_source_ids(spec, doc):
+    """把 tables[] 的物理地址改成语义 match 条件（人工泛化入口，纯函数）。
+
+    对每个 tables[] 条目：
+      - 若含 source_id/source_ids，用其在 doc 上实际命中的表生成语义条件；
+      - 表名从表标题或页面标题提取，写成 context_contains（比 title_contains
+        更可靠，标题常在正文而非 table.title 字段）；
+      - 已有 header_contains 等 match 条件保留，与表名用 all 组合；
+      - 移除 source_id/source_ids/region，得到不依赖页码的通用规则。
+
+    原地修改 spec，返回说明列表。无法解析出表名时保留原条目不动，避免生成
+    空条件导致选表失效。
+    """
+    repairs = []
+    if not isinstance(spec, dict) or not doc:
+        return repairs
+    for sel in spec.get('tables') or []:
+        if not isinstance(sel, dict):
+            continue
+        sid = sel.get('source_id')
+        sids = sel.get('source_ids')
+        if not sid and not isinstance(sids, list):
+            continue
+        wanted = {str(s) for s in (sids or [sid]) if s}
+        if not wanted:
+            continue
+        # 按地址取实际命中表，提取标题核心名（不依赖 select_candidates 的
+        # 嵌套 match 逻辑，直接用 document_map 的候选表地址比对）。
+        titles = []
+        from .document_map import table_id_of
+        from .. import collect
+        for table, scope, ti, page in collect._candidate_tables(doc):
+            if table_id_of(table, scope, ti, page) not in wanted:
+                continue
+            core = _table_core_title(table.get('title')) or _page_table_title(doc, page)
+            if core and core not in titles:
+                titles.append(core)
+        if not titles:
+            repairs.append('地址 {} 未能提取表名，保留原样'.format(sorted(wanted)))
+            continue
+        old_match = sel.get('match') if isinstance(sel.get('match'), dict) else {}
+        conditions = []
+        for title in titles:
+            conditions.append({'context_contains': title})
+        # 已有语义条件作为附加约束（用 all 组合，避免丢掉 header_contains）。
+        if old_match:
+            conditions.append(dict(old_match))
+        sel['match'] = conditions[0] if len(conditions) == 1 else {'all': conditions}
+        for key in ('source_id', 'source_ids', 'region', 'index'):
+            sel.pop(key, None)
+        repairs.append('地址 {} → 语义 match {}'.format(
+            sorted(wanted), sel['match']))
+    return repairs
+
+
 def normalize_multi_table_sources(spec, doc=None):
     """跨页同构表被写成多个同 ref 的 record_source 条目时，合并为单选择器。
 
@@ -140,13 +195,13 @@ def normalize_multi_table_sources(spec, doc=None):
 
     source_ids = []
     if doc:
-        from .document_map import table_source_id
+        from .document_map import table_id_of
         from ..collect_logic.selection import select_candidates
         seen = set()
         picked = []
         for sel in tables:
             for table, scope, ti, page in select_candidates(doc, sel):
-                sid = table_source_id(scope, ti, page)
+                sid = table_id_of(table, scope, ti, page)
                 if sid not in seen:
                     seen.add(sid)
                     title = _table_core_title(table.get('title')) \
@@ -248,7 +303,7 @@ def _resolve_table_sources(doc, spec, document_map):
         if not chosen:
             continue
         table, scope, ti, page = chosen[0]
-        source_id = table_source_id(scope, ti, page)
+        source_id = table_id_of(table, scope, ti, page)
         resolved = document_map.resolve(source_id)
         sources.append({
             'ref': str(sel.get('ref') or 'main'),

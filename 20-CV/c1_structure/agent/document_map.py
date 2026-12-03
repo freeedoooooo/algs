@@ -61,9 +61,22 @@ def parse_fingerprint(doc, source_sha256=None, parse_params=None,
 
 
 def table_source_id(scope, index, page):
+    """按序号派生表地址（早期 parse.json 未固化字段时的确定性计算）。"""
     if scope == 'page':
         return 'p{}:t{}'.format(page, index + 1)
     return 's{}'.format(index + 1)
+
+
+def table_id_of(table, scope, index, page):
+    """表的权威物理地址：优先读 parse.json 固化字段，否则按序号派生。
+
+    固化字段由 adapter 在生成标准 JSON 时写入（p{n}:t{i} / s{n}），
+    是唯一权威来源；派生分支仅服务未回填的历史 doc / 测试 fixture，
+    两者对同一张表给出相同 ID。
+    """
+    if isinstance(table, dict) and table.get('source_id'):
+        return str(table['source_id'])
+    return table_source_id(scope, index, page)
 
 
 def _table_bbox(table):
@@ -122,10 +135,10 @@ class DocumentMap:
     def _build(self):
         for page in self.doc.get('pages') or []:
             page_no = int(page.get('index') or 1)
-            page_id = 'p{}'.format(page_no)
+            page_id = str(page.get('source_id') or 'p{}'.format(page_no))
             page_size = page.get('size') or [0, 0]
-            table_ids = ['p{}:t{}'.format(page_no, i)
-                         for i in range(1, len(page.get('tables') or []) + 1)]
+            table_ids = [table_id_of(t, 'page', i, page_no)
+                         for i, t in enumerate(page.get('tables') or [], 1)]
             resource = {
                 'id': page_id, 'source_kind': 'page', 'index': page_no,
                 'page': page_no, 'space': page.get('space') or 'source',
@@ -160,7 +173,8 @@ class DocumentMap:
                 region_text = '\n'.join(str(line.get('text') or '')
                                         for line in page.get('texts') or [])
             region = {
-                'id': 'p{}:g1'.format(page_no), 'source_kind': 'region',
+                'id': str(page.get('region_id') or 'p{}:g1'.format(page_no)),
+                'source_kind': 'region',
                 'page': page_no, 'space': page.get('space') or 'source',
                 'bbox': [0, 0, page_size[0], page_size[1]],
                 'text': region_text,
@@ -179,7 +193,7 @@ class DocumentMap:
             self._add_table(table, 'stitched', si, first_page, None)
 
     def _add_table(self, table, scope, index, page, page_doc):
-        table_id = table_source_id(scope, index - 1, page)
+        table_id = table_id_of(table, scope, index - 1, page)
         rows = table.get('rows') or []
         headers = table.get('headers') or []
         space = ((table.get('coord') or {}).get('space')

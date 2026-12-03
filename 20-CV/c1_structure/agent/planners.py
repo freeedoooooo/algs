@@ -4,13 +4,13 @@ import copy
 from .. import collect
 from ..collect_logic._common import box_to_bbox
 from . import semantic
-from .document_map import table_source_id
+from .document_map import table_id_of
 
 
 def find_table(doc, source_id):
     for cand in collect._candidate_tables(doc or {}):
         table, scope, index, page = cand
-        if table_source_id(scope, index, page) == source_id:
+        if table_id_of(table, scope, index, page) == source_id:
             return cand
     return None
 

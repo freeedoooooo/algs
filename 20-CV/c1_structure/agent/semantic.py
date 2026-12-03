@@ -15,7 +15,7 @@ from .. import collect
 from ..collect_logic._common import as_text
 from ..collect_logic.selection import table_context_texts
 from ..collect_logic.temporal import extract_temporal_markers, parse_period
-from .document_map import build_document_map, table_source_id
+from .document_map import build_document_map, table_id_of
 
 _TABLE_NOUN = re.compile(r'表|报表|清单|明细|台账|记录')
 _FIELD_STOP = {
@@ -144,7 +144,7 @@ def profile_tables(doc, *, document_map=None):
             temporal.extend(extract_temporal_markers(value))
         profiles.append({
             'ref': 't{}'.format(index + 1),
-            'id': table_source_id(scope, ti, page),
+            'id': table_id_of(table, scope, ti, page),
             'index': index + 1, 'scope': scope, 'page': page,
             'title': as_text(table.get('title')),
             'context': context, 'scope_label': '范围未注明',

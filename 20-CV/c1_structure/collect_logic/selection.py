@@ -2,7 +2,7 @@
 import re
 
 from .. import collect
-from ..agent.document_map import table_source_id
+from ..agent.document_map import table_id_of
 from ._common import as_text, box_to_bbox, pick_column
 from .spatial import table_in_region
 from .temporal import extract_temporal_markers
@@ -145,10 +145,10 @@ def select_candidates(doc, selector):
     if isinstance(source_ids, list) and source_ids:
         wanted = {str(s) for s in source_ids}
         picked = [c for c in cands
-                  if table_source_id(c[1], c[2], c[3]) in wanted]
+                  if table_id_of(c[0], c[1], c[2], c[3]) in wanted]
     elif source_id:
         picked = [c for c in cands
-                  if table_source_id(c[1], c[2], c[3]) == source_id]
+                  if table_id_of(c[0], c[1], c[2], c[3]) == source_id]
     elif isinstance(idx, int) and not isinstance(idx, bool):
         picked = [cands[idx - 1]] if 1 <= idx <= len(cands) else []
     elif selector.get('header_contains'):

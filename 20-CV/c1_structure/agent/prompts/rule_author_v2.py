@@ -51,11 +51,18 @@ _EXTRA_RULES = '''
 12. 参考附件仅用于理解字段语义、版式和取值方式；最终 spec 的表 ref、页码和区域必须来自主文档，
     不得把参考附件中的 ref 混入规则，也不得为参考附件生成抽取结果。
 13. 规则不包含版本号、数据库表名、物理列映射或入库绑定；只描述中文逻辑字段与 extraction_spec_json。
-14. tables[].match 支持 header_contains/title_contains/context_contains/first_column_contains/row_contains
-   及对应 *_regex，可用 {all:[...]} 组合；不要保存仅对本次文档有效的表序号。
-   match/region/index 等选表字段必须直接写在 tables[] 这一层，禁止写成 {selector:{match:...}} 嵌套形式，
-   嵌套写法不会被执行器识别，会导致选表失败。同一文档有多张同构表时，
-   tables[] 必须带 region.page 按页码消歧，确保唯一命中目标表。
+14. 选表有两种方式，二选一：
+   ①精确地址：tables[].source_id="p{页}:t{表序}"（页码、表序均从 1 起，如 p1:t1），
+     来自文档地图里表的 id；要一次取多张表用 source_ids:["p1:t1","p2:t1"]。
+     自动生成的规则优先用此方式，定位最准。多条 source_id 时只声明一个 tables[] 条目、
+     一个 role=record_source，不要为每个地址写一条 tables[]（会触发 ref 重复校验）。
+   ②语义泛化：tables[].match 支持 header_contains/title_contains/context_contains/
+     first_column_contains/row_contains 及 *_regex，可用 {all:[...]} 组合，
+     适合人工把规则改成跨文档通用形式。注意 title_contains 依赖表标题字段，
+     表格标题常在正文里，此时用 context_contains 更可靠。
+   match/region/index/source_id/source_ids 等选表字段必须直接写在 tables[] 这一层，
+   禁止写成 {selector:{match:...}} 嵌套形式，嵌套写法不会被执行器识别，会导致选表失败。
+   同一文档有多张同构表且用语义方式时，tables[] 带 region.page 按页码消歧。
 15. records.row_filter 可选，三种写法互斥，禁止混用：
     ①期间块 {kind:"period_block", period:{start:"YYYY-MM-DD",end:"YYYY-MM-DD"}, label_column:{index:1}}；
     ②起止行 {kind:"range", start:{op,column,value}, end:{op,column,value}}；

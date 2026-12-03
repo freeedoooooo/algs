@@ -31,6 +31,15 @@ test('抽取规则台账对齐统一按钮、空状态与说明列', () => {
   assert.match(css, /#rows \.desc\{display:block;max-width:100%;min-width:0/);
 });
 
+test('规则编辑器提供物理地址转语义匹配的泛化入口', () => {
+  const html = fs.readFileSync(path.join(root, 'web', 'extract.html'), 'utf8');
+  const js = fs.readFileSync(path.join(root, 'web', 'extract.js'), 'utf8');
+  assert.match(html, /id="generalizeBtn"/);
+  assert.match(js, /generalizeBtn\.onclick/);
+  assert.match(js, /\/api\/extract-rules\/generalize/);
+  assert.match(js, /source_id\|\|t\.source_ids/);
+});
+
 test('处理页按抽取模式展示中文名称并兼容历史规则', () => {
   const js = fs.readFileSync(path.join(root, 'web', 'process.js'), 'utf8');
   assert.match(js, /row\('抽取模式',pfExtractionMode\(mapping\)\)/);

@@ -145,6 +145,11 @@
           <span class="hint" tabindex="0" data-tip="生成配置会覆盖下方 JSON；生成后仍可手动微调。&#10;新规则使用 extraction_mode=complex；保存直接更新规则，已有结果不受影响。&#10;此处不做算子级校验，写错算子会在抽取时报错。">?</span></span>
         <div class="flab" style="margin-top:10px">配置预览</div>
         <textarea class="tin jsonarea" id="jsonspec" spellcheck="false" placeholder='{"extraction_mode":"complex","tables":[],"records":{"strategy":"row"},"fields":[]}'></textarea>
+        <div style="margin-top:6px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <button type="button" class="btn mini ghost" id="generalizeBtn"
+                  title="把 tables 的物理地址 p1:t1 改成语义匹配条件，便于同一规则用于同类文档">泛化为通用规则</button>
+          <span class="hint" tabindex="0" data-tip="需要一份样本文档来提取表名：填该文档的 ID（资料页地址里的数字）。&#10;转换只修改上方 JSON，不立即保存；确认无误后再点保存。&#10;原规则不受影响，已有抽取结果继续使用自己的快照。">?</span>
+        </div>
       </div>
       <div class="fsec" id="smartSec" hidden>
         <div class="tplform smartform">

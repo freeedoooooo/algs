@@ -27,6 +27,7 @@ DB 不可用显式 503/failed，不降级。
 审计/file:// 用 export_artifacts.py。解析逻辑在 pipeline/，报告在 parse_report/。
 """
 import base64
+import copy
 import importlib
 import json
 import logging
@@ -718,6 +719,29 @@ async def api_rule_patch(rule_id: int, request: Request):
 def api_rule_del(rule_id: int):
     _load('store.catalog').delete_rule(rule_id)
     return {'ok': True}
+
+
+@app.post('/api/extract-rules/generalize')
+async def api_rule_generalize(request: Request):
+    """人工泛化入口：把规则里的物理地址 source_id/source_ids 改成语义 match。
+
+    需要一份样本文档（doc_id）来提取表名上下文；转换是纯函数，不改库，
+    返回泛化后的 spec 与逐条说明，由前端展示并让用户确认后再保存。
+    """
+    from .agent import rule_plan
+    body = await _json_body(request)
+    spec = body.get('spec')
+    doc_id = body.get('doc_id')
+    if not isinstance(spec, dict):
+        raise store_errors.BadRequest('spec 须为 JSON 对象')
+    if doc_id is None:
+        raise store_errors.BadRequest('请指定用于提取表名的样本文档 doc_id')
+    doc = _load('store.content').get_extract(int(doc_id))
+    if not doc:
+        raise store_errors.NotFound('样本文档不存在')
+    work = copy.deepcopy(spec)
+    repairs = rule_plan.generalize_source_ids(work, doc)
+    return {'ok': True, 'spec': work, 'repairs': repairs}
 
 
 # ---- Agent 规则生成（P0）----

@@ -275,6 +275,7 @@ def _page_map(page, page_tables):
 
 def doc_to_context(doc, budget=DEFAULT_BUDGET, query=None):
     """c1-structure 信封 → 旧版上下文键 + document_map；纯函数，不改输入。"""
+    from .document_map import table_id_of
     doc = doc or {}
     pages = doc.get('pages') or []
     cands = collect._candidate_tables(doc)
@@ -282,8 +283,7 @@ def doc_to_context(doc, budget=DEFAULT_BUDGET, query=None):
     table_meta = {}
     page_tables = {p.get('index'): [] for p in pages}
     for t, scope, ti, page_default in cands:
-        table_id = 'p{}.t{}'.format(page_default, ti) if scope == 'page' \
-            else 'stitched.t{}'.format(ti)
+        table_id = table_id_of(t, scope, ti, page_default)
         headers = [str(h or '') for h in (t.get('headers') or [])]
         rows = t.get('rows') or []
         picked = _sample_indexes(len(rows))
@@ -298,7 +298,7 @@ def doc_to_context(doc, budget=DEFAULT_BUDGET, query=None):
             page_tables[page_default].append((table_id, t))
 
     for si, t in enumerate(doc.get('stitched_tables') or []):
-        table_id = 'stitched.t{}'.format(si)
+        table_id = table_id_of(t, 'stitched', si, None)
         for part in t.get('parts') or []:
             if part.get('page') in page_tables:
                 page_tables[part['page']].append((table_id, t))

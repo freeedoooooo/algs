@@ -3,7 +3,7 @@
 passthrough 每表每行一条记录，键为表头原文，lineage 逐格保留 1:N 锚点。
 被并入跨页合并表的逐页表跳过，避免重复计数。
 """
-from .agent.document_map import build_document_map, table_source_id
+from .agent.document_map import build_document_map, table_id_of
 
 
 def _keys(headers):
@@ -26,7 +26,7 @@ def _anchor(scope, t, ti, cells, r, c, value, page_default,
             mini = {'pages': [], 'stitched_tables': [t]}
         document_map = build_document_map(mini)
     source_id = '{}:r{}:c{}'.format(
-        table_source_id(scope, ti, page_default), r + 1, c + 1)
+        table_id_of(t, scope, ti, page_default), r + 1, c + 1)
     return document_map.anchor(source_id, raw_text=value)
 
 

@@ -508,7 +508,7 @@ class DocumentMapTest(unittest.TestCase):
         self.assertEqual(table['neighbors']['below'], 'p1.x0')
         page = ctx['document_map']['pages'][0]
         self.assertEqual(page['regions'][0]['ref'], 'p1.b0')
-        self.assertEqual(page['regions'][1]['ref'], 'p1.t0')
+        self.assertEqual(page['regions'][1]['ref'], 'p1:t1')
         self.assertIn('文档地图', context.render_context(ctx))
 
     def test_table_role_layout_block_is_not_extraction_table(self):
@@ -522,7 +522,7 @@ class DocumentMapTest(unittest.TestCase):
                    ctx['document_map']['pages'][0]['regions']}
         self.assertEqual('block', regions['p1.b2']['kind'])
         self.assertEqual('table', regions['p1.b2']['role'])
-        self.assertEqual(['p1.t0'], [t['id'] for t in ctx['tables']])
+        self.assertEqual(['p1:t1'], [t['id'] for t in ctx['tables']])
         self.assertEqual('p1.b2', ctx['tables'][0]['neighbors']['above'])
 
     def test_representative_first_middle_last_rows(self):

@@ -127,6 +127,25 @@ def _blocks(layout):
             for b in layout or []]
 
 
+def _stamp_ids(pages, stitched_tables):
+    """在标准 parse.json 上固化文档物理地址（唯一落点，早于任何下游消费）。
+
+    p{n}        页
+    p{n}:g1     页级区域
+    p{n}:t{i}   逐页表（i 从 1 起，按页内表顺序）
+    s{n}        跨页合并表（n 从 1 起）
+    单元格/行的地址由表格地址 + :r{row}:c{col} 组合，无需单独固化。
+    """
+    for pg in pages or []:
+        page_no = pg.get('index') or 1
+        pg['source_id'] = 'p{}'.format(page_no)
+        pg['region_id'] = 'p{}:g1'.format(page_no)
+        for ti, table in enumerate(pg.get('tables') or [], 1):
+            table['source_id'] = 'p{}:t{}'.format(page_no, ti)
+    for si, table in enumerate(stitched_tables or [], 1):
+        table['source_id'] = 's{}'.format(si)
+
+
 def adapt(rec):
     """内部文件信封（已 hydrate）→ c1-structure。纯函数，不改输入。"""
     from . import paddle, pdfplumber, plain
@@ -139,6 +158,8 @@ def adapt(rec):
             pages.append(paddle.page(pg))
         else:
             pages.append(pdfplumber.page(pg))
+    stitched_tables = [dict(t) for t in (rec.get('stitched_tables') or [])]
+    _stamp_ids(pages, stitched_tables)
     return {
         'schema': SCHEMA,
         'file': {'name': rec.get('file'), 'kind': kind,
@@ -146,5 +167,5 @@ def adapt(rec):
                  'page_count': rec.get('page_count', 1)},
         'params': rec.get('params_snapshot') or {},
         'pages': pages,
-        'stitched_tables': rec.get('stitched_tables') or [],
+        'stitched_tables': stitched_tables,
     }

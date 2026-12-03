@@ -212,6 +212,31 @@ genJson.onclick=function(){
   jsonspec.value=JSON.stringify(spec,null,2);
 };
 
+var generalizeBtn=document.getElementById('generalizeBtn');
+if(generalizeBtn) generalizeBtn.onclick=function(){
+  emsg.textContent='';
+  var spec;
+  try{ spec=JSON.parse(jsonspec.value); }
+  catch(e){ emsg.textContent='JSON 语法错误：'+e.message; return; }
+  if(!spec||typeof spec!=='object'||Array.isArray(spec)){
+    emsg.textContent='抽取定义须为 JSON 对象'; return;
+  }
+  var hasAddr=(spec.tables||[]).some(function(t){
+    return t&&(t.source_id||t.source_ids);
+  });
+  if(!hasAddr){ emsg.textContent='当前配置没有物理地址（source_id/source_ids），无需泛化'; return; }
+  var docId=window.prompt('请输入用于提取表名的样本文档 ID（资料页地址中的数字）：','');
+  if(docId===null||!String(docId).trim()) return;
+  if(!/^\d+$/.test(String(docId).trim())){ emsg.textContent='文档 ID 须为数字'; return; }
+  api('POST','/api/extract-rules/generalize',{
+    spec:spec, doc_id:Number(docId)
+  }).then(function(j){
+    jsonspec.value=JSON.stringify(j.spec,null,2);
+    var reps=(j.repairs||[]).join('\n');
+    if(reps) window.alert('泛化完成：\n'+reps+'\n\n已填入上方配置，确认后请点保存。');
+  }).catch(function(e){ emsg.textContent=e.message; });
+};
+
 function api(method,url,body){
   var opt={method:method,headers:{}};
   if(body!==undefined){
