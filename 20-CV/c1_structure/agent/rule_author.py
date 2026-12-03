@@ -161,6 +161,17 @@ def _validate_and_dry_run(spec, doc, label='生成规则', allow_empty=False):
                    details=op_repairs)
         logger.info('event=rule_pipeline_ops_normalized label=%s repairs=%s',
                     label, ' | '.join(op_repairs))
+    # 跨页同构表：LLM 常按页写多个同 ref 的 record_source 条目，触发 ref 重复
+    # 与多 record_source 校验。引擎支持单选择器命中多表逐行遍历，这里在校验前
+    # 归一成引擎认的形状（合并条目 + 按列名对齐字段），避免整单失败。
+    from .rule_plan import normalize_multi_table_sources
+    src_repairs = normalize_multi_table_sources(spec, doc)
+    if src_repairs:
+        emit_event('info', 'rule', 'rule_multi_table_sources_normalized',
+                   '跨页同构表条目已合并', repairs=len(src_repairs),
+                   details=src_repairs)
+        logger.info('event=rule_multi_table_sources_normalized label=%s repairs=%s',
+                    label, ' | '.join(src_repairs))
     issues = _generated_spec_issues(spec)
     if issues:
         emit_event('warn', 'rule', 'rule_static_validation_failed',

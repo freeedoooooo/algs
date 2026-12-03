@@ -6,6 +6,7 @@
 records.row_filter，实例策略来自 records.strategy。缺失信息返回澄清，不现场推断。
 """
 import copy
+import re
 
 from .. import collect
 from ..collect_logic.selection import select_candidates
@@ -64,6 +65,133 @@ def normalize_table_selectors(spec):
         if 'value' in nested and 'source_id' not in sel:
             sel['source_id'] = nested['value']
             repairs.append('tables[{}].selector.value 提升至顶层 source_id'.format(i))
+    return repairs
+
+
+def _table_core_title(title):
+    """从表标题提取可比对的核心名：去年份前缀与（续)/（续表）后缀。"""
+    text = str(title or '').strip()
+    text = re.sub(r'^\d{4}\s*年?度?', '', text)
+    text = re.sub(r'[（(]续[表]?[）)]\s*$', '', text)
+    return text.strip()
+
+
+def _page_table_title(doc, page_no):
+    """从页面文本里取表格标题候选：以「表」或（续）结尾的短文本。"""
+    pages = doc.get('pages') or []
+    page = next((p for p in pages if p.get('index') == page_no), None)
+    if not page:
+        return ''
+    pattern = re.compile(r'(表|[）)])\s*$')
+    for item in page.get('texts') or []:
+        text = str(item.get('text') if isinstance(item, dict) else item).strip()
+        if 4 <= len(text) <= 40 and '表' in text and pattern.search(text):
+            core = _table_core_title(text)
+            if core:
+                return core
+    return ''
+
+
+def normalize_multi_table_sources(spec, doc=None):
+    """跨页同构表被写成多个同 ref 的 record_source 条目时，合并为单选择器。
+
+    LLM 面对「取某表全部行」且该表跨页时，倾向按页写多个 tables[] 条目：
+    同一个 ref、都标 role=record_source、用 region.page 区分，于是触发
+    「ref 重复」「只能声明一个 record_source」两条静态校验。引擎本身支持
+    一个选择器命中多表逐行遍历，故这里把这类意图归一成引擎认的形状。
+
+    触发条件（严格，避免误伤真正的多表规则）：
+      - tables >= 2 且 ref 全相同；
+      - 其中 >= 2 条目标 role=record_source；
+      - records.source_ref 未声明或指向该 ref。
+
+    动作：
+      - 用 doc 把每条 region 解析为物理地址 source_id（p1:t1 形式，1 起）；
+      - 按表标题核心名聚类，只保留与"最宽表"（列数最多）同名的一组，
+        排除母公司表等不同表（列数/列序都不同，强行对齐会错位）；
+      - tables 合并为 1 条，用 source_ids 精确命中这些表，去掉 region /
+        unique / match；无 doc 时退回 match 的 any 组合（保持旧行为）；
+      - fields 的 cell.source 移除，使其按当前行所属表取值；
+      - cell.column 由 index 改为按字段 target 的 name 精确匹配 —— 以最宽
+        表表头为基准，其他表对不上的列留空，避免 header_contains 在粘连
+        表头上把多个字段命中同一列。
+
+    原地修改 spec 并返回修正说明列表。
+    """
+    repairs = []
+    if not isinstance(spec, dict):
+        return repairs
+    tables = spec.get('tables')
+    if not isinstance(tables, list) or len(tables) < 2:
+        return repairs
+    if not all(isinstance(t, dict) for t in tables):
+        return repairs
+    refs = [str(t.get('ref') or 'main') for t in tables]
+    if len(set(refs)) != 1:
+        return repairs
+    ref = refs[0]
+    source_pos = [i for i, t in enumerate(tables)
+                  if t.get('role') == 'record_source']
+    if len(source_pos) < 2:
+        return repairs
+    records = spec.get('records') if isinstance(spec.get('records'), dict) else {}
+    if records.get('source_ref') and str(records['source_ref']) != ref:
+        return repairs
+
+    source_ids = []
+    if doc:
+        from .document_map import table_source_id
+        from ..collect_logic.selection import select_candidates
+        seen = set()
+        picked = []
+        for sel in tables:
+            for table, scope, ti, page in select_candidates(doc, sel):
+                sid = table_source_id(scope, ti, page)
+                if sid not in seen:
+                    seen.add(sid)
+                    title = _table_core_title(table.get('title')) \
+                        or _page_table_title(doc, page)
+                    picked.append((sid, table, title))
+        if picked:
+            # 以列数最多的表为基准，按标题核心名过滤掉不同表（如母公司表）。
+            widest = max(picked, key=lambda x: len(x[1].get('headers') or []))
+            core = widest[2]
+            if core:
+                picked = [x for x in picked if x[2] == core]
+            source_ids = [sid for sid, _, _ in picked]
+
+    merged = {k: v for k, v in tables[0].items()
+              if k not in ('region', 'unique', 'match', 'source_ids')}
+    merged['ref'] = ref
+    merged['role'] = 'record_source'
+    if source_ids:
+        merged['source_ids'] = source_ids
+        repairs.append('同 ref 条目按物理地址合并：{}'.format(','.join(source_ids)))
+    else:
+        matches = [t.get('match') for t in tables
+                   if isinstance(t.get('match'), dict)]
+        common = matches[0] if matches and all(m == matches[0] for m in matches) \
+            else ({'any': matches} if matches else None)
+        if common is not None:
+            merged['match'] = common
+        repairs.append('{} 个同 ref 表条目合并为单选择器'.format(len(tables)))
+    spec['tables'] = [merged]
+
+    for field in spec.get('fields') or []:
+        if not isinstance(field, dict):
+            continue
+        target = str(field.get('target') or '')
+        for step in field.get('pipeline') or []:
+            if not isinstance(step, dict) or step.get('op') != 'cell':
+                continue
+            src = step.get('source')
+            if src is not None and str(src) != ref:
+                continue
+            col = step.get('column')
+            if isinstance(col, dict) and col.get('index') is not None and target:
+                step['column'] = {'name': target}
+                repairs.append('{} 列定位改为按列名精确匹配'.format(target))
+            step.pop('source', None)
     return repairs
 
 

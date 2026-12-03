@@ -141,7 +141,12 @@ def select_candidates(doc, selector):
     cands = collect._candidate_tables(doc)
     idx = selector.get('index')
     source_id = selector.get('source_id') or (selector.get('selector') or {}).get('value')
-    if source_id:
+    source_ids = selector.get('source_ids')
+    if isinstance(source_ids, list) and source_ids:
+        wanted = {str(s) for s in source_ids}
+        picked = [c for c in cands
+                  if table_source_id(c[1], c[2], c[3]) in wanted]
+    elif source_id:
         picked = [c for c in cands
                   if table_source_id(c[1], c[2], c[3]) == source_id]
     elif isinstance(idx, int) and not isinstance(idx, bool):
