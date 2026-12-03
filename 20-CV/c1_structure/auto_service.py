@@ -138,12 +138,22 @@ def _wants_multiple_rules(intent):
 
 
 def _generated_rules(result):
-    if hasattr(result, 'rules'):
-        return list(result.rules or [])
+    """把生成产物归一为规则列表。
+
+    单规则模式下 GenerationResult.rules=None、spec 在顶层；不能因为有
+    rules 属性就当成多规则容器，否则已生成并通过校验的规则会被丢弃。
+    显式空 rules（多规则零候选）仍保持零候选语义。
+    """
     if isinstance(result, list):
         return result
-    if isinstance(result, dict) and isinstance(result.get('rules'), list):
-        return result['rules']
+    if isinstance(result, dict):
+        rules = result.get('rules')
+        if rules is not None:
+            return list(rules) if isinstance(rules, list) else []
+        return [result]
+    rules = getattr(result, 'rules', None)
+    if rules is not None:
+        return list(rules)
     return [result]
 
 

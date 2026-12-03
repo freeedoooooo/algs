@@ -42,11 +42,22 @@ class NumberStripTest(unittest.TestCase):
         value, _, _ = op_number({}, {}, '1234.5', [])
         self.assertEqual(value, 1234.5)
 
-    def test_dot_thousands_kept_empty_by_design(self):
-        """点号千分位（389.970.00）有歧义，按约定不自动处理，保持解析失败。"""
+    def test_ambiguous_number_returns_original_text(self):
+        """抽取不做标准化：点号千分位有歧义，原样返回而非置空丢数据。"""
         value, _, meta = op_number({}, {}, '389.970.00', [])
-        self.assertEqual(value, '')
+        self.assertEqual(value, '389.970.00')
         self.assertIn('number_parse_failed', meta.get('issues', []))
+
+    def test_unparseable_text_returns_original_text(self):
+        """非数值文本同样原样保留，诊断标记解析失败。"""
+        value, _, meta = op_number({}, {'strip': True}, '不适用', [])
+        self.assertEqual(value, '不适用')
+        self.assertIn('number_parse_failed', meta.get('issues', []))
+
+    def test_strip_failure_returns_original_not_stripped_text(self):
+        """显式 strip 后仍失败时，返回原始串，不返回被删字符的中间态。"""
+        value, _, _ = op_number({}, {'strip': ','}, '¥12,3x', [])
+        self.assertEqual(value, '¥12,3x')
 
     def test_prompt_documents_strip_semantics(self):
         text = rule_author_v2._EXTRA_RULES

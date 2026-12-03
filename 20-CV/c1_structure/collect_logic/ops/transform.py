@@ -47,7 +47,8 @@ def op_regex(ctx, args, value, anchors):
 @register('number')
 def op_number(ctx, args, value, anchors):
     args = args or {}
-    text = as_text(value)
+    source_text = as_text(value)
+    text = source_text
     strip = args.get('strip')
     if strip is True:
         # strip 的契约是"要删除的字符"，但生成侧常把它写成布尔开关（意图是去千分位）。
@@ -67,7 +68,10 @@ def op_number(ctx, args, value, anchors):
     try:
         num = float(text)
     except ValueError:
-        return '', anchors, {'derived': True, 'issues': ['number_parse_failed']}
+        # 抽取阶段不做数据标准化：解析不了/有歧义的值原样保留为字符串，
+        # 避免数值在抽取环节被静默置空；诊断仍记录 number_parse_failed。
+        return source_text, anchors, {
+            'derived': True, 'issues': ['number_parse_failed']}
     return (int(num) if num.is_integer() else num), anchors, {'derived': True}
 
 

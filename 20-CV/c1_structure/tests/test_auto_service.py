@@ -215,6 +215,19 @@ class AutoServiceTests(unittest.TestCase):
             for p in reversed(patches):
                 p.stop()
 
+    def test_single_generation_result_is_not_dropped_as_zero_candidates(self):
+        """回归：自然语言单规则返回 GenerationResult(rules=None) 时必须继续落库。"""
+        from c1_structure.agent.rule_author import GenerationResult
+        single = GenerationResult(
+            spec=self.spec, schema=self.schema, confidence=0.5,
+            diagnostics={'records_n': 1}, meta={}, name='自动规则')
+        self._run({'status': 'ready', 'message': 'ready'},
+                  generator=lambda _doc, _intent: single)
+        auto_service.catalog.create_rule.assert_called_once()
+        auto_service.service.run_extract.assert_called_once()
+        auto_service._finish.assert_called_once_with(
+            'ready', None, '已生成1个抽取结果；聊天写库须逐条显式确认')
+
     def test_stub_rule_stops_before_result_creation(self):
         patches = self._patches({'status': 'ready'})
         for p in patches:
@@ -495,6 +508,47 @@ class LaunchExistingCleanupTests(unittest.TestCase):
         self.assertFalse(auto_service.service.STATE['running'])
         self.assertEqual('error', auto_service.service.STATE['stage'])
         self.assertIn('意图保存失败', auto_service.service.STATE['error'])
+
+
+class GeneratedRulesNormalizationTests(unittest.TestCase):
+    """生成产物 → 规则列表：单规则不能被 rules 属性误判为零候选。"""
+
+    def setUp(self):
+        self.spec = {'spec_version': 2, 'fields': [{'target': '字段'}]}
+        self.schema = {'fields': [{'name': '字段', 'type': 'text'}]}
+
+    def _result(self, rules=None):
+        from c1_structure.agent.rule_author import GenerationResult
+        return GenerationResult(self.spec, self.schema, 0.5, {}, {}, rules=rules)
+
+    def test_single_result_with_rules_none_yields_one(self):
+        single = self._result()
+        self.assertEqual([single], auto_service._generated_rules(single))
+
+    def test_multi_result_yields_all_rules(self):
+        first, second = self._result(), self._result()
+        self.assertEqual([first, second],
+                         auto_service._generated_rules(self._result([first, second])))
+
+    def test_explicit_empty_rules_stays_zero(self):
+        self.assertEqual([], auto_service._generated_rules(self._result([])))
+
+    def test_list_is_passthrough(self):
+        items = [self._result(), self._result()]
+        self.assertIs(items, auto_service._generated_rules(items))
+
+    def test_dict_with_rules_prefers_rules(self):
+        items = [self._result()]
+        self.assertEqual(items,
+                         auto_service._generated_rules({'rules': items, 'spec': self.spec}))
+
+    def test_dict_without_rules_is_single_candidate(self):
+        item = {'spec': self.spec, 'schema': self.schema}
+        self.assertEqual([item], auto_service._generated_rules(item))
+
+    def test_plain_object_without_rules_attribute_is_single_candidate(self):
+        item = SimpleNamespace(spec=self.spec, schema=self.schema)
+        self.assertEqual([item], auto_service._generated_rules(item))
 
 
 class SingleRulePerExtractionTest(unittest.TestCase):

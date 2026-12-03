@@ -86,11 +86,44 @@ class RealDoc36AllColumnsTest(unittest.TestCase):
         self.assertFalse(all(not hits.get(f['target'])
                              for f in _real_spec()['fields']))
 
-    def test_dot_thousands_column_stays_empty(self):
-        """点号千分位按约定不处理：股本取到原值但最终为空，不影响其他字段。"""
+    def test_ambiguous_dot_thousands_kept_as_original_text(self):
+        """抽取不丢数据：点号千分位解析失败时原样返回，不当场置空。"""
         diag = validate.dry_run(_real_spec(), self.doc)
         values = (diag['records'][0].get('values') or {})
-        self.assertEqual(values.get('股本'), '')
+        self.assertEqual(values.get('股本'), '389.970.00')
+        hits = diag.get('field_hits') or {}
+        self.assertGreater(hits.get('股本', 0), 0)
+        self.assertNotIn('股本', diag.get('empty_fields') or [])
+
+    def test_comma_thousands_still_converted_to_number(self):
+        """可无歧义解析的数值仍做数值化，回退不影响正常列。"""
+        diag = validate.dry_run(_real_spec(), self.doc)
+        values = (diag['records'][0].get('values') or {})
+        self.assertEqual(values.get('资本公积'), 21586605.15)
+        self.assertEqual(values.get('股东权益合计'), 21976575.15)
+
+    def test_single_generation_result_reaches_rule_parts(self):
+        """回归：真实 doc_36 的单条 GenerationResult 不再被判零候选而丢弃。"""
+        from c1_structure import auto_service
+        from c1_structure.agent import rule_author
+        spec = _real_spec()
+        diag = validate.dry_run(spec, self.doc)
+        self.assertIsNone(diag.get('error'))
+        generated = rule_author._finalize(
+            spec, diag, None, None, {'mode': 'natural'}, 'test-real-doc36',
+            name='公司股东权益变动表-股东投入资本')
+        items = auto_service._generated_rules(generated)
+        self.assertEqual(1, len(items))
+        parts = auto_service._rule_parts(
+            items[0], 0, DOC_ID, USER_PROMPT, used_names=set())
+        saved = parts['extraction_spec_json']
+        self.assertEqual('股东投入资本',
+                         saved['records']['row_filter']['where'][0]['value'])
+        self.assertEqual(3, saved['tables'][0]['region']['page'])
+        self.assertEqual(9, len(saved['fields']))
+        schema_names = {f['name'] for f in parts['output_schema_json']['fields']}
+        self.assertIn('资本公积', schema_names)
+        self.assertIn('股东权益合计', schema_names)
 
 
 if __name__ == '__main__':
