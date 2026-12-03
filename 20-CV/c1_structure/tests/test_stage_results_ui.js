@@ -174,7 +174,7 @@ test('台账行渲染器统一使用单行摘要与操作组', () => {
 test('数据看板血缘保留抽取结果，失败预览展示后端错误', () => {
   const dashboard = read('dashboard.js');
   assert.match(dashboard, /resultId=qs\.get\('result'\)/);
-  assert.match(dashboard, /\/api\/extract-results\/'\+encodeURIComponent\(resultId\)\+'\/record-ids/);
+  assert.match(dashboard, /c1TraceKey:\{key:key,record_id:o\.j\.record_id\}/);
   assert.match(dashboard, /&extract_result_id='\+encodeURIComponent\(resultId\)/);
   assert.match(dashboard, /&result='\+encodeURIComponent\(o\.j\.extract_result_id\)/);
   assert.match(dashboard, /resultId=''; page=1/);
@@ -182,6 +182,32 @@ test('数据看板血缘保留抽取结果，失败预览展示后端错误', ()
   assert.match(preview, /resultDoc\.status==='failed'\|\|resultDoc\.error/);
   assert.match(preview, /escHtml\(resultDoc\.error\|\|'未提供错误详情'\)/);
   assert.match(preview, /return r\.ok\?r\.json\(\):null/);
+});
+
+test('血缘双向定位统一使用稳定 record_id 契约', () => {
+  const compute = read('compute.js');
+  assert.match(compute, /function documentFrameSrc\(fileId,resultId,recordId,key\)/);
+  assert.match(compute, /&record_id='\+encodeURIComponent\(recordId\)/);
+  assert.match(compute, /var trace=\{key:key,record_id:recordId\}/);
+  assert.match(compute, /pin\.record_id==null/);
+  assert.doesNotMatch(compute, /record_index/);
+  assert.doesNotMatch(compute, /loadLineageRecordMap/);
+
+  const preview = read('preview.js');
+  assert.match(preview, /c1PinField:\{key:key,record_id:\(records\[i\]\|\|\{\}\)\.record_id\}/);
+  assert.match(preview, /c1TraceKey\.record_id==null/);
+  assert.match(preview, /String\(r\.record_id\)===String\(pendingTrace\.record_id\)/);
+  assert.doesNotMatch(preview, /x\.record_index/);
+
+  const dashboard = read('dashboard.js');
+  assert.match(dashboard, /c1TraceKey:\{key:key,record_id:o\.j\.record_id\}/);
+  assert.match(dashboard, /var rid=e\.data\.c1PinField\.record_id/);
+  assert.doesNotMatch(dashboard, /record-ids/);
+
+  const process = read('process.js');
+  assert.match(process, /pfLinPending=\{key:key,record_id:recordId\}/);
+  assert.match(process, /pfLinHighlight\(pin\.key,null,pin\.record_id,null\)/);
+  assert.doesNotMatch(process, /pfLinRidByIndex/);
 });
 
 test('处理节点把当前待处理环节标蓝，已完成标绿，未来环节保持灰色', () => {
@@ -235,30 +261,33 @@ test('追溯定位激活资料卡时自动滚入可见区', () => {
   assert.equal(calls.filter(call => call[0] === 'scroll').length, 1);
 });
 
-test('批量追溯按资料与抽取结果分组，避免同序号记录串线', () => {
+test('批量追溯按资料与抽取结果分组，消息使用稳定 record_id', () => {
   const source = read('compute.js');
   const start = source.indexOf('function traceGroups(');
   const end = source.indexOf('\n  function dispatchTraceGroups(', start);
   const context = {};
   vm.runInNewContext(source.slice(start, end), context);
   const rows = [
-    {file_id: 34, extract_result_id: 59, record_index: 1,
+    {file_id: 34, extract_result_id: 59, record_id: 101,
       fields: {名称: {traceable: true, field: '名称'}}},
-    {file_id: 34, extract_result_id: 60, record_index: 1,
+    {file_id: 34, extract_result_id: 60, record_id: 202,
       fields: {名称: {traceable: true, field: '名称'}}},
   ];
   const groups = context.traceGroups(rows, ['名称']);
   assert.equal(Object.keys(groups).length, 2);
-  assert.equal(groups['34:59'].items[0].extract_result_id, 59);
-  assert.equal(groups['34:60'].items[0].extract_result_id, 60);
+  assert.equal(groups['34:59'].items[0].record_id, 101);
+  assert.equal(groups['34:60'].items[0].record_id, 202);
 });
 
-test('血缘预览 iframe 与追踪消息保留抽取结果标识', () => {
+test('血缘预览 iframe 与追踪消息保留稳定 record_id', () => {
   const source = read('compute.js');
   const frameStart = source.indexOf('function documentFrameSrc(');
   const frameEnd = source.indexOf('\n  function lineageFrameByWindow(', frameStart);
   const frameContext = {};
   vm.runInNewContext(source.slice(frameStart, frameEnd), frameContext);
+  assert.equal(frameContext.documentFrameSrc(34, 59, 101, '名称'),
+    '/preview?embed=1&file=34&result=59&record_id=101&key=%E5%90%8D%E7%A7%B0');
+
   const attributes = {};
   const frame = {
     dataset: {ready: '1'},
@@ -272,41 +301,45 @@ test('血缘预览 iframe 与追踪消息保留抽取结果标识', () => {
   assert.equal(frame.dataset.ready, '0');
 
   const traceStart = source.indexOf('function traceDocumentFrame(');
-  const traceEnd = source.indexOf('\n  function loadLineageRecordMap(', traceStart);
+  const traceEnd = source.indexOf('\n  function handleTableCellClick(', traceStart);
   const messages = [];
   const traceContext = {
     ensureLineageDocumentFrame() {},
     sendLineageTrace(target, message) { messages.push(message); },
   };
   vm.runInNewContext(source.slice(traceStart, traceEnd), traceContext);
-  frameContext.ensureLineageDocumentFrame(frame, 34, 59);
   frame.dataset.ready = '1';
   frame.contentWindow = {};
-  traceContext.traceDocumentFrame(frame, 34, 3, '名称', 59);
-  assert.equal(messages[0].extract_result_id, 59);
-  assert.equal(messages[0].index, 3);
+  traceContext.traceDocumentFrame(frame, 34, 101, '名称', 59);
+  assert.equal(messages[0].record_id, 101);
+  assert.equal(messages[0].key, '名称');
+  assert.equal(messages[0].extract_result_id, undefined);
+  assert.equal(messages[0].index, undefined);
 });
 
-test('原图反向定位按抽取结果缓存记录映射，互不覆盖', async () => {
+test('原图反向定位直接按稳定 record_id 查询，不再映射结果内序号', async () => {
   const source = read('compute.js');
-  const start = source.indexOf('function loadLineageRecordMap(');
-  const end = source.indexOf('\n  function handleTableCellClick(', start);
+  const start = source.indexOf('function handleSourcePin(');
+  const end = source.indexOf('\n  function documentPreviewHtml(', start);
   const calls = [];
+  const statuses = [];
+  const ctx = {host: {}, card: null};
   const context = {
-    lineageRecordMaps: {},
+    lineageState: {linkSeq: 0, activeCard: null},
     api: async url => {
       calls.push(url);
-      return {items: [{index: 1, record_id: url.includes('/59/') ? 101 : 202}]};
+      return {field_map: {名称: 'name'}};
     },
+    setLineageTab() {},
+    targetTableContexts: () => [ctx],
+    findRowInTable: async () => true,
+    highlightLineageCell() {},
+    setActiveLineageCard() {},
+    setLineageLinkStatus: (_text, kind) => statuses.push(kind),
   };
   vm.runInNewContext(source.slice(start, end), context);
-  const [first, second] = await Promise.all([
-    context.loadLineageRecordMap(59), context.loadLineageRecordMap(60),
-  ]);
-  assert.deepEqual(calls.sort(), [
-    '/api/extract-results/59/record-ids',
-    '/api/extract-results/60/record-ids',
-  ]);
-  assert.equal(first[1], 101);
-  assert.equal(second[1], 202);
+  await context.handleSourcePin({}, '34', {key: '名称', record_id: 101});
+  await flush();
+  assert.deepEqual(calls, ['/api/staging/locate/101']);
+  assert.deepEqual(statuses.filter(Boolean), ['ok']);
 });

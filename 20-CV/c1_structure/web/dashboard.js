@@ -4,7 +4,7 @@ if(qs.get('embed')==='drawer')document.body.classList.add('embed-drawer');
 var ds=qs.get('ds')||'', table=qs.get('table')||'',
     fileId=qs.get('file')||'', resultId=qs.get('result')||'', lt=qs.get('lt')||'';
 var page=1, perPage=getListPer(), lastData=null, selRid=null, selCol=null,
-    fieldMap={}, ridByIndex={}, pg=null;
+    fieldMap={}, pg=null;
 
 function showErr(t){
   var e=document.getElementById('err');
@@ -52,12 +52,6 @@ function load(){
   if(!ds||!table){ showErr('缺少业务库或表名参数，请从资料详情的「查看数据看板」进入'); return; }
   document.getElementById('err').hidden=true;
   closeLineage();
-  ridByIndex={};
-  if(fileId) fetch(resultId?'/api/extract-results/'+encodeURIComponent(resultId)+'/record-ids':
-    '/api/sources/'+encodeURIComponent(fileId)+'/record-ids')
-    .then(function(r){return r.json();}).then(function(j){
-      (j.items||[]).forEach(function(x){ ridByIndex[x.index]=x.record_id; });
-    }).catch(function(){});
   var url='/api/load/datasources/'+encodeURIComponent(ds)+
     '/rows?table='+encodeURIComponent(table)+
     '&page='+page+'&per_page='+perPage;
@@ -141,10 +135,10 @@ function showLineage(rid,tr,col){
       '&result='+encodeURIComponent(o.j.extract_result_id);
     if(frame.getAttribute('data-src')===baseSrc&&!frame.hidden){
       if(frame.contentWindow) frame.contentWindow.postMessage(
-        {c1TraceKey:{key:key,index:o.j.record_index}},'*');
+        {c1TraceKey:{key:key,record_id:o.j.record_id}},'*');
     }else{
       frame.setAttribute('data-src',baseSrc);
-      frame.src=baseSrc+'&index='+encodeURIComponent(o.j.record_index)+
+      frame.src=baseSrc+'&record_id='+encodeURIComponent(o.j.record_id)+
         (key?('&key='+encodeURIComponent(key)):'');
       frame.hidden=false;
     }
@@ -168,10 +162,10 @@ window.addEventListener('message',function(e){
     return;
   }
   if(e.data.c1PinField){
-    /* 原图格子 → 左侧业务表：按 record_index 找真实行，不再依赖之前选中的行 */
+    /* 原图格子 → 左侧业务表：按稳定 record_id 定位，不再依赖先前选中的行 */
     var key=e.data.c1PinField.key;
-    var idx=e.data.c1PinField.record_index;
-    var rid=ridByIndex[idx]!=null?ridByIndex[idx]:selRid;
+    var rid=e.data.c1PinField.record_id;
+    if(rid==null) return;
     document.querySelectorAll('#rowbody td.sel-cell').forEach(function(td){
       td.classList.remove('sel-cell'); td.classList.remove('pin');
     });

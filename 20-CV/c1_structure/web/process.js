@@ -4,7 +4,7 @@ var pfId=null, pfName='', pfNode='parse', pfData=null, pfCfg=null, pfRecords=[];
 var pfResultId=null, pfResults=[], pfRules=null, pfRulesLoading=false, pfRulesError='';
 var pfPending={}, pfCfgOpen=false, pfPreResult=null, pfPreError='', pfRuleDetail=null, pfRows=null;
 var pfFileNames={};
-var pfLineageOpen=true, pfLinRidByIndex={}, pfLinColumnFields={}, pfLinPending=null;
+var pfLineageOpen=true, pfLinColumnFields={}, pfLinPending=null;
 var pfWizardLoading=null,pfLoadRequest=0,pfRowsRequest=0,pfReceiptRequest=0;
 var PF_NODES=[['parse','解析'],['extract','抽取'],['review','校验'],['load','入库']];
 var PF_TITLE={parse:'解析参数',extract:'抽取规则',review:'记录校验',load:'入库映射'};
@@ -102,7 +102,7 @@ function pfInit(){
 function pfLoad(){
   var request=++pfLoadRequest;pfRowsRequest++;pfReceiptRequest++;
   pfPreResult=null; pfPreError=''; pfCfgOpen=false; pfRows=null; pfRecords=[];
-  pfLinRidByIndex={}; pfLinColumnFields={};
+  pfLinColumnFields={};
   document.getElementById('procBody').innerHTML='<div class="empty">加载中…</div>';
   Promise.all([
     pfApi('GET','/api/sources/'+pfId+'/pipeline'),
@@ -139,15 +139,12 @@ function pfLoad(){
     var extra=[];
     if(pfResultId!=null){
       var base='/api/extract-results/'+encodeURIComponent(pfResultId);
-      extra=[pfApi('GET',base+'/staging'),pfApi('GET',base+'/record-ids')];
+      extra=[pfApi('GET',base+'/staging')];
     }
     return Promise.all(extra).then(function(docs){
       if(request!==pfLoadRequest)return;
       var doc=docs[0]&&docs[0].s===200?docs[0].j:{};
       pfRecords=(doc.records||((doc.files||[])[0]||{}).records||[]);
-      ((docs[1]&&docs[1].j||{}).items||[]).forEach(function(x){
-        pfLinRidByIndex[x.index]=x.record_id;
-      });
       document.getElementById('procBody').innerHTML=
         '<div class="proc-layout">'+
           '<aside class="proc-side"><div class="proc-side-t">处理流程</div>'+
@@ -522,20 +519,20 @@ function pfLinHighlight(key,index,rid,col){
   if(tr) tr.classList.add('pf-sel');
   if(td) td.classList.add('pf-pin');
 }
-function pfLinSelect(key,index,rid,col){
+function pfLinSelect(key,index,rid,col,recordId){
   if(pfResultId==null) return;
   var wasOpen=pfLineageOpen;
   if(!wasOpen){ pfLineageOpen=true; pfRenderResult(); }
   var frame=document.getElementById('pfLinFrame');
   if(!frame) return;
   var base=pfLinBaseSrc();
-  var first=base+'&index='+encodeURIComponent(index)+
+  var first=base+'&record_id='+encodeURIComponent(recordId)+
     '&key='+encodeURIComponent(key);
   if(!wasOpen){
     /* 首次展开：iframe 刚创建，直接带定位参数加载，不能发空窗口消息 */
     frame.src=first;
   }else if(frame.getAttribute('data-src')===base){
-    pfLinPending={key:key,index:index,extract_result_id:pfResultId};
+    pfLinPending={key:key,record_id:recordId};
     if(frame.getAttribute('data-ready')==='true'&&frame.contentWindow)
       frame.contentWindow.postMessage({c1TraceKey:pfLinPending},'*');
   }else{
@@ -549,7 +546,9 @@ function pfBindLinCells(){
   document.querySelectorAll('#procResult tr[data-index] td.cell[data-key]').forEach(function(td){
     td.onclick=function(){
       var tr=td.closest('tr[data-index]');
-      pfLinSelect(td.getAttribute('data-key'),tr.getAttribute('data-index'),null,null);
+      var index=tr.getAttribute('data-index');
+      var rec=pfRecords[+index]||{};
+      pfLinSelect(td.getAttribute('data-key'),index,null,null,rec.record_id);
     };
   });
   document.querySelectorAll('#procResult tr[data-rid] td.cell[data-col]').forEach(function(td){
@@ -561,7 +560,7 @@ function pfBindLinCells(){
         if(!(o.s===200&&o.j&&o.j.ok)) return;
         if(String(o.j.extract_result_id)!==String(pfResultId)) return;
         pfLinColumnFields=pfLinColumnMap(o.j.field_map||{});
-        pfLinSelect(o.j.field||col,o.j.record_index,rid,col);
+        pfLinSelect(o.j.field||col,o.j.record_index,rid,col,o.j.record_id);
       });
     };
   });
@@ -582,11 +581,10 @@ function pfOnLinMessage(e){
     if(panel) panel.classList.toggle('collapsed',e.data.c1LineageCollapsed);
     return;
   }
-  if(!e.data.c1PinField||!pfLineageOpen||pfResultId==null) return;
-  if(e.data.c1PinField.extract_result_id!=null&&
-    String(e.data.c1PinField.extract_result_id)!==String(pfResultId)) return;
-  var key=e.data.c1PinField.key, idx=e.data.c1PinField.record_index;
-  pfLinHighlight(key,idx,pfLinRidByIndex[idx],null);
+  if(!e.data.c1PinField||!pfLineageOpen) return;
+  var pin=e.data.c1PinField;
+  if(pin.record_id==null) return;
+  pfLinHighlight(pin.key,null,pin.record_id,null);
 }
 function pfRecordsHtml(){
   var recs=(pfRecords||[]).slice();
@@ -611,7 +609,8 @@ function pfRecordsHtml(){
     keys.map(function(k){ return '<th>'+escHtml(k)+'</th>'; }).join('')+'</tr></thead><tbody>';
   recs.forEach(function(r){
     var st=(r.review||{}).state||'pending';
-    h+='<tr data-index="'+escHtml(r.index)+'">'+
+    var ridAttr=r.record_id!=null?(' data-rid="'+escHtml(r.record_id)+'"'):'';
+    h+='<tr data-index="'+escHtml(r.index)+'"'+ridAttr+'>'+
       '<td class="seq">'+((r.index||0)+1)+'</td>'+
       (withState?'<td>'+escHtml(PF_STATE[st]||st)+'</td>':'')+
       keys.map(function(k){

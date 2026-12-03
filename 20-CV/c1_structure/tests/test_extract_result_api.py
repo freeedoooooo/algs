@@ -56,10 +56,11 @@ class ExtractResultApiTest(unittest.TestCase):
         self.content_db = Mock()
         self.content_db.get_records.side_effect = lambda result_id: {
             'doc_id': 1, 'extract_result_id': result_id,
-            'records': [{'index': 1,
+            'records': [{'index': 1, 'record_id': 910 if result_id == 31 else 911,
                          'values': {'设备名称': '泵机' if result_id == 31 else '风机'}}],
             'files': [{'records': [{
-                'index': 1, 'values': {'设备名称': '泵机'}
+                'index': 1, 'record_id': 910 if result_id == 31 else 911,
+                'values': {'设备名称': '泵机'}
                 if result_id == 31 else {'客户': '风机'}}]}]}
         self.content_db.record_id_map.side_effect = lambda result_id: {
             (result_id, 1): 910 if result_id == 31 else 911}
@@ -179,6 +180,11 @@ class ExtractResultApiTest(unittest.TestCase):
                 json={'indexes': [0], 'state': 'confirmed'})
         self.assertEqual(200, response.status_code)
         self.content_db.set_review.assert_called_once_with(31, [0], 'confirmed')
+
+    def test_staging_records_expose_stable_record_id(self):
+        staging = self.client.get('/api/extract-results/31/staging').json()
+        self.assertEqual(910, staging['records'][0]['record_id'])
+        self.assertEqual(910, staging['files'][0]['records'][0]['record_id'])
 
     def test_record_id_routes_include_result_identity(self):
         items = self.client.get('/api/extract-results/31/record-ids').json()['items']

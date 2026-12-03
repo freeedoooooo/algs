@@ -10,7 +10,7 @@ var file=params.get('file')||'';
 var curFile=file;
 var resultId=params.get('result')||'';
 var resultDoc=null;
-var traceRecord=new URLSearchParams(location.search).get('index')||'';
+var traceRecord=new URLSearchParams(location.search).get('record_id')||'';
 var traceKey=new URLSearchParams(location.search).get('key')||'';
 var pendingTrace=null,pendingBatch=null,batchOn=false,batchItems=[];
 var reviewView=new URLSearchParams(location.search).get('view')==='review';
@@ -311,7 +311,7 @@ function clearTraceBoxes(){
 }
 function applyTraceBatch(batch){
   batchItems=((batch&&batch.items)||[]).filter(function(x){
-    return x&&x.record_index!=null&&(!x.extract_result_id||String(x.extract_result_id)===String(resultId));
+    return x&&x.record_id!=null;
   });
   batchOn=batchItems.length>0;
   clearTraceBoxes();
@@ -320,17 +320,17 @@ function applyTraceBatch(batch){
   var wanted={};
   batchItems.forEach(function(item){
     var keys={};(item.keys||[]).forEach(function(k){keys[k]=true;});
-    wanted[String(item.record_index)]=keys;
+    wanted[String(item.record_id)]=keys;
   });
   var first=null;
   allAnchors.forEach(function(x){
     var rec=records[x.i];if(!rec||!x.a.bbox)return;
-    var keys=wanted[String(rec.index)];
+    var keys=wanted[String(rec.record_id)];
     if(keys&&keys[x.key]&&!first)first=x;
   });
   document.querySelectorAll('#views .cellbox').forEach(function(r){
     var rec=records[+r.getAttribute('data-i')];if(!rec)return;
-    var keys=wanted[String(rec.index)];
+    var keys=wanted[String(rec.record_id)];
     if(keys&&keys[r.getAttribute('data-key')])r.classList.add('batch-pin');
   });
   if(first){
@@ -395,7 +395,7 @@ function pinField(key,i){
   clearPin(); clearHover(); applySelection(); markLeft(); updateHead();
   /* embed=1：原图格子 → 数据看板左侧业务表的反向定位 */
   if(embedMode&&window.parent!==window){
-    try{ window.parent.postMessage({c1PinField:{key:key,record_index:(records[i]||{}).index,extract_result_id:resultId}},'*'); }catch(e){}
+    try{ window.parent.postMessage({c1PinField:{key:key,record_id:(records[i]||{}).record_id}},'*'); }catch(e){}
   }
 }
 /* 点左侧行（非具体格）：加重该行全部框；若不在当前页则导航过去 */
@@ -859,9 +859,9 @@ function loadStaging(){
     updateLoadButtons();updateExButton();
     fetch('/api/extract-results/'+encodeURIComponent(wantedResult)+'/gate').then(function(r){return r.json();})
       .then(function(g){if(request===stagingRequest){gateCache=g;updateLoadButtons();}}).catch(function(){});
-    var wantIndex=traceRecord;
+    var wantRid=traceRecord;
     if(traceRecord){
-      var ti=records.findIndex(function(r){return String(r.index)===String(traceRecord);});
+      var ti=records.findIndex(function(r){return String(r.record_id)===String(traceRecord);});
       if(ti>=0) selectRecord(ti);
       else toast('该 record_id 不在当前资料中');
       traceRecord='';
@@ -871,14 +871,14 @@ function loadStaging(){
         (reviewView?'&view=review':''));
     }
     if(traceKey){
-      var ki=records.findIndex(function(r){return String(r.index)===String(wantIndex);});
+      var ki=records.findIndex(function(r){return String(r.record_id)===String(wantRid);});
       if(ki>=0) pinField(traceKey,ki);
       else toast('该 record_id 不在当前资料中');
       traceKey='';
     }
     if(pendingTrace){
       var pi=records.findIndex(function(r){
-        return String(r.index)===String(pendingTrace.index);
+        return String(r.record_id)===String(pendingTrace.record_id);
       });
       if(pi>=0) pinField(pendingTrace.key,pi);
       pendingTrace=null;
@@ -1024,10 +1024,10 @@ window.addEventListener('message',function(e){
   if(e.origin!==location.origin||!e.data)return;
   if(e.data.c1TraceBatchClear){clearTraceBatch();return;}
   if(e.data.c1TraceBatch){applyTraceBatch(e.data.c1TraceBatch);return;}
-  if(!e.data.c1TraceKey||(e.data.c1TraceKey.extract_result_id&&String(e.data.c1TraceKey.extract_result_id)!==String(resultId))) return;
+  if(!e.data.c1TraceKey||e.data.c1TraceKey.record_id==null) return;
   if(!records.length){ pendingTrace=e.data.c1TraceKey; return; }
   var ti=records.findIndex(function(r){
-    return String(r.index)===String(e.data.c1TraceKey.index);
+    return String(r.record_id)===String(e.data.c1TraceKey.record_id);
   });
   if(ti>=0) pinField(e.data.c1TraceKey.key,ti);
 });

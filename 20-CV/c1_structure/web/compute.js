@@ -10,7 +10,7 @@
   var editingScope='index',layout={},layoutAvailable=true,saveTimer=null;
   var LOCAL_KEY='c1.compute.layout';
   var loadSeq=0,lineageSeq=0,lineageState=null,tableComments={},runAllRunning=false,computeLoaded=false;
-  var assetClickTimer=null,lineageTableCache={},lineageRecordMaps={},layoutDirty=false,layoutSaving=false;
+  var assetClickTimer=null,lineageTableCache={},layoutDirty=false,layoutSaving=false;
   var lineageTraceCache={},lineageTracePending={},TRACE_SKIP_COLS={file_id:true,record_id:true};
 
   function api(path,opt){
@@ -109,10 +109,10 @@
       }
     });
   }
-  function documentFrameSrc(fileId,resultId,index,key){
+  function documentFrameSrc(fileId,resultId,recordId,key){
     var src='/preview?embed=1&file='+encodeURIComponent(fileId);
     if(resultId!=null&&resultId!=='')src+='&result='+encodeURIComponent(resultId);
-    if(index!=null&&index!=='')src+='&index='+encodeURIComponent(index);
+    if(recordId!=null&&recordId!=='')src+='&record_id='+encodeURIComponent(recordId);
     if(key)src+='&key='+encodeURIComponent(key);
     return src;
   }
@@ -788,7 +788,7 @@
       var fid=String(item.file_id),resultId=item.extract_result_id==null?'':String(item.extract_result_id),
         groupKey=fid+':'+resultId;
       if(!groups[groupKey])groups[groupKey]={file_id:item.file_id,extract_result_id:item.extract_result_id,items:[]};
-      groups[groupKey].items.push({record_index:item.record_index,extract_result_id:item.extract_result_id,keys:keys});
+      groups[groupKey].items.push({record_id:item.record_id,keys:keys});
     });
     return groups;
   }
@@ -975,21 +975,13 @@
       if(pendingBatch){delete card.dataset.pendingBatch;sendLineageTraceBatch(frame,JSON.parse(pendingBatch));}
     }
   }
-  function traceDocumentFrame(frame,fileId,index,key,resultId){
-    if(!frame)return;
-    var trace={key:key,index:index,extract_result_id:resultId};
+  function traceDocumentFrame(frame,fileId,recordId,key,resultId){
+    if(!frame||recordId==null)return;
+    var trace={key:key,record_id:recordId};
     ensureLineageDocumentFrame(frame,fileId,resultId);
     if(frame.dataset.ready==='1'&&frame.contentWindow){
       sendLineageTrace(frame,trace);
     }else frame.dataset.pendingTrace=JSON.stringify(trace);
-  }
-  function loadLineageRecordMap(resultId){
-    var key=String(resultId);
-    if(lineageRecordMaps[key])return lineageRecordMaps[key];
-    lineageRecordMaps[key]=api('/api/extract-results/'+encodeURIComponent(resultId)+'/record-ids').then(function(j){
-      var map={};(j.items||[]).forEach(function(x){map[x.index]=x.record_id;});return map;
-    });
-    return lineageRecordMaps[key];
   }
   function handleTableCellClick(cell,host,source,fileId,card){
     if(!lineageState)return;
@@ -1005,7 +997,7 @@
     setActiveLineageCard(card);highlightLineageCell(host,rid,col);setLineageLinkStatus('正在定位源文件…');
     var cached=host.dataset.traceOn==='1'?traceResultMap(lineageTraceCache[host.dataset.traceKey])[rid]:null;
     var field=cached&&cached.fields&&cached.fields[col]?cached.fields[col].field:null;
-    var hitPromise=cached?Promise.resolve({file_id:cached.file_id,record_index:cached.record_index,
+    var hitPromise=cached?Promise.resolve({file_id:cached.file_id,record_id:rid,
       extract_result_id:cached.extract_result_id,field:field||col,field_map:cached.field_map||{}}):
       api('/api/staging/locate/'+encodeURIComponent(rid)+(col?('?key='+encodeURIComponent(col)):''));
     hitPromise.then(function(hit){
@@ -1016,14 +1008,14 @@
         docCard.open=true;loadLineageCard(docCard);setActiveLineageCard(docCard);setLineageTab('upstream');
         var frame=docCard.querySelector('iframe');
         if(!frame){setLineageLinkStatus('文档预览加载失败','warn');return;}
-        traceDocumentFrame(frame,hit.file_id,hit.record_index,hit.field||col,hit.extract_result_id);
+        traceDocumentFrame(frame,hit.file_id,hit.record_id||rid,hit.field||col,hit.extract_result_id);
         setLineageLinkStatus('已定位到资料 #'+hit.file_id+' · '+(hit.field||col),'ok');
       }else{
         if(String(active.def.id)!==String(hit.file_id)){
           setLineageLinkStatus('该记录来源与当前资料不一致','warn');return;
         }
         var currentFrame=$('lineage-document-frame');currentFrame.hidden=false;setLineageTab('current');
-        traceDocumentFrame(currentFrame,hit.file_id,hit.record_index,hit.field||col,hit.extract_result_id);
+        traceDocumentFrame(currentFrame,hit.file_id,hit.record_id||rid,hit.field||col,hit.extract_result_id);
         setLineageLinkStatus('已定位到当前资料 · '+(hit.field||col),'ok');
       }
     }).catch(function(e){if(lineageState&&seq===lineageState.linkSeq)setLineageLinkStatus('溯源查询失败：'+e.message,'warn');});
@@ -1072,34 +1064,30 @@
     });
   }
   function handleSourcePin(frame,fileId,pin){
-    if(!lineageState||!fileId)return;
-    if(pin.extract_result_id==null){setLineageLinkStatus('原图回溯缺少抽取结果标识，无法定位数据表','warn');return;}
-    var seq=++lineageState.linkSeq;setLineageLinkStatus('正在定位数据表…');
-    loadLineageRecordMap(pin.extract_result_id).then(function(map){
-      var rid=map[pin.record_index];
-      if(rid==null){setLineageLinkStatus('未找到对应暂存记录','warn');return null;}
-      return api('/api/staging/locate/'+encodeURIComponent(rid)).then(function(hit){
-        if(!lineageState||seq!==lineageState.linkSeq)return null;
-        var fieldMap=hit.field_map||{},col=Object.keys(fieldMap).filter(function(c){
-          return fieldMap[c]===pin.key;
-        })[0]||pin.key,contexts=targetTableContexts(fileId);
-        if(!contexts.length){setLineageLinkStatus('未找到可联动的数据表','warn');return null;}
-        setLineageTab('upstream');
-        function next(i){
-          if(i>=contexts.length){
-            setLineageLinkStatus('下游数据表中未找到对应记录','warn');return null;
-          }
-          var ctx=contexts[i];
-          return findRowInTable(ctx,rid).then(function(found){
-            if(!lineageState||seq!==lineageState.linkSeq)return null;
-            if(!found)return next(i+1);
-            if(ctx.card){ctx.card.dataset.loaded='1';ctx.card.open=true;}
-            setActiveLineageCard(ctx.card);highlightLineageCell(ctx.host,rid,col);
-            setLineageLinkStatus('已定位到数据表 · '+col,'ok');return ctx;
-          });
+    if(!lineageState||!fileId||pin.record_id==null)return;
+    var rid=String(pin.record_id),seq=++lineageState.linkSeq;
+    setLineageLinkStatus('正在定位数据表…');
+    api('/api/staging/locate/'+encodeURIComponent(rid)).then(function(hit){
+      if(!lineageState||seq!==lineageState.linkSeq)return null;
+      var fieldMap=hit.field_map||{},col=Object.keys(fieldMap).filter(function(c){
+        return fieldMap[c]===pin.key;
+      })[0]||pin.key,contexts=targetTableContexts(fileId);
+      if(!contexts.length){setLineageLinkStatus('未找到可联动的数据表','warn');return null;}
+      setLineageTab('upstream');
+      function next(i){
+        if(i>=contexts.length){
+          setLineageLinkStatus('下游数据表中未找到对应记录','warn');return null;
         }
-        return next(0);
-      });
+        var ctx=contexts[i];
+        return findRowInTable(ctx,rid).then(function(found){
+          if(!lineageState||seq!==lineageState.linkSeq)return null;
+          if(!found)return next(i+1);
+          if(ctx.card){ctx.card.dataset.loaded='1';ctx.card.open=true;}
+          setActiveLineageCard(ctx.card);highlightLineageCell(ctx.host,rid,col);
+          setLineageLinkStatus('已定位到数据表 · '+col,'ok');return ctx;
+        });
+      }
+      return next(0);
     }).catch(function(e){if(lineageState&&seq===lineageState.linkSeq)setLineageLinkStatus('反向定位失败：'+e.message,'warn');});
   }
   function documentPreviewHtml(d){

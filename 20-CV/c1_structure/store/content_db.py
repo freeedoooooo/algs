@@ -279,7 +279,8 @@ def get_records(extract_result_id):
                         'transforms': _j(row['transforms_json']) or [],
                     } for row in lineage_map.get((rec['id'], key), [])]
                 item = {
-                    'index': rec['record_index'], 'record_kind': record_kind,
+                    'index': rec['record_index'], 'record_id': rec['id'],
+                    'record_kind': record_kind,
                     'values': values, 'original': _j(rec['original_json']) or {},
                     'lineage': lineage,
                     'derivation': _j(rec.get('derivation_json')) or {},
