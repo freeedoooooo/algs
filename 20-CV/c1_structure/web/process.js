@@ -493,34 +493,24 @@ function pfLinClear(){
   document.querySelectorAll('#procResult td.cell.pf-pin').forEach(function(td){
     td.classList.remove('pf-pin');});
 }
-function pfLinHighlight(key,index,rid,col){
+function pfLinHighlight(key,recordId){
   pfLinClear();
-  var tr=null, td=null, i;
-  if(index!=null){
-    for(i=0;i<document.querySelectorAll('#procResult tr[data-index]').length;i++){
-      var x=document.querySelectorAll('#procResult tr[data-index]')[i];
-      if(String(x.getAttribute('data-index'))===String(index)){ tr=x; break; }
-    }
-    if(tr) for(i=0;i<tr.querySelectorAll('td.cell[data-key]').length;i++){
-      var y=tr.querySelectorAll('td.cell[data-key]')[i];
-      if(y.getAttribute('data-key')===key){ td=y; break; }
-    }
-  }
-  if(!tr&&rid!=null){
-    for(i=0;i<document.querySelectorAll('#procResult tr[data-rid]').length;i++){
-      var x2=document.querySelectorAll('#procResult tr[data-rid]')[i];
-      if(String(x2.getAttribute('data-rid'))===String(rid)){ tr=x2; break; }
-    }
-    if(tr) Array.prototype.forEach.call(tr.querySelectorAll('td.cell[data-col]'),function(y){
-      var c=y.getAttribute('data-col');
-      if((col&&c===col)||(!col&&(pfLinColumnFields[c]||c)===key)) td=y;
-    });
-  }
-  if(tr) tr.classList.add('pf-sel');
+  if(key==null||recordId==null) return;
+  var tr=null,td=null;
+  Array.prototype.some.call(document.querySelectorAll('#procResult tr[data-rid]'),function(x){
+    if(String(x.getAttribute('data-rid'))===String(recordId)){ tr=x; return true; }
+    return false;
+  });
+  if(!tr) return;
+  Array.prototype.some.call(tr.querySelectorAll('td.cell[data-field]'),function(y){
+    if(y.getAttribute('data-field')===key){ td=y; return true; }
+    return false;
+  });
+  tr.classList.add('pf-sel');
   if(td) td.classList.add('pf-pin');
 }
-function pfLinSelect(key,index,rid,col,recordId){
-  if(pfResultId==null) return;
+function pfLinSelect(key,recordId){
+  if(pfResultId==null||key==null||recordId==null) return;
   var wasOpen=pfLineageOpen;
   if(!wasOpen){ pfLineageOpen=true; pfRenderResult(); }
   var frame=document.getElementById('pfLinFrame');
@@ -540,27 +530,19 @@ function pfLinSelect(key,index,rid,col,recordId){
     frame.removeAttribute('data-ready');
     frame.src=first;
   }
-  pfLinHighlight(key,index,rid,col);
+  pfLinHighlight(key,recordId);
 }
 function pfBindLinCells(){
-  document.querySelectorAll('#procResult tr[data-index] td.cell[data-key]').forEach(function(td){
+  document.querySelectorAll('#procResult td.cell[data-field]').forEach(function(td){
     td.onclick=function(){
-      var tr=td.closest('tr[data-index]');
-      var index=tr.getAttribute('data-index');
-      var rec=pfRecords[+index]||{};
-      pfLinSelect(td.getAttribute('data-key'),index,null,null,rec.record_id);
-    };
-  });
-  document.querySelectorAll('#procResult tr[data-rid] td.cell[data-col]').forEach(function(td){
-    td.onclick=function(){
-      var tr=td.closest('tr[data-rid]'), rid=tr.getAttribute('data-rid');
-      var col=td.getAttribute('data-col');
+      var tr=td.closest('tr[data-rid]');
+      if(!tr) return;
+      var rid=tr.getAttribute('data-rid'),field=td.getAttribute('data-field');
       pfApi('GET','/api/staging/locate/'+encodeURIComponent(rid)+
-        '?key='+encodeURIComponent(col)).then(function(o){
+        '?key='+encodeURIComponent(field)).then(function(o){
         if(!(o.s===200&&o.j&&o.j.ok)) return;
         if(String(o.j.extract_result_id)!==String(pfResultId)) return;
-        pfLinColumnFields=pfLinColumnMap(o.j.field_map||{});
-        pfLinSelect(o.j.field||col,o.j.record_index,rid,col,o.j.record_id);
+        pfLinSelect(o.j.field,o.j.record_id);
       });
     };
   });
@@ -583,8 +565,7 @@ function pfOnLinMessage(e){
   }
   if(!e.data.c1PinField||!pfLineageOpen) return;
   var pin=e.data.c1PinField;
-  if(pin.record_id==null) return;
-  pfLinHighlight(pin.key,null,pin.record_id,null);
+  pfLinHighlight(pin.key,pin.record_id);
 }
 function pfRecordsHtml(){
   var recs=(pfRecords||[]).slice();
@@ -615,7 +596,7 @@ function pfRecordsHtml(){
       (withState?'<td>'+escHtml(PF_STATE[st]||st)+'</td>':'')+
       keys.map(function(k){
         var v=(r.values||{})[k];
-        return '<td class="cell" data-key="'+escHtml(k)+'">'+
+        return '<td class="cell" data-field="'+escHtml(k)+'">'+
           escHtml(v==null?'':String(v))+'</td>';
       }).join('')+'</tr>';
   });
@@ -764,7 +745,7 @@ function pfRowsHtml(){
     h+='<tr data-rid="'+escHtml(r.record_id)+'"><td class="seq">'+(i+1)+'</td>'+
       cols.map(function(c){
         var v=r[c];
-        return '<td class="cell" data-col="'+escHtml(c)+'">'+
+        return '<td class="cell" data-field="'+escHtml(pfLinColumnFields[c]||c)+'">'+
           escHtml(v==null?'':String(v))+'</td>';
       }).join('')+'</tr>';
   });

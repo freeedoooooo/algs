@@ -1008,14 +1008,14 @@
         docCard.open=true;loadLineageCard(docCard);setActiveLineageCard(docCard);setLineageTab('upstream');
         var frame=docCard.querySelector('iframe');
         if(!frame){setLineageLinkStatus('文档预览加载失败','warn');return;}
-        traceDocumentFrame(frame,hit.file_id,hit.record_id||rid,hit.field||col,hit.extract_result_id);
+        traceDocumentFrame(frame,hit.file_id,hit.record_id,hit.field||col,hit.extract_result_id);
         setLineageLinkStatus('已定位到资料 #'+hit.file_id+' · '+(hit.field||col),'ok');
       }else{
         if(String(active.def.id)!==String(hit.file_id)){
           setLineageLinkStatus('该记录来源与当前资料不一致','warn');return;
         }
         var currentFrame=$('lineage-document-frame');currentFrame.hidden=false;setLineageTab('current');
-        traceDocumentFrame(currentFrame,hit.file_id,hit.record_id||rid,hit.field||col,hit.extract_result_id);
+        traceDocumentFrame(currentFrame,hit.file_id,hit.record_id,hit.field||col,hit.extract_result_id);
         setLineageLinkStatus('已定位到当前资料 · '+(hit.field||col),'ok');
       }
     }).catch(function(e){if(lineageState&&seq===lineageState.linkSeq)setLineageLinkStatus('溯源查询失败：'+e.message,'warn');});

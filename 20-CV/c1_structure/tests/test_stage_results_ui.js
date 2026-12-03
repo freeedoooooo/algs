@@ -206,8 +206,48 @@ test('血缘双向定位统一使用稳定 record_id 契约', () => {
 
   const process = read('process.js');
   assert.match(process, /pfLinPending=\{key:key,record_id:recordId\}/);
-  assert.match(process, /pfLinHighlight\(pin\.key,null,pin\.record_id,null\)/);
+  assert.match(process, /pfLinHighlight\(pin\.key,pin\.record_id\)/);
   assert.doesNotMatch(process, /pfLinRidByIndex/);
+  assert.doesNotMatch(process, /data-key=|data-col=/);
+  assert.doesNotMatch(compute, /record_id\|\|rid/);
+});
+
+test('资料流程两类表格统一以 data-field 承载暂存字段名，双向定位命中同一格', () => {
+  const source = read('process.js');
+  const renderStart = source.indexOf('function pfRecordsHtml(');
+  const renderEnd = source.indexOf('\nfunction pfActionHtml(', renderStart);
+  const rowsStart = source.indexOf('function pfRowsHtml(');
+  const rowsEnd = source.indexOf('\nfunction pfRunPreflight(', rowsStart);
+  const context = {pfRecords: [{index: 0, record_id: 121,
+                                values: {account_1: '1.00'}}],
+                   pfNode: 'extract', escHtml: s => String(s), PF_STATE: {},
+                   pfRows: {columns: ['id', 'account_1'], total: 1,
+                            items: [{record_id: 121, id: 1, account_1: '1.00'}]},
+                   pfLinColumnFields: {account_1: 'account_1'}};
+  vm.runInNewContext(source.slice(renderStart, renderEnd) +
+                     source.slice(rowsStart, rowsEnd), context);
+  assert.match(context.pfRecordsHtml(), /data-field="account_1"/);
+  assert.match(context.pfRowsHtml(), /data-field="account_1"/);
+
+  const highlightStart = source.indexOf('function pfLinHighlight(');
+  const highlightEnd = source.indexOf('\nfunction pfLinSelect(', highlightStart);
+  function el(attrs, cls){
+    const o = {attrs, cls: cls || [], getAttribute(k){ return this.attrs[k] ?? null; }};
+    o.classList = {add(x){ o.cls.push(x); }, remove(x){}};
+    return o;
+  }
+  const cell = el({'data-field': 'account_1'}, ['cell']);
+  const row = el({'data-rid': '121'}, []);
+  row.querySelectorAll = () => [cell];
+  const doc = {querySelectorAll(sel){
+    if (sel.includes('tr.pf-sel') || sel.includes('td.cell.pf-pin')) return [];
+    return sel.includes('tr[data-rid]') ? [row] : [];
+  }};
+  const hl = {document: doc, Array, console, pfLinClear(){}};
+  vm.runInNewContext(source.slice(highlightStart, highlightEnd), hl);
+  hl.pfLinHighlight('account_1', 121);
+  assert.ok(row.cls.includes('pf-sel'));
+  assert.ok(cell.cls.includes('pf-pin'));
 });
 
 test('处理节点把当前待处理环节标蓝，已完成标绿，未来环节保持灰色', () => {
