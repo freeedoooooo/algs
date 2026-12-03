@@ -52,6 +52,49 @@ def text_layer(pdf_path, page_no=None):
         return ''.join((p.extract_text() or '') for p in pdf.pages[:3])
 
 
+def text_projection(pdf_path, page_no=1, dpi=None):
+    """有文本层页的文字投影：与 ocr.recognize() 同契约的并行数组。
+
+    文字取 extract_text_lines()（pdfplumber 已按基线聚好行），坐标来自字符
+    自身的 bbox（PDF 点），统一乘 dpi/72 换到 render_first_page 的像素空间。
+    文本层没有置信度概念，scores 一律 1.0，avg_score 相应为 1.0、
+    low_score_lines 为 0；elapsed 记本函数的耗时，供日志与统计对齐。
+
+    与 OCR 的区别是零识别误差、零模型开销：字符是 PDF 里原本就精确存在的。
+    """
+    import time
+    t0 = time.perf_counter()
+    scale = (dpi or config.PDF_DPI) / 72.0
+    with pdfplumber.open(pdf_path) as pdf:
+        idx = min(max(int(page_no) - 1, 0), len(pdf.pages) - 1)
+        lines = pdf.pages[idx].extract_text_lines() or []
+    texts, boxes = [], []
+    for line in lines:
+        text = (line.get('text') or '').strip()
+        if not text:
+            continue
+        x0, top, x1, bottom = (line.get('x0'), line.get('top'),
+                               line.get('x1'), line.get('bottom'))
+        if None in (x0, top, x1, bottom):
+            continue
+        texts.append(text)
+        boxes.append([
+            [round(float(x0) * scale, 1), round(float(top) * scale, 1)],
+            [round(float(x1) * scale, 1), round(float(top) * scale, 1)],
+            [round(float(x1) * scale, 1), round(float(bottom) * scale, 1)],
+            [round(float(x0) * scale, 1), round(float(bottom) * scale, 1)],
+        ])
+    return {
+        'texts': texts,
+        'scores': [1.0] * len(texts),
+        'boxes': boxes,
+        'lines': len(texts),
+        'avg_score': 1.0 if texts else 0.0,
+        'low_score_lines': 0,
+        'elapsed': round(time.perf_counter() - t0, 2),
+    }
+
+
 def clean_table(rows, cells=None):
     """删空行空列并同步裁剪 bbox 网格，返回 (rows, grid, width)。"""
     rows = [[('' if c is None else str(c)).strip() for c in r]

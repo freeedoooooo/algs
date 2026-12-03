@@ -4,7 +4,7 @@ pipeline/runner.py — 单文件提取的统一入口（编排各子模块）。
 按后缀分流，内部工作形态为「文件信封」rec：file/case/kind/encoding/
 params_snapshot/page_count + pages:[pageRec…] + stitched_tables。
     图片        → PPStructureV3 单次推理（官方 parsing / 表格 / 矫正图），1 页
-    PDF 有文本层 → 逐页渲染 + pdfplumber 直读表格（带 bbox）+ 整页 OCR 作文字源
+    PDF 有文本层 → 逐页渲染 + pdfplumber 直读表格与文字投影（均取文本层 bbox）
     PDF 无文本层 → 同图片路线（逐页单次推理）
     CSV / TXT   → 直读文本，不跑 OCR，1 页
 page 参数填 all 时 PDF 逐页全量提取，否则只处理指定页（默认单页）。
@@ -162,16 +162,10 @@ def _parse_page_pdf(src_path, case_abs, pno, npages, params, dpi,
         for n in notes:
             log('info', 'table', '第 {} 页 {}'.format(pno, n))
         page['notes'].extend(notes)
-        log('info', 'ocr', '第 {} 页 OCR 文字识别中（det={}, box={}, unclip={}, '
-            'limit={}/{}）…'.format(pno, params.get('det_thresh'),
-                                    params.get('box_thresh'),
-                                    params.get('det_unclip'),
-                                    params.get('det_limit_side_len'),
-                                    params.get('det_limit_type')))
-        page.update(ocr_mod.recognize(img_path, params=params))
-        log('ok', 'ocr', '第 {} 页识别 {} 行，平均置信度 {}，低置信 {} 行，耗时 {}s'
-            .format(pno, page['lines'], page['avg_score'],
-                    page['low_score_lines'], page['elapsed']))
+        page.update(pdf_mod.text_projection(src_path, page_no=pno, dpi=dpi))
+        log('ok', 'table', '第 {} 页文字投影取自文本层坐标（{} 行，'
+            '无 OCR 识别误差，耗时 {}s）'
+            .format(pno, page['lines'], page['elapsed']))
     else:
         raw = _pp_route_page(page, img_path, case_abs, params, use_unwarp,
                              log, emit, rect_name)
