@@ -148,28 +148,29 @@ def generalize_source_ids(spec, doc):
 
 
 def normalize_multi_table_sources(spec, doc=None):
-    """跨页同构表被写成多个同 ref 的 record_source 条目时，合并为单选择器。
+    """跨页同构表归一为单选择器 + 表头对齐字段（两种 LLM 写法都覆盖）。
 
-    LLM 面对「取某表全部行」且该表跨页时，倾向按页写多个 tables[] 条目：
-    同一个 ref、都标 role=record_source、用 region.page 区分，于是触发
-    「ref 重复」「只能声明一个 record_source」两条静态校验。引擎本身支持
-    一个选择器命中多表逐行遍历，故这里把这类意图归一成引擎认的形状。
+    LLM 面对「取某表全部行」且该表跨页时有两种写法：
+      A. 按页写多个同 ref 的 record_source 条目（触发 ref 重复校验）；
+      B. 单条 tables[] 直接写 source_ids 命中多张表。
+    两者意图相同：一个选择器命中多表逐行遍历。引擎支持该形状，这里把
+    两种写法都归一到同一形状，避免 p2 续表在规则转计划时被裁掉。
 
     触发条件（严格，避免误伤真正的多表规则）：
-      - tables >= 2 且 ref 全相同；
-      - 其中 >= 2 条目标 role=record_source；
-      - records.source_ref 未声明或指向该 ref。
+      - A：tables >= 2 且 ref 全相同、>= 2 条 record_source、
+        records.source_ref 未声明或指向该 ref；
+      - B：tables == 1 且 source_ids 在 doc 上命中 >= 2 张表。
 
     动作：
-      - 用 doc 把每条 region 解析为物理地址 source_id（p1:t1 形式，1 起）；
+      - 用 doc 把命中的表解析为物理地址 source_id（p1:t1 形式，1 起）；
       - 按表标题核心名聚类，只保留与"最宽表"（列数最多）同名的一组，
         排除母公司表等不同表（列数/列序都不同，强行对齐会错位）；
       - tables 合并为 1 条，用 source_ids 精确命中这些表，去掉 region /
-        unique / match；无 doc 时退回 match 的 any 组合（保持旧行为）；
+        unique / match / source_id；A 形态无 doc 时退回 match 的 any 组合；
       - fields 的 cell.source 移除，使其按当前行所属表取值；
-      - cell.column 由 index 改为按字段 target 的 name 精确匹配 —— 以最宽
-        表表头为基准，其他表对不上的列留空，避免 header_contains 在粘连
-        表头上把多个字段命中同一列。
+      - cell.column 由 index/header_contains 改为按字段 target 的 name
+        精确匹配 —— 以最宽表表头为基准，其他表对不上的列留空，避免
+        header_contains 在粘连表头上把多个字段命中同一列。
 
     原地修改 spec 并返回修正说明列表。
     """
@@ -177,20 +178,31 @@ def normalize_multi_table_sources(spec, doc=None):
     if not isinstance(spec, dict):
         return repairs
     tables = spec.get('tables')
-    if not isinstance(tables, list) or len(tables) < 2:
+    if not isinstance(tables, list) or not tables:
         return repairs
     if not all(isinstance(t, dict) for t in tables):
         return repairs
-    refs = [str(t.get('ref') or 'main') for t in tables]
-    if len(set(refs)) != 1:
-        return repairs
-    ref = refs[0]
-    source_pos = [i for i, t in enumerate(tables)
-                  if t.get('role') == 'record_source']
-    if len(source_pos) < 2:
-        return repairs
-    records = spec.get('records') if isinstance(spec.get('records'), dict) else {}
-    if records.get('source_ref') and str(records['source_ref']) != ref:
+
+    mode = None
+    ref = None
+    if len(tables) >= 2:
+        refs = [str(t.get('ref') or 'main') for t in tables]
+        if len(set(refs)) == 1:
+            candidate = refs[0]
+            source_pos = [i for i, t in enumerate(tables)
+                          if t.get('role') == 'record_source']
+            records = spec.get('records') if isinstance(spec.get('records'), dict) else {}
+            if len(source_pos) >= 2 and (
+                    not records.get('source_ref')
+                    or str(records['source_ref']) == candidate):
+                mode, ref = 'multi_entries', candidate
+    if mode is None and len(tables) == 1 and doc:
+        sel0 = tables[0]
+        if isinstance(sel0.get('source_ids'), list) and sel0['source_ids']:
+            from ..collect_logic.selection import select_candidates
+            if len(select_candidates(doc, sel0)) >= 2:
+                mode, ref = 'single_multi', str(sel0.get('ref') or 'main')
+    if mode is None:
         return repairs
 
     source_ids = []
@@ -199,7 +211,7 @@ def normalize_multi_table_sources(spec, doc=None):
         from ..collect_logic.selection import select_candidates
         seen = set()
         picked = []
-        for sel in tables:
+        for sel in (tables if mode == 'multi_entries' else [tables[0]]):
             for table, scope, ti, page in select_candidates(doc, sel):
                 sid = table_id_of(table, scope, ti, page)
                 if sid not in seen:
@@ -215,14 +227,21 @@ def normalize_multi_table_sources(spec, doc=None):
                 picked = [x for x in picked if x[2] == core]
             source_ids = [sid for sid, _, _ in picked]
 
-    merged = {k: v for k, v in tables[0].items()
-              if k not in ('region', 'unique', 'match', 'source_ids')}
-    merged['ref'] = ref
-    merged['role'] = 'record_source'
+    if mode == 'multi_entries':
+        merged = {k: v for k, v in tables[0].items()
+                  if k not in ('region', 'unique', 'match', 'source_ids')}
+        merged['ref'] = ref
+        merged['role'] = 'record_source'
+    else:
+        merged = {k: v for k, v in tables[0].items() if k != 'unique'}
+
     if source_ids:
         merged['source_ids'] = source_ids
+        merged.pop('source_id', None)
+        merged.pop('region', None)
+        merged.pop('unique', None)
         repairs.append('同 ref 条目按物理地址合并：{}'.format(','.join(source_ids)))
-    else:
+    elif mode == 'multi_entries':
         matches = [t.get('match') for t in tables
                    if isinstance(t.get('match'), dict)]
         common = matches[0] if matches and all(m == matches[0] for m in matches) \
@@ -230,6 +249,8 @@ def normalize_multi_table_sources(spec, doc=None):
         if common is not None:
             merged['match'] = common
         repairs.append('{} 个同 ref 表条目合并为单选择器'.format(len(tables)))
+    else:
+        return repairs
     spec['tables'] = [merged]
 
     for field in spec.get('fields') or []:
@@ -240,10 +261,11 @@ def normalize_multi_table_sources(spec, doc=None):
             if not isinstance(step, dict) or step.get('op') != 'cell':
                 continue
             src = step.get('source')
-            if src is not None and str(src) != ref:
+            # 单条目形态下字段 source 可省略或写任意别名，全部按当前行取值。
+            if mode == 'multi_entries' and src is not None and str(src) != ref:
                 continue
             col = step.get('column')
-            if isinstance(col, dict) and col.get('index') is not None and target:
+            if isinstance(col, dict) and target:
                 step['column'] = {'name': target}
                 repairs.append('{} 列定位改为按列名精确匹配'.format(target))
             step.pop('source', None)
@@ -293,7 +315,11 @@ def _output_for(shape):
 
 
 def _resolve_table_sources(doc, spec, document_map):
-    """用通用选表算子解析 tables[].selector；不打分、不推断口径。"""
+    """用通用选表算子解析 tables[].selector；不打分、不推断口径。
+
+    一个选择器命中多张表时全部保留（如跨页主表 + 续表）：同一 ref 产出多条
+    source，后续逐行遍历；不再只取 chosen[0] 丢掉续表。
+    """
     tables = spec.get('tables') or []
     sources = []
     for sel in tables:
@@ -302,15 +328,15 @@ def _resolve_table_sources(doc, spec, document_map):
         chosen = select_candidates(doc, sel)
         if not chosen:
             continue
-        table, scope, ti, page = chosen[0]
-        source_id = table_id_of(table, scope, ti, page)
-        resolved = document_map.resolve(source_id)
-        sources.append({
-            'ref': str(sel.get('ref') or 'main'),
-            'source_kind': 'table' if (resolved or {}).get('source_kind') == 'table' else 'table',
-            'source_id': source_id,
-            'selector': copy.deepcopy(sel),
-        })
+        for table, scope, ti, page in chosen:
+            source_id = table_id_of(table, scope, ti, page)
+            resolved = document_map.resolve(source_id)
+            sources.append({
+                'ref': str(sel.get('ref') or 'main'),
+                'source_kind': 'table' if (resolved or {}).get('source_kind') == 'table' else 'table',
+                'source_id': source_id,
+                'selector': copy.deepcopy(sel),
+            })
     return sources
 
 
@@ -337,16 +363,16 @@ def route_from_rule(doc, spec, document_map, *, selected_source_id=None):
                 {'ref': 'main', 'source_kind': 'table',
                  'source_id': selected_source_id,
                  'selector': {'source_id': selected_source_id}}]
-        if len(sources) != 1:
+        if not sources:
             return {
                 'schema': 'c1-route-decision/1', 'status': 'ambiguous',
                 'task_shape': shape, 'needs_clarification': True,
-                'question': ('规则 selectors 必须唯一命中一张表，'
-                             '当前命中 {} 张。'.format(len(sources))),
+                'question': '规则 selectors 未命中任何表。',
                 'targets': [], 'decision_source': ['rule_json'],
             }
-        targets = [{'source_id': sources[0]['source_id'], 'kind': 'table',
-                    'role': 'record_source'}]
+        # 一个选择器命中多张表（如跨页主表 + 续表）时全部保留，逐行遍历。
+        targets = [{'source_id': item['source_id'], 'kind': 'table',
+                    'role': 'record_source'} for item in sources]
     else:
         # 规则中的 source_ids 只在文档中真实存在时才采信；LLM 编造的 ID 一律丢弃。
         # 全部无效时置空，交给执行器按文档自身区域列表展开（通用行为，非资料定制）。
@@ -407,10 +433,16 @@ def plan_from_rule(doc, spec, document_map, *, rule_id=None, rule_snapshot=None,
          if isinstance(f, dict) and f.get('target')])
 
     if shape == 'table_records':
-        source_id = route['targets'][0]['source_id']
-        plan['sources'] = [{
-            'ref': 'main', 'source_kind': 'table', 'source_id': source_id,
-            'selector': {'source_id': source_id},
+        # 多张表（跨页主表 + 续表）全部进计划，由引擎逐行遍历；
+        # 单个 tables 选择器带 source_ids，字段按 name 对齐后对不上的列留空。
+        table_sources = _resolve_table_sources(doc, spec, document_map)
+        if selected_source_id:
+            table_sources = [item for item in table_sources
+                             if item['source_id'] == selected_source_id]
+        plan['sources'] = table_sources or [{
+            'ref': 'main', 'source_kind': 'table',
+            'source_id': route['targets'][0]['source_id'],
+            'selector': {'source_id': route['targets'][0]['source_id']},
         }]
         records.setdefault('strategy', 'row')
         records.setdefault('source_ref', 'main')

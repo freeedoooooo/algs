@@ -692,6 +692,49 @@ class RuleExplainTest(unittest.TestCase):
         self.assertIn('表头包含「名称」', text)
         self.assertIn('标题包含「名单」', text)
 
+    def test_physical_multi_table_location_is_explained_first(self):
+        spec = {
+            'extraction_mode': 'complex', 'task_shape': 'table_records',
+            'tables': [{'ref': 'main', 'role': 'record_source',
+                        'source_ids': ['p1:t1', 'p2:t1']}],
+            'records': {'strategy': 'row', 'source_ref': 'main'},
+            'fields': [{'target': '项目', 'pipeline': [
+                {'op': 'cell', 'column': {'name': '项目'}}]}],
+        }
+        text = rule_explain.explain(spec)
+        self.assertIn('【定位方式】', text)
+        self.assertIn('物理地址 p1:t1、p2:t1', text)
+        self.assertIn('多表合并', text)
+        self.assertIn('异表过滤', text)
+        self.assertLess(text.index('【定位方式】'), text.index('【字段抽取】'))
+        self.assertIn('按列名精确匹配', text)
+
+    def test_row_filter_location_is_explained(self):
+        spec = {
+            'extraction_mode': 'complex', 'task_shape': 'table_records',
+            'tables': [{'ref': 'main', 'role': 'record_source',
+                        'unique': True,
+                        'region': {'page': 3, 'rect': [0, 0, 1, 1],
+                                   'space': 'rectified'},
+                        'match': {'all': [{'header_contains': '股本'}]}}],
+            'records': {'strategy': 'row', 'source_ref': 'main',
+                        'row_filter': {
+                            'kind': 'period_block',
+                            'period': {'start': '2025-01-01',
+                                       'end': '2025-06-30'},
+                            'label_column': {'index': 1},
+                            'where': [{'op': 'contains',
+                                       'value': '股东投入资本',
+                                       'column': {'index': 1}}]}},
+        }
+        text = rule_explain.explain(spec)
+        self.assertIn('须唯一命中一张表', text)
+        self.assertIn('第3页', text)
+        self.assertIn('矫正后', text)
+        self.assertIn('按期间块定位', text)
+        self.assertIn('2025-01-01 至 2025-06-30', text)
+        self.assertIn('且第1列包含「股东投入资本」', text)
+
     def test_ensure_explanation_keeps_manual_text(self):
         self.assertEqual(
             rule_explain.ensure_explanation({}, '人工解释'), '人工解释')

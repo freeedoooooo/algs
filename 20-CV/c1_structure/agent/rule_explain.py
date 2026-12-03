@@ -38,10 +38,35 @@ def _mode(spec):
     return 'complex'
 
 
+def _flatten_selector(sel):
+    """把嵌在 selector 里的条件提升到顶层，顶层优先（与选表算子一致）。"""
+    if not isinstance(sel, dict):
+        return {}
+    nested = sel.get('selector')
+    if not isinstance(nested, dict):
+        return dict(sel)
+    merged = dict(nested)
+    merged.update({key: value for key, value in sel.items()
+                   if key != 'selector'})
+    return merged
+
+
+def _physical_text(sel):
+    ids = sel.get('source_ids')
+    if isinstance(ids, list) and ids:
+        return '物理地址 ' + '、'.join(str(x) for x in ids)
+    sid = sel.get('source_id') or (sel.get('selector') or {}).get('value')
+    return '物理地址 {}'.format(sid) if sid else ''
+
+
 def _selector_text(sel):
     if not isinstance(sel, dict):
         return _txt(sel)
+    sel = _flatten_selector(sel)
     bits = []
+    physical = _physical_text(sel)
+    if physical:
+        bits.append(physical)
     for key, label in (('index', '第'), ('header_contains', '表头包含'),
                        ('title_contains', '标题包含'),
                        ('context_contains', '上下文包含'),
@@ -65,9 +90,12 @@ def _selector_text(sel):
                 if k not in ('all', 'any')}
         if rest:
             bits.append(_selector_text(rest))
-    if sel.get('region'):
-        bits.append('限定区域{}'.format(_txt(sel['region'])))
-    return '、'.join(bits) or '按默认顺序'
+    region = _region_text(sel.get('region'))
+    if region:
+        bits.append('限定' + region)
+    if sel.get('unique'):
+        bits.append('须唯一命中一张表')
+    return '、'.join(bits) or '未限定（按文档顺序扫描全部候选表）'
 
 
 def _region_text(region):
@@ -86,17 +114,131 @@ def _region_text(region):
     return ''.join(parts)
 
 
+def _column_text(col):
+    if not isinstance(col, dict):
+        return '指定列'
+    if col.get('name') is not None:
+        return '列名「{}」'.format(col['name'])
+    if col.get('index') is not None:
+        return '第{}列'.format(col['index'])
+    if col.get('header_contains'):
+        return '表头包含「{}」的列'.format(col['header_contains'])
+    return '指定列'
+
+
+def _condition_text(cond):
+    cond = cond if isinstance(cond, dict) else {}
+    col = _column_text(cond.get('column'))
+    op = cond.get('op') or 'eq'
+    if op == 'empty':
+        return '{}为空'.format(col)
+    if op == 'not_empty':
+        return '{}非空'.format(col)
+    names = {'eq': '等于', 'neq': '不等于', 'contains': '包含',
+             'not_contains': '不包含', 'regex': '匹配正则'}
+    return '{}{}「{}」'.format(col, names.get(op, op), _txt(cond.get('value')))
+
+
+def _row_filter_text(rf):
+    if not isinstance(rf, dict):
+        return '按配置 {} 过滤行'.format(_txt(rf))
+    bits = []
+    if rf.get('kind') == 'period_block':
+        period = rf.get('period') or {}
+        start = period.get('start') or '不限'
+        end = period.get('end') or start
+        label = _column_text(rf.get('label_column') or {'index': 1})
+        bits.append('按期间块定位：在{}中识别 {} 至 {} 的期间标记，'
+                    '取起止标记之间的连续行'.format(label, start, end))
+    elif rf.get('start') or rf.get('end'):
+        bits.append('取第{}行到第{}行之间的行'.format(
+            _txt(rf.get('start')), _txt(rf.get('end'))))
+    for cond in rf.get('where') or []:
+        bits.append('且{}'.format(_condition_text(cond)))
+    return '；'.join(bits) or '按配置 {} 过滤行'.format(_txt(rf))
+
+
+def _location_lines(spec):
+    """把「靠什么命中目标内容」放到说明最前面，先于字段细节。"""
+    records = spec.get('records') or {}
+    tables = [s for s in (spec.get('tables') or []) if isinstance(s, dict)]
+    fields = [f for f in (spec.get('fields') or []) if isinstance(f, dict)]
+    is_table = (spec.get('task_shape') == 'table_records'
+                or records.get('strategy') == 'row' or bool(tables))
+    lines = ['【定位方式】']
+    if is_table:
+        multi = False
+        for sel in tables:
+            flat = _flatten_selector(sel)
+            ids = flat.get('source_ids')
+            if isinstance(ids, list) and len(ids) > 1:
+                multi = True
+            lines.append('  · 选表（ref={}，{}）：{}'.format(
+                sel.get('ref') or 'main', sel.get('role') or '参与抽取',
+                _selector_text(sel)))
+        if not tables:
+            lines.append('  · 选表：规则未声明表，按文档候选表顺序取第一张。')
+        if multi:
+            name_cols = index_cols = 0
+            for field in fields:
+                for step in (field.get('pipeline') or []):
+                    if not isinstance(step, dict) or step.get('op') != 'cell':
+                        continue
+                    col = step.get('column')
+                    if not isinstance(col, dict):
+                        continue
+                    if col.get('name') is not None:
+                        name_cols += 1
+                    elif col.get('index') is not None:
+                        index_cols += 1
+            if name_cols:
+                lines.append('  · 多表合并：按列名定位的字段会在每张表按自己的表头重新找列，'
+                             '列名对不上的留空；命中几张表就逐表逐行抽取。')
+            if index_cols:
+                lines.append('  · 列号提示：规则中有 {} 个字段按固定列号取值；'
+                             '多表列数或列序不同时可能错位，建议改为按列名定位。'.format(index_cols))
+            lines.append('  · 异表过滤：生成/归一阶段会按最宽表的标题核心名剔除异名表'
+                         '（例如母公司表）；若地址由人工直接填写且未经归一，'
+                         '异名表仍可能参与抽取，请核对地址清单。')
+        rf = records.get('row_filter')
+        lines.append('  · 选行：{}'.format(
+            _row_filter_text(rf) if rf else '命中表的全部数据行，不做行过滤。'))
+    else:
+        inst = records.get('instance_selector')
+        if isinstance(inst, dict) and inst:
+            lines.append('  · 表单定位：{}'.format(_selector_text(inst)))
+        else:
+            lines.append('  · 表单定位：未指定实例，按文档自身区域逐份展开。')
+    has_source = any(
+        isinstance(f.get('pipeline'), list)
+        and any(isinstance(s, dict) and s.get('source')
+                for s in f['pipeline'])
+        for f in fields)
+    if has_source:
+        lines.append('  · 取值落点：字段写了 source 的按指定 ref 取表，其余从当前行所属表取值。')
+    lines.append('  · 判断标准：选表条件与选行条件同时满足的内容才会被抽取；'
+                 '任一条件不满足，该表或该行不产出记录。')
+    return lines
+
+
 def _source_step(step):
     op = step.get('op')
     region = _region_text(step.get('region') or {})
     if op == 'cell':
         col = step.get('column')
+        how = ''
         if isinstance(col, dict):
+            if col.get('name') is not None:
+                how = '（按列名精确匹配）'
+            elif col.get('index') is not None:
+                how = '（按固定列号）'
+            elif col.get('header_contains'):
+                how = '（按表头包含匹配）'
             col = col.get('name') or col.get('header_contains') or \
                 col.get('header_regex') or \
                 ('第{}列'.format(col['index']) if col.get('index') else _txt(col))
-        return '从表格取「{}」列的值{}'.format(col or '指定列',
-                                          ('，' + region) if region else '')
+        return '从表格取「{}」列的值{}{}'.format(
+            col or '指定列', how, ('，' + region) if region else '')
     if op == 'kv':
         label = step.get('label') or {}
         text = label.get('text') if isinstance(label, dict) else label
@@ -202,23 +344,7 @@ def explain(spec):
         _MODE_NAMES.get(mode, mode),
         ('；记录粒度：' + _TASK_NAMES[task]) if task in _TASK_NAMES else '')]
 
-    tables = spec.get('tables') or []
-    if tables:
-        lines.append('【记录来源】')
-        for sel in tables:
-            if not isinstance(sel, dict):
-                continue
-            ref = sel.get('ref') or 'main'
-            role = sel.get('role') or '参与抽取'
-            lines.append('  · {}：{}（{}）'.format(
-                ref, _selector_text(sel.get('selector') or sel), role))
-    records = spec.get('records') or {}
-    if isinstance(records, dict) and records:
-        scope = records.get('scope') or records.get('strategy')
-        if scope:
-            lines.append('  记录范围：{}{}'.format(
-                scope, ('，第{}页'.format(records['page']))
-                if records.get('page') else ''))
+    lines.extend(_location_lines(spec))
 
     fields = [f for f in (spec.get('fields') or [])
               if isinstance(f, dict)]

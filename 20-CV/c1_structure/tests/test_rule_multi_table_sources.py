@@ -135,5 +135,69 @@ class NormalizeMultiTableSourcesTest(unittest.TestCase):
                          ['项目1', '项目2'])
 
 
+class SingleSelectorMultiTableTest(unittest.TestCase):
+    """会话14 badcase：LLM 写单条 tables[] + source_ids 命中多表。"""
+
+    def _spec(self):
+        return {
+            'extraction_mode': 'complex', 'task_shape': 'table_records',
+            'tables': [{'ref': 'main', 'role': 'record_source',
+                        'source_ids': ['p1:t1', 'p2:t1', 'p3:t1']}],
+            'records': {'strategy': 'row', 'source_ref': 'main'},
+            'fields': [{'target': '项目', 'type': 'string', 'pipeline': [
+                {'op': 'cell', 'source': 'main',
+                 'column': {'header_contains': '项目'}},
+                {'op': 'trim'}]}],
+        }
+
+    def test_single_selector_normalizes_to_same_shape(self):
+        spec = self._spec()
+        repairs = rule_plan.normalize_multi_table_sources(
+            spec, _page_tables())
+        self.assertTrue(repairs)
+        self.assertEqual(len(spec['tables']), 1)
+        sel = spec['tables'][0]
+        self.assertEqual(sel['source_ids'], ['p1:t1', 'p2:t1'])
+        self.assertNotIn('source_id', sel)
+        self.assertNotIn('unique', sel)
+        step = spec['fields'][0]['pipeline'][0]
+        self.assertEqual(step['column'], {'name': '项目'})
+        self.assertNotIn('source', step)
+
+    def test_single_selector_one_table_noop(self):
+        spec = self._spec()
+        spec['tables'][0]['source_ids'] = ['p1:t1']
+        self.assertEqual(
+            rule_plan.normalize_multi_table_sources(spec, _page_tables()), [])
+
+    def test_route_and_plan_keep_all_tables(self):
+        from c1_structure.agent.document_map import build_document_map
+        spec = self._spec()
+        doc = _page_tables()
+        rule_plan.normalize_multi_table_sources(spec, doc)
+        dm = build_document_map(doc)
+        route = rule_plan.route_from_rule(doc, spec, dm)
+        self.assertEqual([t['source_id'] for t in route['targets']],
+                         ['p1:t1', 'p2:t1'])
+        plan, _ = rule_plan.plan_from_rule(doc, spec, dm)
+        self.assertEqual([s['source_id'] for s in plan['sources']],
+                         ['p1:t1', 'p2:t1'])
+
+    def test_materialize_merges_same_ref_into_source_ids(self):
+        from c1_structure.agent.document_map import build_document_map
+        from c1_structure.agent.planners import materialize_spec
+        from c1_structure.agent.validate import validate_spec
+        spec = self._spec()
+        doc = _page_tables()
+        rule_plan.normalize_multi_table_sources(spec, doc)
+        dm = build_document_map(doc)
+        plan, _ = rule_plan.plan_from_rule(doc, spec, dm)
+        mat = materialize_spec(plan)
+        self.assertEqual(len(mat['tables']), 1)
+        self.assertEqual(mat['tables'][0]['source_ids'],
+                         ['p1:t1', 'p2:t1'])
+        self.assertEqual(validate_spec(mat), [])
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -151,13 +151,32 @@ def materialize_spec(plan):
         'records': copy.deepcopy(plan.get('records') or {}),
         'fields': copy.deepcopy(plan.get('fields') or []),
     }
-    tables = []
+    # 同一 ref 命中多张表（跨页主表 + 续表）合并为单条目 + source_ids：
+    # 避免展开成多个同 ref 条目触发 ref 重复校验，也让引擎按多表逐行遍历。
+    grouped = {}
+    order = []
     for source in plan.get('sources') or []:
-        if source.get('source_kind') == 'table':
+        if source.get('source_kind') != 'table':
+            continue
+        ref = str(source.get('ref') or 'main')
+        if ref not in grouped:
+            grouped[ref] = []
+            order.append(ref)
+        grouped[ref].append(source)
+    tables = []
+    for ref in order:
+        members = grouped[ref]
+        if len(members) == 1:
+            one = members[0]
             tables.append({
-                'ref': source.get('ref') or 'main', 'role': 'record_source',
-                'unique': True, 'source_id': source.get('source_id'),
-                'selector': source.get('selector') or {},
+                'ref': ref, 'role': 'record_source',
+                'unique': True, 'source_id': one.get('source_id'),
+                'selector': one.get('selector') or {},
+            })
+        else:
+            tables.append({
+                'ref': ref, 'role': 'record_source',
+                'source_ids': [m.get('source_id') for m in members],
             })
     if tables:
         spec['tables'] = tables
