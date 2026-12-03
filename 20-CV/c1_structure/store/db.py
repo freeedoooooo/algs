@@ -88,8 +88,10 @@ def _new_conn(dsn, autocommit):
     return pymysql.connect(
         host=p['host'], port=p['port'], user=p['user'],
         password=p['password'], database=p['database'],
-        charset='utf8mb4', autocommit=autocommit, connect_timeout=5,
-        read_timeout=30, write_timeout=30)
+        charset='utf8mb4', autocommit=autocommit,
+        connect_timeout=config.DB_CONNECT_TIMEOUT,
+        read_timeout=config.DB_READ_TIMEOUT,
+        write_timeout=config.DB_WRITE_TIMEOUT)
 
 
 def connect(dsn=None, autocommit=False):
@@ -155,5 +157,7 @@ def connect_direct(p, autocommit=False):
     return pymysql.connect(
         host=p['host'], port=int(p['port'] or 3306), user=p['user'],
         password=p['password'], database=p['database'],
-        charset='utf8mb4', autocommit=autocommit, connect_timeout=5,
-        read_timeout=30, write_timeout=30)
+        charset='utf8mb4', autocommit=autocommit,
+        connect_timeout=config.DB_CONNECT_TIMEOUT,
+        read_timeout=config.DB_READ_TIMEOUT,
+        write_timeout=config.DB_WRITE_TIMEOUT)

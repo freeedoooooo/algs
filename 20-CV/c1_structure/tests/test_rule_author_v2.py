@@ -142,10 +142,12 @@ class NaturalModeTest(unittest.TestCase):
             result = rule_author.generate_rule(
                 main_doc, user_prompt='提取借方金额', llm_fn=llm_fn,
                 reference_docs=reference_docs)
-        self.assertEqual(len(prompts), 1)
+        # 两阶段：阶段1 规划 + 阶段2 构建；附件只须出现在阶段2 prompt 中。
+        build_prompt = next((p for p in prompts if '甲附件' in p), None)
+        self.assertIsNotNone(build_prompt)
         for expected in ('甲附件', '甲方字段', '甲内容', '乙.csv',
                          '乙方字段', '乙内容'):
-            self.assertIn(expected, prompts[0])
+            self.assertIn(expected, build_prompt)
         dry_run.assert_called_once()
         self.assertIs(dry_run.call_args.args[1], main_doc)
         self.assertEqual(result.diagnostics['records'][0]['values'],

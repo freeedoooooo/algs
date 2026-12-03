@@ -43,7 +43,27 @@ function matchingCells(card,el){
   return card.querySelectorAll('.cell[data-card="'+el.getAttribute('data-card')+'"]'+
     '[data-tbl="'+el.getAttribute('data-tbl')+'"][data-cell="'+el.getAttribute('data-cell')+'"]');
 }
+/* 跨页表内容全报告只渲染一份（filecard 级 <template>）；页卡片首次切到
+   stitch tab 时才克隆。占位 card 号换成实际页卡片号，保证 data-card 定位。 */
+function ensureStitch(card){
+  if(!card) return;
+  var panel=card.querySelector('.tabpanel[data-tab="stitch"]');
+  if(!panel||panel.getAttribute('data-stitch-ready')) return;
+  var fc=card.closest('.filecard');
+  var tpl=fc&&fc.querySelector('.stitch-tpl');
+  if(!tpl) return;
+  var ph=tpl.content?tpl.content.cloneNode(true):tpl.cloneNode(true);
+  /* template.content 克隆出 DocumentFragment：转成 HTML 字符串做占位替换 */
+  var wrap=document.createElement('div');
+  wrap.appendChild(ph);
+  var cardNo=card.getAttribute('data-card');
+  wrap.innerHTML=wrap.innerHTML.split('__STITCH_CARD__').join(cardNo);
+  while(wrap.firstChild) panel.appendChild(wrap.firstChild);
+  panel.setAttribute('data-stitch-ready','1');
+  bindStitchTabs(panel);
+}
 function activateTab(card,t){
+  if(t==='stitch') ensureStitch(card);
   var b=card.querySelector('.ctab[data-tab="'+t+'"]');
   if(b&&!b.classList.contains('on')) b.click();
 }
@@ -518,17 +538,22 @@ document.addEventListener('click',function(e){
   if(ps&&!ps.contains(e.target)) ps.removeAttribute('open');
 });
 
-/* 跨页合并表多表 tab */
-document.querySelectorAll('.stitchtab').forEach(function(btn){
-  btn.addEventListener('click',function(){
-    var card=cardOf(btn),si=btn.getAttribute('data-stitch');
-    clearPin(card);clearHover(card);
-    card.querySelectorAll('.stitchtab').forEach(function(b){b.classList.toggle('on',b===btn);});
-    card.querySelectorAll('.stitchpane').forEach(function(p){
-      p.hidden=(p.getAttribute('data-stitch')!==si);
+/* 跨页合并表多表 tab（克隆进来的页卡片也要绑定，故抽成函数） */
+function bindStitchTabs(root){
+  root.querySelectorAll('.stitchtab').forEach(function(btn){
+    if(btn.getAttribute('data-stitch-bound')) return;
+    btn.setAttribute('data-stitch-bound','1');
+    btn.addEventListener('click',function(){
+      var card=cardOf(btn),si=btn.getAttribute('data-stitch');
+      clearPin(card);clearHover(card);
+      card.querySelectorAll('.stitchtab').forEach(function(b){b.classList.toggle('on',b===btn);});
+      card.querySelectorAll('.stitchpane').forEach(function(p){
+        p.hidden=(p.getAttribute('data-stitch')!==si);
+      });
     });
   });
-});
+}
+bindStitchTabs(document);
 
 /* 跨页合并表单元格：页感知回溯（filecard 级委托）。
    悬停/点击→切到该格所在页→高亮该页图上的格。

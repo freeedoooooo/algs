@@ -68,15 +68,18 @@ def table_context_texts(doc, cand, *, max_gap=0.18, limit=8):
 
 def _criterion_texts(doc, cand, key):
     table = cand[0] or {}
-    if key == 'header_contains':
+    # *_contains 与 *_regex 共用同一文本源，_match_rule 再按 key 后缀决定
+    # 子串还是正则匹配（提示词已承诺 match 支持 *_regex）。
+    base = key[:-6] + '_contains' if key.endswith('_regex') else key
+    if base == 'header_contains':
         return [as_text(h) for h in table.get('headers') or []]
-    if key == 'title_contains':
+    if base == 'title_contains':
         return [as_text(table.get('title'))]
-    if key == 'context_contains':
+    if base == 'context_contains':
         return table_context_texts(doc, cand)
-    if key == 'first_column_contains':
+    if base == 'first_column_contains':
         return [as_text((row or [''])[0]) for row in table.get('rows') or []]
-    if key == 'row_contains':
+    if base == 'row_contains':
         return [as_text(cell) for row in table.get('rows') or [] for cell in row]
     return []
 

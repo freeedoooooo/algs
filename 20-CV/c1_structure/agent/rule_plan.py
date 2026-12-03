@@ -272,6 +272,88 @@ def normalize_multi_table_sources(spec, doc=None):
     return repairs
 
 
+def _has_title_criterion(match):
+    """match 里是否含 title_contains/title_regex（含 all/any 嵌套）。"""
+    if not isinstance(match, dict):
+        return False
+    for key, value in match.items():
+        if key in ('title_contains', 'title_regex'):
+            return True
+        if key in ('all', 'any') and isinstance(value, list):
+            if any(_has_title_criterion(child) for child in value):
+                return True
+    return False
+
+
+def _downgrade_title_match(match):
+    """把 match 里的 title_* 条件递归换成 context_*，返回 (新match, 替换数)。"""
+    if not isinstance(match, dict):
+        return match, 0
+    out = {}
+    changed = 0
+    for key, value in match.items():
+        if key in ('all', 'any') and isinstance(value, list):
+            children = []
+            for child in value:
+                new_child, n = _downgrade_title_match(child)
+                children.append(new_child)
+                changed += n
+            out[key] = children
+        elif key == 'title_contains':
+            out['context_contains'] = value
+            changed += 1
+        elif key == 'title_regex':
+            out['context_regex'] = value
+            changed += 1
+        else:
+            out[key] = value
+    return out, changed
+
+
+def normalize_title_to_context(spec, doc=None):
+    """选表 title_* 命中 0 张时降级为 context_*（表格标题常在正文）。
+
+    财报类解析产物的 table.title 常为空，表名实际落在 page.texts 里。LLM 按
+    title_contains 选表时 select_candidates 命中 0 张，_record_cands 随即以
+    「records.source_ref 未命中表」硬错中止整单（生成失败，非空结果）。这里
+    在干跑前检测该情形：原 match 0 命中、把 title_* 换成 context_* 后能命中
+    至少一张表时才改写 spec；仍 0 命中则保持原样，不猜测、不放宽条件。
+
+    原地修改 spec，返回修正说明列表。与 normalize_multi_table_sources 同为
+    生成侧归一化（dry_run 之前完成、写入规则），非运行时兜底。
+    """
+    repairs = []
+    if not isinstance(spec, dict) or not doc:
+        return repairs
+    from ..collect_logic.selection import select_candidates
+    for sel in spec.get('tables') or []:
+        if not isinstance(sel, dict):
+            continue
+        nested = sel.get('selector') if isinstance(sel.get('selector'), dict) else None
+        match = sel.get('match') if isinstance(sel.get('match'), dict) else (
+            nested.get('match') if nested and isinstance(nested.get('match'), dict) else None)
+        if not _has_title_criterion(match):
+            continue
+        if select_candidates(doc, sel):
+            continue
+        downgraded, changed = _downgrade_title_match(match)
+        if not changed:
+            continue
+        trial = dict(sel)
+        if nested and nested.get('match') and not sel.get('match'):
+            trial['selector'] = dict(nested, match=downgraded)
+        else:
+            trial['match'] = downgraded
+        picked = select_candidates(doc, trial)
+        if not picked:
+            continue
+        sel.update(trial)
+        repairs.append(
+            'tables[{}] title_* 选表 0 命中 → 降级 context_*（命中 {} 张表）'.format(
+                sel.get('ref') or 'main', len(picked)))
+    return repairs
+
+
 def sanitize_source_ids(spec, document_map):
     """净化规则中的表单实例 ID：只保留文档中真实存在的区域。
 

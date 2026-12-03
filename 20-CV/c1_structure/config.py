@@ -137,9 +137,17 @@ RECORDS_JSON = 'records.json'
 # 解析报告：每 task_file 一份独立自包含 HTML，与 parse.json / 图片 / CSV 同入
 # c1_parse_artifact BLOB；页面与报告共用资产在 web/，生成时内联。
 PARSE_REPORT_NAME = '解析报告.html'
+# 报告里跨页表内容只渲染一份（filecard 级 <template>）；克隆到页卡片时把
+# 该占位 card 号替换为实际页卡片号，避免 N 页 × M 张表的平方级体积膨胀。
+STITCH_CARD_PLACEHOLDER = '__STITCH_CARD__'
 
 # ---- 平台库 DSN（配置直接入库管理；环境变量 C1_STRUCTURE_DB 优先，方便部署覆盖）----
 PLATFORM_DB = os.getenv('C1_STRUCTURE_DB', 'mysql://root:Dib12345*@10.0.6.161:3306/c1_structure_dev')
+# BLOB 写入（解析报告/原件字节）在远端库上耗时远超普通行读写：默认 30s 会把
+# 大文档卡在 sendall（2006 server has gone away）。超时集中在此、可环境变量覆盖。
+DB_CONNECT_TIMEOUT = float(os.getenv('C1_DB_CONNECT_TIMEOUT', '5'))
+DB_READ_TIMEOUT = float(os.getenv('C1_DB_READ_TIMEOUT', '120'))
+DB_WRITE_TIMEOUT = float(os.getenv('C1_DB_WRITE_TIMEOUT', '120'))
 
 # 存储契约：DB 是唯一事实源——目录/记录/血缘在关系表，
 # 原件字节在 c1_doc_file.content，产物字节在 c1_parse_artifact BLOB（task_file 粒度）；

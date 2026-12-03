@@ -468,7 +468,9 @@ def _render_card(pg, card_no, file_rec, single=True, page_no=None,
         text_html=text_pane(pg, card_no),
         tables_html=tables_section(pg, card_no, stitched),
         md_html=md_pane(pg, card_no, md_filename(fname, page_no, single)),
-        stitch_html=stitch_content(file_rec, card_no) if has_stitch else '',
+        # 跨页表内容全报告只渲染一份（filecard 级 <template>），页卡片首次
+        # 打开 stitch tab 时由 report.js 克隆；避免 N 页 × M 表平方级膨胀。
+        stitch_html='',
         json_html=json_html,
         result_href=quote(config.PARSE_JSON, safe=''))
 
@@ -522,11 +524,17 @@ def _multi_card(file_rec, idx):
                      single=False, page_no=p.get('index'), stitched=stitched,
                      hidden=(i > 0), pager=pager)
         for i, p in enumerate(pages)]
+    # 跨页合并表内容（大块）全报告只渲染一次，存进 filecard 级 template；
+    # 页卡片的 stitch tabpanel 留空，首次打开时由 report.js 克隆该模板。
+    # 模板用占位 card 号，克隆时替换为实际页卡片号，保证 data-card 定位正确。
+    stitch_tpl = (stitch_content(file_rec, config.STITCH_CARD_PLACEHOLDER)
+                  if stitched else '')
     return render('filecard.html', idx=idx,
                   name=finfo.get('name', '(未知)'),
                   kind_label=labels.get(finfo.get('kind'), '?'),
                   n_pages=len(pages), n_stitch=len(stitched),
-                  filejson=Markup(_filejson_src(file_rec)), cards=cards_html)
+                  filejson=Markup(_filejson_src(file_rec)),
+                  stitch_tpl=Markup(stitch_tpl), cards=cards_html)
 
 
 def card(file_rec, idx):

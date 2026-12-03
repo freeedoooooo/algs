@@ -367,6 +367,44 @@ class RegionSelectionTest(unittest.TestCase):
         self.assertTrue(any('region.rect' in x
                             for x in validate.validate_spec(spec)))
 
+    def test_row_op_skips_empty_cell_anchors(self):
+        """整行取值：空格子不生成 value 锚点，避免 null bbox 污染证据链。
+
+        解析产物里空格子 cells[r][c]=null → bbox=null；门禁遍历全部锚点会判
+        evidence_incomplete。空格无可回溯内容，跳过不影响整行值原样返回。
+        """
+        doc = _table_doc()
+        table = doc['pages'][0]['tables'][0]
+        # 第 1 行两列都有坐标；第 2 行第 2 列为空（cells=null，值 ''）
+        table['rows'] = [['甲', '1,234.50'], ['乙', '']]
+        table['cells'] = [
+            [None, None],
+            [[1, 10, 60, 25], [70, 10, 180, 25]],
+            [[1, 30, 60, 45], None],
+        ]
+        ctx = _ctx(doc=doc, page=doc['pages'][0], table=table,
+                   row=['乙', ''], row_index=1)
+        value, anchors, _meta = OPS['row'](ctx, {}, '', [])
+        self.assertEqual(list(value), ['乙', ''])
+        self.assertEqual(len(anchors), 1)
+        self.assertEqual(anchors[0]['raw_text'], '乙')
+        self.assertTrue(all(isinstance(a.get('bbox'), list)
+                            and len(a['bbox']) == 4 for a in anchors))
+
+    def test_row_op_keeps_zero_and_whitespace_values(self):
+        """0 和非空字符串照常生成锚点；仅真空值（''/None）被跳过。"""
+        doc = _table_doc()
+        table = doc['pages'][0]['tables'][0]
+        table['rows'] = [['0', '  x  ']]
+        table['cells'] = [
+            [None, None],
+            [[1, 10, 60, 25], [70, 10, 180, 25]],
+        ]
+        ctx = _ctx(doc=doc, page=doc['pages'][0], table=table,
+                   row=['0', '  x  '], row_index=0)
+        _value, anchors, _meta = OPS['row'](ctx, {}, '', [])
+        self.assertEqual(len(anchors), 2)
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -9,5 +9,8 @@
     <script type="application/json" class="filejson-src">{{
         filejson
     }}</script>
+    {% if n_stitch %}
+    <template class="stitch-tpl">{{ stitch_tpl }}</template>
+    {% endif %}
     {% for c in cards %}{{ c }}{% endfor %}
 </section>

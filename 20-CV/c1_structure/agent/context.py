@@ -6,6 +6,7 @@
 import re
 
 from .. import collect
+from ..collect_logic.selection import table_context_texts
 
 DEFAULT_BUDGET = 12000
 SAMPLE_ROWS = 3
@@ -159,6 +160,38 @@ def _focus_indexes(texts, terms):
                 seen.add(j)
                 ordered.append(j)
     return ordered[:12]
+
+
+def _table_relevance(doc, cand, terms):
+    """按需求词项给候选表打分：表头/邻域正文/样例行三层，取最高层×词长。
+
+    通用机制，不绑定任何表名或文档。词项由 _query_terms 滑窗切分而来；
+    得分随词长线性放大，长表名片段区分度高，2 字短词只占低分、无法刷分。
+    cand 为 collect._candidate_tables 的四元组 (table, scope, ti, page)。
+    """
+    table = cand[0] or {}
+    headers = [str(h or '') for h in (table.get('headers') or [])]
+    try:
+        context_texts = table_context_texts(doc, cand)
+    except Exception:
+        context_texts = []
+    samples = [str(c or '')
+               for row in (table.get('rows') or [])[:SAMPLE_ROWS]
+               for c in row]
+    layers = ((headers, 3), (context_texts, 2), (samples, 1))
+    texts = [(text.lower(), weight)
+             for group, weight in layers for text in group if text]
+    score = 0
+    for term in terms:
+        token = str(term).lower()
+        if not token:
+            continue
+        best = 0
+        for text, weight in texts:
+            if token in text and weight > best:
+                best = weight
+        score += best * len(token)
+    return score
 
 
 def _page_subset(pmap, text_idx=None, block_idx=None):
@@ -318,18 +351,40 @@ def doc_to_context(doc, budget=DEFAULT_BUDGET, query=None):
                 item['position'] = region['position']
         maps.append(pmap)
 
+    # query 非空时按需求相关性召回表：先给全量表打分排序，再按预算装高分表。
+    # 无 query 时保持原文档顺序（参考附件等调用路径行为不变）。
+    terms = _query_terms(query) if query else []
+    recall_scores = []
+    if terms:
+        scored = [(i, _table_relevance(doc, cands[i], terms))
+                  for i in range(len(cands))]
+        scored.sort(key=lambda pair: (-pair[1], pair[0]))
+        order = [i for i, _ in scored]
+        recall_scores = [{'index': i, 'score': s} for i, s in scored[:10]]
+    else:
+        order = list(range(len(tables)))
     out_tables = []
     map_pages = []
     used = 0
     truncated = False
-    for item in tables:
+    for i in order:
+        item = tables[i]
         chunk = len(str(item))
         if used + chunk > budget:
             truncated = True
             continue
         out_tables.append(item)
         used += chunk
-    terms = _query_terms(query)
+    # 邻域正文（表名常在正文、table.title 为空）：阶段1 规划据此定位表。
+    # 在预算装填之后补，避免占用表预算；render_context 不渲染，不进阶段2 prompt。
+    if query:
+        try:
+            picked_by_id = {id(item): cands[i] for i, item in enumerate(tables)}
+            for item in out_tables:
+                item['context_text'] = table_context_texts(
+                    doc, picked_by_id[id(item)])
+        except Exception:
+            pass
     # 预留文本提示预算后把剩余预算平均分给各页：大页在页内压缩，
     # 不再因为体积大就整页丢弃（否则证照/封面等关键页会静默消失）。
     page_budget = max(
@@ -378,6 +433,9 @@ def doc_to_context(doc, budget=DEFAULT_BUDGET, query=None):
         'document_map': {'pages': map_pages,
                          'omitted_pages': len(maps) - len(map_pages),
                          'omitted_tables': len(tables) - len(out_tables)},
+        # 召回诊断：只供验证/日志，render_context 不渲染，不进 LLM prompt。
+        'table_recall': {'scored': len(recall_scores),
+                         'top': recall_scores},
     }
 
 

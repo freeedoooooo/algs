@@ -7,7 +7,7 @@
 from . import rule_author_v1
 from ._schema import schema_text
 
-PROMPT_VERSION = 'v2.6'
+PROMPT_VERSION = 'v2.7'
 
 # 复用 v1 系统约束，只替换第 1 条（v1 要求 target 与用户字段逐字一致，
 # v2 改为：从提示词推断中文逻辑字段，不参考数据库物理列）。
@@ -58,8 +58,13 @@ _EXTRA_RULES = '''
      一个 role=record_source，不要为每个地址写一条 tables[]（会触发 ref 重复校验）。
    ②语义泛化：tables[].match 支持 header_contains/title_contains/context_contains/
      first_column_contains/row_contains 及 *_regex，可用 {all:[...]} 组合，
-     适合人工把规则改成跨文档通用形式。注意 title_contains 依赖表标题字段，
-     表格标题常在正文里，此时用 context_contains 更可靠。
+     适合人工把规则改成跨文档通用形式。
+     严禁使用 title_contains / title_regex 选表：本系统解析出的表格 title 字段通常为空，
+     表名实际写在表格附近的正文文字里，用 title_contains 会一张表都命中不了、整条规则生成失败。
+     凡是要按「表名/表标题/报表名称」定位表格（如"公司股东权益变动表""合并利润表"），
+     一律用 context_contains（或 context_regex）写该表名，且只用文档中出现的原词，
+     例如 {match:{context_contains:"公司股东权益变动表"}}。
+     精确地址方式（①）不受此限制。
    match/region/index/source_id/source_ids 等选表字段必须直接写在 tables[] 这一层，
    禁止写成 {selector:{match:...}} 嵌套形式，嵌套写法不会被执行器识别，会导致选表失败。
    同一文档有多张同构表且用语义方式时，tables[] 带 region.page 按页码消歧。

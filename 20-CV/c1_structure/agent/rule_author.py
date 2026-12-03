@@ -193,6 +193,16 @@ def _validate_and_dry_run(spec, doc, label='生成规则', allow_empty=False):
         logger.info('event=rule_table_selector_normalized label=%s repairs=%s',
                     label, ' | '.join(selector_repairs))
     sanitize_source_ids(spec, build_document_map(doc))
+    # 选表 title_* 命中 0 张（财报表名多在正文、title 字段为空）：降级为
+    # context_* 再干跑，避免「records.source_ref 未命中表: main」整单失败。
+    from .rule_plan import normalize_title_to_context
+    title_repairs = normalize_title_to_context(spec, doc)
+    if title_repairs:
+        emit_event('info', 'rule', 'rule_title_match_downgraded',
+                   '选表标题条件已降级为正文条件', repairs=len(title_repairs),
+                   details=title_repairs)
+        logger.info('event=rule_title_match_downgraded label=%s repairs=%s',
+                    label, ' | '.join(title_repairs))
     diag = validate.dry_run(spec, doc)
     if diag.get('error'):
         logger.error('event=rule_dry_run_failed label=%s error=%s',
@@ -250,6 +260,73 @@ def _stub_multiple(raw, doc):
     """内置 stub 也遵守多条规则外层契约，返回一条可联调的占位规则。"""
     name = str(((doc or {}).get('file') or {}).get('name') or '生成规则')
     return {'rules': [{'name': name, 'description': 'Stub 占位规则', 'spec': raw}]}
+
+
+def _plan_stage(ctx, user_prompt, refs, *, llm_fn=None, stub_fn=None):
+    """阶段1：让 LLM 先定选表/行口径/字段清单，返回 (plan, meta)。
+
+    失败不抛整单：规划不可用时返回 (None, meta)，阶段2 退回原提示词自由生成，
+    保证两阶段改造不会让原本能生成的规则反而失败。
+    """
+    from .prompts import rule_plan_author
+    started = time.perf_counter()
+    prompt = rule_plan_author.render(ctx, user_prompt, refs)
+    spec_conf = {'prompt_version': rule_plan_author.PROMPT_VERSION,
+                 'schema': rule_plan_author.PLAN_SCHEMA}
+    emit_event('stage', 'rule', 'rule_plan_start', '开始生成抽取规划',
+               prompt_version=rule_plan_author.PROMPT_VERSION,
+               candidates=len(ctx.get('tables') or []))
+    meta = {'prompt_version': rule_plan_author.PROMPT_VERSION,
+            'provider': 'stub' if stub_fn else ('injected' if llm_fn else None)}
+    try:
+        if stub_fn is not None:
+            raw = stub_fn(prompt)
+            meta['stub'] = True
+        else:
+            # 不传 stub：call_json 见 stub 会无条件走占位、不再调 llm/raw_call。
+            # 生产路径 llm_fn=None 时让它走真实 raw_call，与阶段2 行为一致。
+            raw, call_meta = llm.call_json(
+                prompt, spec_conf.get('schema'), llm=llm_fn, spec=spec_conf)
+            meta.update({k: call_meta.get(k)
+                         for k in ('provider', 'model', 'repairs', 'stub')})
+        plan = rule_plan_author.parse_plan(raw)
+    except Exception as exc:
+        emit_event('warn', 'rule', 'rule_plan_failed', '生成规划失败，退回单阶段',
+                   error_type=type(exc).__name__, error=str(exc))
+        logger.warning('event=rule_plan_failed error=%s', exc)
+        return None, meta
+    meta['elapsed_ms'] = int((time.perf_counter() - started) * 1000)
+    if plan is None:
+        emit_event('warn', 'rule', 'rule_plan_invalid', '规划结果不合法，退回单阶段')
+        return None, meta
+    emit_event('info', 'rule', 'rule_plan_complete', '抽取规划完成',
+               source_table=plan['source_table'], task_shape=plan['task_shape'],
+               fields=len(plan['fields']), elapsed_ms=meta['elapsed_ms'])
+    logger.info('event=rule_plan_complete source=%s shape=%s strategy=%s fields=%s',
+                plan['source_table'], plan['task_shape'], plan['strategy'],
+                len(plan['fields']))
+    return plan, meta
+
+
+def _plan_injection(plan):
+    """把阶段1规划转成追加到阶段2提示词的硬约束段落。"""
+    rows = [
+        '【已完成的规划——必须遵守，不得另选表/另定口径/增删字段】',
+        '目标表 id：' + str(plan.get('source_table')),
+        '任务形状：' + str(plan.get('task_shape')),
+        '记录策略：' + str(plan.get('strategy')),
+    ]
+    rf = plan.get('row_filter')
+    rows.append('行过滤：' + (json.dumps(rf, ensure_ascii=False)
+                             if rf else '无（不得自行添加期间/行过滤）'))
+    rows.append('字段清单（target 逐字使用，不得改名或增删）：')
+    for f in (plan.get('fields') or []):
+        rows.append('  - ' + str(f.get('target')) +
+                    ('：' + str(f.get('description')) if f.get('description') else ''))
+    rows.append('表格策略必须 tables[].source_id 填上面目标表 id、role=record_source、'
+                'records.source_ref 指向该表 ref；字段按表头列映射到 pipeline，'
+                '不要改变字段清单与行过滤口径。')
+    return '\n'.join(rows)
 
 
 def generate_rule(doc, fields=None, refs=None, *, doc_type=None,
@@ -341,6 +418,14 @@ def generate_rule(doc, fields=None, refs=None, *, doc_type=None,
                                        selected_ref=selected_ref)
         pv = rule_author_v2.PROMPT_VERSION
         stub_targets = [{'target': '占位字段'}]
+        # 两阶段（仅单规则）：阶段1 先规划选表/行口径/字段清单，再注入阶段2。
+        # 多规则模式各条规则目标不同，单一 plan 不适用，保持原路径。
+        # 规划失败时 prompt 不变、退回单阶段，不让改造引入新失败点。
+        if not multiple_rules:
+            plan, plan_meta = _plan_stage(
+                ctx, user_prompt, refs, llm_fn=llm_fn, stub_fn=stub_fn)
+            if plan is not None:
+                prompt = prompt + '\n\n' + _plan_injection(plan)
     else:
         prompt = rule_author_v1.render(ctx, fields, refs)
         pv = rule_author_v1.PROMPT_VERSION
@@ -425,6 +510,12 @@ def generate_rule(doc, fields=None, refs=None, *, doc_type=None,
     if natural:
         meta['user_prompt_sha256'] = hashlib.sha256(
             str(user_prompt).encode('utf-8')).hexdigest()
+        if not multiple_rules:
+            meta['two_stage'] = plan is not None
+            if plan is not None:
+                meta['plan'] = plan
+                meta['plan_prompt_version'] = plan_meta.get('prompt_version')
+                meta['plan_elapsed_ms'] = plan_meta.get('elapsed_ms')
 
     if not multiple_rules:
         _, _, spec = parts[0]

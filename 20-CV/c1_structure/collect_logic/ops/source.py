@@ -35,7 +35,11 @@ def op_cell(ctx, args, value, anchors):
 
 @register('row', kind='source')
 def op_row(ctx, args, value, anchors):
-    """取整行（供组合算子使用），返回行内所有格的锚点。"""
+    """取整行（供组合算子使用），返回行内所有格的锚点。
+
+    空单元格不生成 value 锚点：解析产物里空格子的 bbox=null，而逐格值证据
+    必须可回溯到图上位置；空格本身没有可回溯内容，跳过不影响整行值原样返回。
+    """
     row = ctx.get('row') or []
     t = ctx.get('table') or {}
     r = ctx.get('row_index', 0)
@@ -43,7 +47,8 @@ def op_row(ctx, args, value, anchors):
                                ctx.get('table_index'), t.get('cells') or [],
                                r, c, v, ctx.get('page_default'),
                                ctx.get('document_map'))
-               for c, v in enumerate(row)]
+               for c, v in enumerate(row)
+               if v is not None and str(v).strip()]
     return list(row), anchors, {}
 
 
