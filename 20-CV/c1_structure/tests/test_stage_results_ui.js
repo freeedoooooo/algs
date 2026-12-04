@@ -384,3 +384,104 @@ test('原图反向定位直接按稳定 record_id 查询，不再映射结果内
   assert.deepEqual(calls, ['/api/staging/locate/101']);
   assert.deepEqual(statuses.filter(Boolean), ['ok']);
 });
+
+test('抽取/校验记录列表取消末列冻结，其他台账末列保持 sticky', () => {
+  const css = read('process.css');
+  assert.match(css, /table\.list\.proc-records>thead>tr>th:last-child,[\s\S]*?position:static;right:auto;z-index:auto;box-shadow:none;background:transparent/);
+  // 覆盖选择器须带 table.list 前缀，特异度高过 shell.css 的 table.list>:last-child
+  assert.match(css, /table\.list\.proc-records>thead>tr>th:last-child/);
+  const shell = read('shell.css');
+  assert.match(shell, /table\.list>thead>tr>th:last-child[\s\S]*?position:sticky;right:0/);
+});
+
+test('处理抽屉无显式 node 时按最新进度定位节点，显式 node 保持原样', () => {
+  const source = read('process.js');
+  const start = source.indexOf('function pfLatestNode(');
+  const end = source.indexOf('\nfunction pfNodeDesc(', start);
+  const context = {};
+  vm.runInNewContext(source.slice(start, end), context);
+  const expected = {
+    pending: 'parse', parsing: 'parse', to_extract: 'extract',
+    to_review: 'review', to_load: 'load', loading: 'load', loaded: 'load',
+  };
+  for (const [state, node] of Object.entries(expected)) {
+    assert.equal(context.pfLatestNode(state), node, state);
+  }
+  assert.equal(context.pfLatestNode(''), 'parse');
+  // 仅首次进入、且未显式指定 node 时自动定位；显式入口不覆盖
+  assert.match(source, /pfNodeExplicit=\['parse','extract','review','load'\]\.indexOf\(n\)>=0/);
+  assert.match(source, /if\(!pfNodeExplicit&&!pfAutoLocated\)\{[\s\S]*?pfNode=pfLatestNode\(pfData\.state\)/);
+  assert.match(source, /nodeUrl\.searchParams\.set\('node',pfNode\)/);
+});
+
+test('解析报告按需加载：进入解析节点不请求报告，点击后才注入 iframe', () => {
+  const source = read('process.js');
+  const start = source.indexOf('function pfRenderResult(');
+  const end = source.indexOf('\nfunction pfLoadRows(', start);
+  const reportUrl = '/files/16/%E8%A7%A3%E6%9E%90%E6%8A%A5%E5%91%8A.html';
+  const els = {};
+  const el = id => {
+    if (!els[id]) els[id] = {
+      id, innerHTML: '', textContent: '', disabled: false, attrs: {},
+      getAttribute(k) { return this.attrs[k]; },
+      setAttribute(k, v) { this.attrs[k] = v; },
+      querySelector() { return {}; },
+    };
+    return els[id];
+  };
+  const context = {
+    pfData: {state: 'parsing', parse_artifacts: ['解析报告.html']},
+    pfNode: 'parse', pfId: 16, pfResultId: null, pfLineageOpen: false,
+    PF_RES_TIP: {},
+    escHtml: s => String(s),
+    pfTip: () => '',
+    pfActionHtml: () => '',
+    pfBindLinCells() {},
+    document: {getElementById: el},
+    window: {},
+  };
+  vm.runInNewContext(source.slice(start, end), context);
+  context.pfRenderResult();
+  const html = els.procResult.innerHTML;
+  // 渲染阶段：只有占位与按钮，不外链之外的报告请求
+  assert.match(html, /id="pfReportPlaceholder"/);
+  assert.match(html, /id="pfReportLoad"/);
+  assert.match(html, /data-report-url="\/files\/16\//);
+  assert.match(html, /打开解析报告/);
+  assert.doesNotMatch(html, /<iframe id="pfReport"/);
+  assert.equal(els.pfReport, undefined, '进入解析节点不应创建报告 iframe');
+  // 点击后：才注入 iframe 并设置 src
+  els.pfReportLoad.setAttribute('data-report-url', reportUrl);
+  els.pfReportLoad.onclick();
+  assert.match(els.pfReportPlaceholder.innerHTML, /<iframe id="pfReport"/);
+  assert.equal(els.pfReport.src, reportUrl);
+  assert.equal(els.pfReportLoad.disabled, true);
+});
+
+test('处理页抽取/校验列表展示全部字段，不再硬截断为 8 列', () => {
+  const source = read('process.js');
+  const start = source.indexOf('function pfRecordsHtml(');
+  const end = source.indexOf('\nfunction pfActionHtml(', start);
+  assert.doesNotMatch(source, /allKeys\.slice\(0,\s*8\)/);
+  assert.match(source, /recs=recs\.slice\(0,20\)/, '20 条行样本限制应保留');
+  const values = {};
+  for (let i = 1; i <= 10; i++) values['字段' + i] = '值' + i;
+  const context = {
+    pfRecords: [{index: 0, record_id: 1, values, review: {state: 'pending'}}],
+    pfNode: 'extract',
+    PF_STATE: {pending: '待校验'},
+    escHtml: s => String(s),
+  };
+  vm.runInNewContext(source.slice(start, end), context);
+  const html = context.pfRecordsHtml();
+  for (let i = 1; i <= 10; i++) assert.match(html, new RegExp('<th>字段' + i + '</th>'));
+  assert.doesNotMatch(html, /显示 \d+ \/ \d+ 字段/);
+  assert.match(html, /<table class="list proc-records">/);
+  // 与数据预览 collectKeys() 得到同一字段集合
+  const preview = read('preview.js');
+  const pStart = preview.indexOf('function collectKeys(');
+  const pEnd = preview.indexOf('\nfunction readOnly(', pStart);
+  const pctx = {records: context.pfRecords};
+  vm.runInNewContext(preview.slice(pStart, pEnd), pctx);
+  assert.deepEqual(Array.from(pctx.collectKeys()), Object.keys(values));
+});

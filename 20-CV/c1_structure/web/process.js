@@ -1,6 +1,6 @@
 /* web/process.js — 资料处理独立页：左侧纵向四节点，右侧「配置细条 + 产物」
    红线：保存配置只写配置，不自动重跑；执行动作必须显式点击并二次确认。 */
-var pfId=null, pfName='', pfNode='parse', pfData=null, pfCfg=null, pfRecords=[];
+var pfId=null, pfName='', pfNode='parse', pfNodeExplicit=false, pfAutoLocated=false, pfData=null, pfCfg=null, pfRecords=[];
 var pfResultId=null, pfResults=[], pfRules=null, pfRulesLoading=false, pfRulesError='';
 var pfPending={}, pfCfgOpen=false, pfPreResult=null, pfPreError='', pfRuleDetail=null, pfRows=null;
 var pfFileNames={};
@@ -49,6 +49,15 @@ function pfNodeState(st,key){
   if(rank>need) return 'done';
   return rank===need?'doing':'';
 }
+/* 依据资料状态推断「最新进度」节点：doing/fail 所在节点即当前应停留处；
+   全部 done（loaded）落到入库。与 pfNodeState 的 rank 顺序保持一致。 */
+function pfLatestNode(st){
+  var rank={pending:0,parsing:1,to_extract:2,to_review:3,to_load:4,
+            loading:5,loaded:6}[String(st||'')];
+  if(rank==null) return 'parse';
+  if(rank>=5) return 'load';
+  return ['parse','extract','review','load'][Math.max(0,rank-1)];
+}
 function pfNodeDesc(key,p){
   if(key==='parse') return (p.parse_artifacts||[]).indexOf('解析报告.html')>=0
     ? '解析报告已生成' : '尚未解析';
@@ -90,7 +99,8 @@ function pfInit(){
   var rid=parseInt(qs.get('result'),10);
   if(rid>0) pfResultId=rid;
   var n=qs.get('node');
-  if(['parse','extract','review','load'].indexOf(n)>=0) pfNode=n;
+  pfNodeExplicit=['parse','extract','review','load'].indexOf(n)>=0;
+  if(pfNodeExplicit) pfNode=n;
   if(!pfId){
     document.getElementById('procBody').innerHTML=
       '<div class="empty">缺少资料 ID。请从<a href="/sources">资料台账</a>点击「处理」进入。</div>';
@@ -118,6 +128,15 @@ function pfLoad(){
     if(!(rs[2].s===200&&rs[2].j&&rs[2].j.ok))
       throw new Error((rs[2].j&&rs[2].j.error)||('HTTP '+rs[2].s));
     pfData=rs[0].j.pipeline||{};
+    /* 首次进入（无显式 node）按资料最新进度定位节点：抽取完落校验、解析完落抽取，
+       避免默认落在解析报告页导致大报告加载卡顿；用户手动切节点后不再自动改。 */
+    if(!pfNodeExplicit&&!pfAutoLocated){
+      pfNode=pfLatestNode(pfData.state);
+      pfAutoLocated=true;
+      var nodeUrl=new URL(location.href);
+      nodeUrl.searchParams.set('node',pfNode);
+      history.replaceState(null,'',nodeUrl.pathname+nodeUrl.search);
+    }
     pfName=(rs[0].j.file&&rs[0].j.file.name)||('资料 '+pfId);
     pfCfg=rs[1].j;
     pfResults=rs[2].j.items||[];
@@ -574,10 +593,11 @@ function pfRecordsHtml(){
     Object.keys(r.values||{}).forEach(function(k){if(allKeys.indexOf(k)<0)allKeys.push(k);});
   });
   recs=recs.slice(0,20);
-  var keys=allKeys.slice(0,8);
+  /* 字段不截断：与数据预览 collectKeys() 一致展示全部字段；样本仅限制行数。 */
+  var keys=allKeys;
   var withState=pfNode==='review';
-  var sample=(total>recs.length||allKeys.length>keys.length)?
-    '<div class="proc-sample-note">样本 '+recs.length+' / '+total+' 条 · 显示 '+keys.length+' / '+allKeys.length+' 字段</div>':'';
+  var sample=(total>recs.length)?
+    '<div class="proc-sample-note">样本 '+recs.length+' / '+total+' 条</div>':'';
   var h=sample+'<table class="list proc-records"><thead><tr><th class="seq">#</th>'+
     (withState?'<th>状态</th>':'')+
     keys.map(function(k){ return '<th>'+escHtml(k)+'</th>'; }).join('')+'</tr></thead><tbody>';
@@ -634,8 +654,13 @@ function pfRenderResult(){
     var has=(p.parse_artifacts||[]).indexOf(reportName)>=0;
     if(has) openLink='<a class="proc-open" target="_blank" rel="noopener" href="'+
       reportUrl+'">'+(testReport&&st==='loaded'?'打开测试报告':'打开解析报告')+' →</a>';
+    /* 解析报告体积较大：进入节点不再自动请求 /files/<id>/解析报告.html，
+       改为占位 + 显式按钮，点击后才注入 iframe（按需加载，避免抽屉卡顿）。 */
     body=has
-      ? '<iframe id="pfReport" class="proc-report" src="'+reportUrl+'" loading="lazy" title="解析报告"></iframe>'
+      ? '<div class="proc-report-placeholder" id="pfReportPlaceholder">'+
+          '<div class="proc-report-tip">解析报告已生成。报告较大，改为按需加载：点击下方按钮后再读取报告。</div>'+
+          '<button type="button" class="btn mini" id="pfReportLoad" data-report-url="'+
+            escHtml(reportUrl)+'">加载解析报告</button></div>'
       : '<div class="empty">暂无解析报告</div>';
   }else if(pfNode==='extract'||pfNode==='review'){
     openLink='<a class="proc-open" target="_blank" rel="noopener" href="'+
@@ -683,15 +708,24 @@ function pfRenderResult(){
     }
   }
   if(pfNode==='parse'){
-    var fr=document.getElementById('pfReport');
-    if(fr) fr.onload=function(){
-      try{
-        var d=fr.contentDocument;
-        if(!d||!d.head) return;
-        var s=d.createElement('style');
-        s.textContent='.imgwrap{max-width:100% !important}';
-        d.head.appendChild(s);
-      }catch(e){}
+    var lb=document.getElementById('pfReportLoad');
+    if(lb) lb.onclick=function(){
+      var holder=document.getElementById('pfReportPlaceholder');
+      if(!holder) return;
+      holder.innerHTML='<iframe id="pfReport" class="proc-report" title="解析报告"></iframe>';
+      var fr=document.getElementById('pfReport');
+      if(!fr) return;
+      fr.onload=function(){
+        try{
+          var d=fr.contentDocument;
+          if(!d||!d.head) return;
+          var s=d.createElement('style');
+          s.textContent='.imgwrap{max-width:100% !important}';
+          d.head.appendChild(s);
+        }catch(e){}
+      };
+      fr.src=lb.getAttribute('data-report-url');
+      lb.disabled=true; lb.textContent='报告加载中…';
     };
   }
   if(pfNode==='load'){

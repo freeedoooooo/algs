@@ -109,7 +109,19 @@ body.embed-drawer .pagebody>.panel{border:0;border-radius:0}
 .proc-result-split.split-stacked:has(.proc-lineage.collapsed) .proc-lineage { height:auto; }
 .proc-report{width:100%;height:calc(100vh - 150px);min-height:520px;
   border:1px solid var(--c1-border);border-radius:var(--c1-radius-md);background:var(--c1-surface)}
+/* 解析报告按需加载：占位不请求报告 BLOB，点击后才注入 iframe */
+.proc-report-placeholder{display:flex;align-items:center;gap:var(--c1-space-3);flex-wrap:wrap;
+  padding:var(--c1-space-3);border:1px dashed var(--c1-border);border-radius:var(--c1-radius-md);
+  background:var(--c1-surface-subtle)}
+.proc-report-tip{color:var(--c1-text-muted);font-size:var(--c1-font-size-meta)}
 .proc-records{width:100%;font-size:var(--c1-font-size-meta)}
+/* 抽取/校验记录列表：取消末列 sticky 冻结。横向滚动时冻结列会遮挡其下字段，
+   导致部分数据看不到；仅作用于本页 proc-records，不影响其他台账 table.list。 */
+table.list.proc-records>thead>tr>th:last-child,
+table.list.proc-records>tbody>tr>td:last-child{
+  position:static;right:auto;z-index:auto;box-shadow:none;background:transparent}
+table.list.proc-records>thead>tr>th:last-child{background:var(--c1-surface-subtle)}
+table.list.proc-records>tbody>tr:hover>td:last-child{background:transparent}
 .proc-sample-note{padding:8px 12px;color:var(--c1-text-faint);font-size:11px;background:var(--c1-surface-subtle);border-bottom:1px solid var(--c1-border-subtle)}
 .proc-kv{display:flex;gap:var(--c1-space-4);flex-wrap:wrap;font-size:var(--c1-font-size-meta);color:var(--c1-text)}
 .proc-kv b{font-weight:400;color:var(--c1-text-faint);margin-right:4px}
