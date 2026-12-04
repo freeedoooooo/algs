@@ -6,8 +6,8 @@ function escHtml(s){
   });
 }
 var TOP_NAV=[
-  {href:'/chat',label:'智能文档助理',match:['/chat']},
-  {href:'/',label:'工作台',match:['/']},
+  {href:'/',label:'智能文档助理',match:['/','/chat']},
+  {href:'/workbench',label:'工作台',match:['/workbench']},
   {href:'/sources',label:'资料',match:['/sources','/process','/preview']},
   {href:'/parse',label:'解析',match:['/parse']},
   {href:'/extract',label:'抽取',match:['/extract']},
@@ -20,7 +20,7 @@ function renderTopNav(){
   var nav=document.querySelector('.topnav');
   if(!nav) return;
   var path=location.pathname.replace(/\/+$/,'')||'/';
-  var html='<a class="brand" href="/">结构化工具</a>';
+  var html='<a class="brand" href="/">结构化工具</a>';  // 品牌指向首页（智能助理 chat）
   TOP_NAV.forEach(function(item){
     var on=item.match.indexOf(path)>=0;
     html+='<a href="'+item.href+'"'+(on?' class="on" aria-current="page"':'')+'>'+item.label+'</a>';

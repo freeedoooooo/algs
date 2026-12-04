@@ -349,6 +349,60 @@ def _plan_injection(plan):
     return '\n'.join(rows)
 
 
+# 未入选表日志最多逐行列出多少张；0 分表只计数不逐行（doc40 有 319 张候选、
+# 190 张 0 分，全列会淹没真正入选的表）。
+RECALL_EXCLUDED_LOG_LIMIT = 20
+
+
+def _emit_table_recall_ranking(ctx):
+    """把阶段0召回打分排名写进日志（仅 query 模式有分数）。
+
+    入选表全列；未入选表按分数降序最多列 RECALL_EXCLUDED_LOG_LIMIT 张，
+    其余汇总；0 分表只计数。分数高于入选最低分却未入选的标「高分漏召」，
+    便于发现被预算挤掉的目标表。大文档（doc40 数百张表）据此不刷屏。
+    """
+    recall = ctx.get('table_recall') or {}
+    rows = recall.get('top') or []
+    if not rows:
+        return
+    from .rule_explain import _human_id
+    included_ids = {t.get('id') for t in (ctx.get('tables') or [])}
+
+    def line(r):
+        return '  {}. {}({})  {} 分'.format(
+            r.get('rank'), _human_id(r.get('id')), r.get('id'), r.get('score'))
+
+    included = [r for r in rows if r.get('id') in included_ids]
+    excluded = [r for r in rows if r.get('id') not in included_ids]
+    excluded_scored = [r for r in excluded if (r.get('score') or 0) > 0]
+    zero_n = len(excluded) - len(excluded_scored)
+    # 入选表里最低分：未入选却高于它，说明排序后因预算被跳过，是漏召信号。
+    min_included = min((r.get('score') or 0) for r in included) if included else 0
+
+    lines = ['表召回打分排名（{} 张候选，进入 prompt {} 张）：'.format(
+        len(rows), len(included))]
+    lines.append('【入选 {} 张】'.format(len(included)))
+    lines.extend(line(r) for r in included)
+    lines.append('【未入选 {} 张，按分数降序最多列 {} 张】'.format(
+        len(excluded), RECALL_EXCLUDED_LOG_LIMIT))
+    shown = excluded_scored[:RECALL_EXCLUDED_LOG_LIMIT]
+    for r in shown:
+        tag = '  【高分漏召】' if (r.get('score') or 0) > min_included else ''
+        lines.append(line(r) + tag)
+    hidden = len(excluded_scored) - len(shown)
+    if hidden:
+        lines.append('  …另有 {} 张有分未入选未列出'.format(hidden))
+    if zero_n:
+        lines.append('  …另有 {} 张 0 分表未逐行列出'.format(zero_n))
+
+    # 换行清单放 msg（页面 .tx 为 pre-wrap，直接可见）；字段只留数值避免重复长串。
+    ranking_text = '\n'.join(lines)
+    emit_event('info', 'rule', 'table_recall_ranking', ranking_text,
+               scored=recall.get('scored'))
+    logger.info('event=table_recall_ranking scored=%s\n%s',
+                recall.get('scored'), ranking_text)
+
+
 def generate_rule(doc, fields=None, refs=None, *, doc_type=None,
                   generation=None, targets=None,
                   sample_extract_result_id=None, llm_fn=None, stub_fn=None,
@@ -385,6 +439,7 @@ def generate_rule(doc, fields=None, refs=None, *, doc_type=None,
     # 避免大页因预算被整页丢弃（精确模式仍按原有确定性采样）。
     ctx = context.doc_to_context(doc, query=user_prompt if natural else None)
     if natural:
+        _emit_table_recall_ranking(ctx)
         # 生成前先查库：确定性召回 + LLM 语义判定可复用规则。
         if rules and not multiple_rules:
             from . import rule_reuse_llm

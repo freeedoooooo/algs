@@ -1,7 +1,8 @@
 """P0：query-aware 表召回——按需求相关性把目标表从文档后段召回进上下文。"""
 import unittest
 
-from c1_structure.agent import context
+from c1_structure import logging_config, tasklog
+from c1_structure.agent import context, rule_author
 
 
 def _table(headers, rows, page, y=100):
@@ -66,6 +67,79 @@ class QueryTableRecallTest(unittest.TestCase):
         rendered = context.render_context(ctx)
         self.assertNotIn('table_recall', rendered)
         self.assertNotIn('召回诊断', rendered)
+
+    def test_recall_top_carries_rank_id_page_score(self):
+        doc = _doc_with_tables()
+        ctx = context.doc_to_context(doc, budget=2500, query='公司股东权益变动表')
+        top = ctx['table_recall']['top']
+        self.assertEqual([1, 2], [r['rank'] for r in top])
+        for r in top:
+            self.assertTrue(r['id'])
+            self.assertIn('page', r)
+            self.assertGreater(r['score'], 0)
+        self.assertEqual(ctx['table_recall']['scored'], len(top))
+
+    def test_ranking_is_emitted_to_task_log(self):
+        doc = _doc_with_tables()
+        ctx = context.doc_to_context(doc, budget=2500, query='公司股东权益变动表')
+        log = tasklog.TaskLog('recall')
+        with logging_config.task_log_context(log):
+            rule_author._emit_table_recall_ranking(ctx)
+        rows = [r for r in log.rows() if r.get('event') == 'table_recall_ranking']
+        self.assertEqual(1, len(rows))
+        msg = rows[0]['msg']
+        self.assertIn('\n', msg, '排名清单应逐行输出')
+        self.assertIn('1. 页9表1', msg)
+        self.assertIn('分', msg)
+        self.assertIn('【入选', msg)
+        self.assertEqual(ctx['table_recall']['scored'], rows[0]['scored'])
+        self.assertNotIn('\n', str(rows[0].get('ranking', '')), '字段不再重复长串')
+
+    def test_ranking_truncates_excluded_and_zero_score(self):
+        """大文档（数百张表）：入选全列，未入选 Top20，0 分只计数。"""
+        # 模拟 doc40 规模：30 张候选，3 张入选（含 0 分），20 张有分未入选，7 张 0 分。
+        rows = []
+        for i in range(1, 31):
+            rows.append({'rank': i, 'id': 'p{}:t1'.format(i), 'page': i,
+                         'score': (100 - i) if i <= 23 else 0})
+        ctx = {'table_recall': {'scored': 30, 'top': rows},
+               'tables': [{'id': 'p1:t1'}, {'id': 'p2:t1'}, {'id': 'p30:t1'}]}
+        log = tasklog.TaskLog('trunc')
+        with logging_config.task_log_context(log):
+            rule_author._emit_table_recall_ranking(ctx)
+        msg = [r for r in log.rows() if r.get('event') == 'table_recall_ranking'][0]['msg']
+        lines = msg.splitlines()
+        # 标题 + 入选标题3 + 入选3 + 未入选标题 + Top20 + 省略1 + 0分汇总 ≈ 30 行
+        self.assertLess(len(lines), 40, '大文档日志不应逐行列出全部候选')
+        self.assertIn('【入选 3 张】', msg)
+        self.assertIn('【未入选 27 张，按分数降序最多列 20 张】', msg)
+        self.assertIn('21. 页21表1', msg, 'Top20 末张应出现')
+        self.assertNotIn('\n  24.', msg, 'Top20 之后的未入选表不应逐行出现')
+        self.assertIn('张 0 分表未逐行列出', msg)
+        self.assertIn('【高分漏召】', msg, '高于入选最低分的未入选表应标记')
+
+    def test_ranking_no_high_score_tag_when_all_included(self):
+        """入选表分数的最大值即上限：未入选若低于入选最低分则不标漏召。"""
+        rows = [
+            {'rank': 1, 'id': 'p1:t1', 'page': 1, 'score': 100},
+            {'rank': 2, 'id': 'p2:t1', 'page': 2, 'score': 10},
+        ]
+        ctx = {'table_recall': {'scored': 2, 'top': rows},
+               'tables': [{'id': 'p1:t1'}]}
+        log = tasklog.TaskLog('no-tag')
+        with logging_config.task_log_context(log):
+            rule_author._emit_table_recall_ranking(ctx)
+        msg = [r for r in log.rows() if r.get('event') == 'table_recall_ranking'][0]['msg']
+        self.assertNotIn('【高分漏召】', msg, '低于入选最低分不应标漏召')
+        self.assertIn('2. 页2表1', msg)
+
+    def test_no_query_emits_nothing(self):
+        doc = _doc_with_tables()
+        ctx = context.doc_to_context(doc, budget=2500)
+        log = tasklog.TaskLog('recall')
+        with logging_config.task_log_context(log):
+            rule_author._emit_table_recall_ranking(ctx)
+        self.assertEqual([], log.rows())
 
     def test_short_query_terms_still_score(self):
         terms = context._query_terms('2025')

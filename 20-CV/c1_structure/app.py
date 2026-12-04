@@ -7,7 +7,9 @@ c1_structure/app.py — Web 工具入口（FastAPI + uvicorn）。只负责 HTTP
     浏览器打开 http://127.0.0.1:8765
 
 路由（页面地址＝产品名词，与 web/ 文件一一对应）：
-    GET  /              工作台首页（web/home.html）
+    GET  /              首页＝智能助理 chat（web/chat.html）
+    GET  /chat          智能助理 chat 别名（兼容旧书签/深链）
+    GET  /workbench     工作台（web/home.html，原首页迁至非根路径）
     GET  /sources       资料清单（唯一功能入口） · /parse 解析 · /extract 抽取规则
     GET  /preview       资料数据预览（preview.html，二级页）
     GET  /review        校验壳页 · /rules 入库映射 · /dashboard 数据看板
@@ -267,12 +269,20 @@ def asset(name):
 
 @app.get('/', response_class=HTMLResponse)
 def index():
-    return HTMLResponse(asset('home.html'))
+    """首页：智能助理 chat 页面（原 /chat 提升为根路径）。"""
+    return HTMLResponse(asset('chat.html'))
 
 
 @app.get('/chat', response_class=HTMLResponse)
 def chat_page():
+    """智能助理 chat：兼容旧链接的别名，内容与首页一致。"""
     return HTMLResponse(asset('chat.html'))
+
+
+@app.get('/workbench', response_class=HTMLResponse)
+def workbench_page():
+    """工作台：从根路径迁出的原首页（web/home.html）。"""
+    return HTMLResponse(asset('home.html'))
 
 
 @app.get('/parse', response_class=HTMLResponse)
@@ -542,7 +552,7 @@ def parse_report():
         return RedirectResponse('/files/{}/{}'.format(
             fid, quote(config.PARSE_REPORT_NAME, safe='')))
     return HTMLResponse(
-        '<h3>还没有解析报告</h3><p><a href="/">返回工作台</a>先上传文件发起解析。</p>')
+        '<h3>还没有解析报告</h3><p><a href="/workbench">返回工作台</a>先上传文件发起解析。</p>')
 
 
 # ---- 数据链路 API（P0：资料库 / 抽取规则 / 任务 / 预生成内容读取）----

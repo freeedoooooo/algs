@@ -360,7 +360,13 @@ def doc_to_context(doc, budget=DEFAULT_BUDGET, query=None):
                   for i in range(len(cands))]
         scored.sort(key=lambda pair: (-pair[1], pair[0]))
         order = [i for i, _ in scored]
-        recall_scores = [{'index': i, 'score': s} for i, s in scored[:10]]
+        # 全量排名（不截断 top10）：带名次、表 id、页码、得分，供日志直接输出。
+        # tables 与 cands 等长同序（stitched 只进 page_tables，不追加到 tables）。
+        recall_scores = [
+            {'rank': rank, 'index': i, 'id': tables[i].get('id'),
+             'page': tables[i].get('page'), 'score': score}
+            for rank, (i, score) in enumerate(scored, 1)
+        ]
     else:
         order = list(range(len(tables)))
     out_tables = []
