@@ -7,7 +7,6 @@ import json
 
 from .. import db
 from ..errors import BadRequest, Conflict, NotFound
-from ...extract_mode import EXTRACTION_MODES, extraction_mode
 from ._common import _j, _rows
 
 _COLS = ('id, name, description, output_schema_json, extraction_spec_json,'
@@ -44,27 +43,12 @@ def _json_object(value, label):
     return json.dumps(value or {}, ensure_ascii=False)
 
 
-def _extraction_spec(value, *, allow_legacy=False):
+def _extraction_spec(value):
     if value is None:
         value = {}
     if not isinstance(value, dict):
         raise BadRequest('抽取规则定义须为 JSON 对象')
-    spec = dict(value)
-    mode = spec.get('extraction_mode')
-    if mode is not None:
-        if mode not in EXTRACTION_MODES:
-            raise BadRequest('抽取模式须为 simple、complex 或 intelligent')
-        spec.pop('spec_version', None)
-        spec.pop('origin', None)
-    elif allow_legacy and spec.get('spec_version') in (2, 3):
-        spec['extraction_mode'] = extraction_mode(spec)
-        spec.pop('spec_version', None)
-        spec.pop('origin', None)
-    elif allow_legacy and spec.get('spec_version') == 1:
-        return json.dumps(spec, ensure_ascii=False)
-    else:
-        raise BadRequest('请指定抽取模式：simple、complex 或 intelligent')
-    return json.dumps(spec, ensure_ascii=False)
+    return json.dumps(value, ensure_ascii=False)
 
 
 def list_rules():
@@ -169,7 +153,7 @@ def update_rule(rule_id, name=None, description=None,
             args.append(_json_object(value, label))
     if extraction_spec_json is not None:
         updates.append('extraction_spec_json=%s')
-        args.append(_extraction_spec(extraction_spec_json, allow_legacy=True))
+        args.append(_extraction_spec(extraction_spec_json))
     if flow_explanation is not None:
         # 显式空串表示「按当前配置重新生成」，未传该键则保持原值。
         from ...agent import rule_explain

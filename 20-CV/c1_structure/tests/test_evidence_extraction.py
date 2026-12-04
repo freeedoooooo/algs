@@ -150,24 +150,6 @@ class EvidenceExtractionTest(unittest.TestCase):
         self.assertEqual(['field_form', 'repeated_forms'],
                          [item['task_shape'] for item in route['candidates']])
 
-    def test_smart_evidence_uses_execution_fingerprint(self):
-        from c1_structure import config, smart_extract
-        doc = _license_doc()
-        document_map = build_document_map(doc, source_sha256='a' * 64)
-        old = config.SMART_STUB
-        config.SMART_STUB = False
-        try:
-            records = smart_extract.build_smart(
-                doc, {'extraction_spec_json': {'fields': [
-                    {'target': '企业名称'}]}},
-                llm=lambda *_: {'fields': [{'target': '企业名称', 'value': '示例企业1',
-                                           'evidence': '企业名称：示例企业1'}]},
-                document_map=document_map)
-        finally:
-            config.SMART_STUB = old
-        self.assertEqual(document_map.fingerprint,
-                         records[0]['lineage']['企业名称'][0]['parse_fingerprint'])
-
     def test_table_header_does_not_pose_as_form_field(self):
         doc = _license_doc()
         doc['pages'][0]['tables'] = [_table(['统一社会信用代码'], [['x']])]

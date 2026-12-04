@@ -581,16 +581,18 @@ class DocumentMapTest(unittest.TestCase):
 
 class ValidateTest(unittest.TestCase):
     def test_validate_spec_ok_and_bad(self):
-        good = {'extraction_mode': 'complex', 'fields': [
+        good = {'fields': [
             {'target': '金额', 'pipeline': [{'op': 'cell'}]}]}
         self.assertEqual(validate.validate_spec(good), [])
-        bad = {'extraction_mode': 'simple', 'fields': [
+        bad = {'fields': [
             {'target': '金额', 'pipeline': [{'op': 'bogus'}]},
             {'target': '金额', 'pipeline': []}]}
         issues = validate.validate_spec(bad)
-        self.assertTrue(any('extraction_mode' in x for x in issues))
         self.assertTrue(any('未知算子' in x for x in issues))
         self.assertTrue(any('target 重复' in x for x in issues))
+        # 旧规则 JSON 残留的 extraction_mode / spec_version 不参与校验，仍可读。
+        self.assertEqual(validate.validate_spec(
+            dict(good, extraction_mode='simple', spec_version=2)), [])
 
     def test_dry_run_and_compare(self):
         doc = _doc()
@@ -625,14 +627,14 @@ class ValidateTest(unittest.TestCase):
     def test_prompt_has_schema_and_version(self):
         text = rule_author_v1.render(
             context.doc_to_context(_doc()), [{'target': '金额'}])
-        self.assertIn('extraction_mode', text)
+        self.assertNotIn('extraction_mode', text)
         self.assertNotIn('spec_version', text)
         self.assertIn('target', text)
         self.assertIn(rule_author_v1.PROMPT_VERSION, text)
 
 
 class RuleExplainTest(unittest.TestCase):
-    def test_complex_spec_explains_steps_in_order(self):
+    def test_spec_explains_steps_in_order(self):
         spec = {
             'extraction_mode': 'complex', 'task_shape': 'field_form',
             'fields': [{
@@ -649,14 +651,14 @@ class RuleExplainTest(unittest.TestCase):
             }],
         }
         text = rule_explain.explain(spec)
-        self.assertIn('复杂抽取', text)
+        self.assertIn('规则抽取', text)
         self.assertIn('统一社会信用代码', text)
         self.assertLess(text.index('收集文本行'), text.index('提取匹配内容'))
         self.assertLess(text.index('提取匹配内容'), text.index('去掉首尾空格'))
         self.assertIn('矫正后', text)
         self.assertIn('须匹配', text)
 
-    def test_kv_and_simple_mode_are_human_readable(self):
+    def test_kv_and_table_selector_are_human_readable(self):
         spec = {
             'extraction_mode': 'simple',
             'tables': [{'ref': 't0', 'selector': {'header_contains': '金额'}}],
@@ -665,7 +667,7 @@ class RuleExplainTest(unittest.TestCase):
                 {'op': 'number', 'strip': ','}]}],
         }
         text = rule_explain.explain(spec)
-        self.assertIn('简单抽取', text)
+        self.assertIn('规则抽取', text)
         self.assertIn('表头包含「金额」', text)
         self.assertIn('从表格取「金额」列', text)
         self.assertIn('转成数字', text)
@@ -766,7 +768,7 @@ class RuleExplainTest(unittest.TestCase):
     def test_ensure_explanation_keeps_manual_text(self):
         self.assertEqual(
             rule_explain.ensure_explanation({}, '人工解释'), '人工解释')
-        self.assertIn('复杂抽取', rule_explain.ensure_explanation(
+        self.assertIn('规则抽取', rule_explain.ensure_explanation(
             {'extraction_mode': 'complex'}, '  '))
 
 

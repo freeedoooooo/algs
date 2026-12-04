@@ -383,12 +383,6 @@ function pfLoadRuleDetail(){
   pfRuleDetail=meta;
   pfRenderRuleDetail(meta);
 }
-function pfExtractionMode(mapping){
-  if(mapping.extraction_mode) return {simple:'简单抽取',complex:'复杂抽取',intelligent:'智能抽取'}[mapping.extraction_mode]||mapping.extraction_mode;
-  if(mapping.spec_version===3) return '智能抽取';
-  if(mapping.spec_version===2) return mapping.origin==='simple'?'简单抽取':'复杂抽取';
-  return '简单抽取';
-}
 function pfRenderRuleDetail(meta){
   var box=document.getElementById('pfRuleDetail');
   if(!box) return;
@@ -436,7 +430,6 @@ function pfRenderRuleDetail(meta){
     meta.id+'">打开详情编辑 →</a></div>'+
     flowBlock+
     row('规则名称',d.name||meta.name)+
-    row('抽取模式',pfExtractionMode(mapping))+
     row('参考文件',refFile)+
     row('表定位',tbl)+
     row('输出字段',fields)+

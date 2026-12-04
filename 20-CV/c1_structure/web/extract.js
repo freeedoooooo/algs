@@ -1,6 +1,6 @@
 /* web/extract.js — 单行抽取规则管理：列表＋编辑抽屉。 */
-var items=[], cur=null, origName='', origDesc='', origFlow='', cands=null, pendingTable=null,
-    filledFromFile=false, validationReport=null, page=1, size=getListPer();
+var items=[], cur=null, origName='', origDesc='', origFlow='', validationReport=null,
+    page=1, size=getListPer();
 var rows=document.getElementById('rows');
 var pg=bindPager(document.getElementById('pager'),
   function(d){ page+=d; render(); },
@@ -9,33 +9,10 @@ var edit=document.getElementById('edit');
 var ename=document.getElementById('ename'), edesc=document.getElementById('edesc'),
     eflow=document.getElementById('eflow');
 var refsel=document.getElementById('refsel');
-var tblsel=document.getElementById('tblsel'), tmanual=document.getElementById('tmanual');
-var tindex=document.getElementById('tindex'), tkw=document.getElementById('tkw');
-var frows=document.getElementById('frows'), emsg=document.getElementById('emsg');
+var emsg=document.getElementById('emsg');
 var savebtn=document.getElementById('savebtn'), delbtn=document.getElementById('delbtn');
-var modeSimple=document.getElementById('modeSimple'), modeJson=document.getElementById('modeJson');
-var modeSmart=document.getElementById('modeSmart');
 var jsonsec=document.getElementById('jsonsec'), jsonspec=document.getElementById('jsonspec');
-var simpleSec=document.getElementById('simpleSec'), smartSec=document.getElementById('smartSec');
-var smartRows=document.getElementById('smartRows'), smartAdd=document.getElementById('smartAdd');
-var smartScope=document.getElementById('smartScope'), smartPage=document.getElementById('smartPage');
-var smartPrompt=document.getElementById('smartPrompt'), smartModel=document.getElementById('smartModel');
-var mode='simple';
-function setMode(m){
-  mode=m;
-  modeSimple.className='tab'+((m==='simple'||m==='legacySimple')?' on':'');
-  modeJson.className='tab'+(m==='json'?' on':'');
-  modeSmart.className='tab'+(m==='smart'?' on':'');
-  simpleSec.hidden=(m!=='simple');
-  jsonsec.hidden=(m!=='json'&&m!=='legacySimple');
-  smartSec.hidden=(m!=='smart');
-  if(m==='simple'||m==='legacySimple') emsg.textContent='';
-}
-modeSimple.onclick=function(){setMode('simple');};
-modeJson.onclick=function(){setMode('json');};
-modeSmart.onclick=function(){setMode('smart');};
-smartScope.onchange=function(){smartPage.hidden=(smartScope.value!=='page');};
-/* ---- 复杂抽取：场景模板 → 生成抽取定义（可继续手动微调） ---- */
+/* ---- 场景模板 → 生成抽取定义（可继续手动微调） ---- */
 var tplKind=document.getElementById('tplKind'), tplForm=document.getElementById('tplForm');
 var genJson=document.getElementById('genJson');
 function tv(id){var e=document.getElementById(id);return e?e.value.trim():'';}
@@ -43,50 +20,6 @@ function colSel(mode,raw){
   if(mode==='index') return {index:Number(raw||0)};
   if(mode==='exact') return {name:raw};
   return {header_contains:raw};
-}
-/* 简单规则转为结构化定义；restrict 限定仅所选表产出记录。 */
-function transformOps(apply){
-  var pipe=[];
-  (apply||[]).forEach(function(name){
-    if(name==='trim') pipe.push({op:'trim'});
-    else if(name==='number'){
-      pipe.push({op:'replace',pattern:'\\s+',repl:''});
-      pipe.push({op:'number',strip:','});
-    }
-  });
-  return pipe;
-}
-function simpleToV2Spec(table,fields,transforms){
-  var sel={ref:'main',restrict:true};
-  if(table&&typeof table.index==='number') sel.index=table.index;
-  else if(table&&table.header_contains) sel.header_contains=table.header_contains;
-  var fx={};
-  (transforms||[]).forEach(function(t){if(t&&t.target) fx[t.target]=t.apply||[];});
-  return {
-    extraction_mode:'simple',
-    tables:[Object.assign({role:'record_source'},sel)],
-    records:{strategy:'row',source_ref:'main'},
-    fields:(fields||[]).map(function(f){
-      var pipe=[{op:'cell',source:'main',column:f.column||{}}];
-      return {target:f.target,pipeline:pipe.concat(transformOps(fx[f.target]))};
-    })
-  };
-}
-function v2ToSimpleForm(mp){
-  var sel=(mp.tables||[])[0]||{}, table={};
-  if(typeof sel.index==='number') table.index=sel.index;
-  else if(sel.header_contains) table.header_contains=sel.header_contains;
-  var fields=(mp.fields||[]).map(function(f){
-    var pipe=f.pipeline||[];
-    var cell=pipe.filter(function(s){return s&&s.op==='cell';})[0]||{};
-    var apply=[];
-    pipe.forEach(function(s){
-      if(s&&s.op==='trim') apply.push('trim');
-      else if(s&&s.op==='number') apply.push('number');
-    });
-    return {target:f.target,column:cell.column||null,fx:apply.join(',')};
-  });
-  return {table:table,fields:fields};
 }
 function tableRow(){
   return '<div class="tplrow">'+
@@ -112,30 +45,6 @@ function bindTableEvents(){
   if(add) add.onclick=function(){
     tplForm.querySelector('#tk_rows').insertAdjacentHTML('beforeend',tableRow());
     bindTableEvents();
-  };
-}
-function smartRow(name,desc){
-  return '<div class="tplrow">'+
-    '<input class="tin sm_desc" placeholder="字段说明（给模型看的提示）" value="'+
-      escHtml(desc||'')+'">'+
-    '<input class="tin sm_name" placeholder="中文逻辑字段" value="'+
-      escHtml(name||'')+'">'+
-    '<button type="button" class="linkbtn danger sm_del" title="删除该行">×</button>'+
-  '</div>';
-}
-function bindSmartEvents(){
-  var rows=smartRows.querySelectorAll('.tplrow');
-  for(var i=0;i<rows.length;i++){
-    rows[i].querySelector('.sm_del').onclick=function(){
-      if(smartRows.querySelectorAll('.tplrow').length<=1){
-        emsg.textContent='至少保留一个字段'; return;
-      }
-      this.parentNode.remove(); emsg.textContent='';
-    };
-  }
-  smartAdd.onclick=function(){
-    smartRows.insertAdjacentHTML('beforeend',smartRow('',''));
-    bindSmartEvents();
   };
 }
 var TPL={
@@ -165,7 +74,7 @@ var TPL={
         fields.push({target:n,pipeline:pipe});
       }
       if(!fields.length) return null;
-      var spec={extraction_mode:'complex',records:{strategy:'row',source_ref:'main'},fields:fields};
+      var spec={records:{strategy:'row',source_ref:'main'},fields:fields};
       var kw=tv('tk_table');
       spec.tables=[{ref:'main',role:'record_source'}];
       if(kw) spec.tables[0].header_contains=kw;
@@ -190,7 +99,7 @@ var TPL={
       if(!label) return null;
       var value={direction:tv('kv_dir')||'inline'}, re=tv('kv_regex');
       if(re) value.regex=re;
-      return {extraction_mode:'complex',task_shape:'field_form',
+      return {task_shape:'field_form',
         records:{strategy:'form_instances',instance_selector:{scope:'document',source_ids:[]}},
         fields:[{target:target,pipeline:[{op:'kv',source:'texts',
           label:{text:label,match:tv('kv_match')||'contains'},value:value}]}]};
@@ -314,112 +223,7 @@ rows.addEventListener('click',function(e){
 });
 document.getElementById('newbtn').onclick=function(){openEditor(null);};
 
-/* ---- 候选表 / 键（与 collect._candidate_tables / _keys 同序同规则） ---- */
-function candidates(doc){
-  var stitched=doc.stitched_tables||[], merged={}, out=[];
-  stitched.forEach(function(t){
-    (t.parts||[]).forEach(function(p){merged[p.page+':'+p.tbl]=1;});
-  });
-  (doc.pages||[]).forEach(function(pg){
-    (pg.tables||[]).forEach(function(t,ti){
-      if(merged[pg.index+':'+ti]) return;
-      out.push({t:t,scope:'page',ti:ti});
-    });
-  });
-  stitched.forEach(function(t,si){out.push({t:t,scope:'stitched',ti:si});});
-  return out;
-}
-function keysOf(headers){
-  var keys=[], seen={};
-  (headers||[]).forEach(function(h,c){
-    var k=String(h==null?'':h).trim()||('col_'+c);
-    if(seen[k]) k=k+'_'+c;
-    seen[k]=1; keys.push(k);
-  });
-  return keys;
-}
-function currentKeys(){
-  if(!cands||tblsel.disabled) return [];
-  var c=cands[Number(tblsel.value)];
-  return c?keysOf(c.t.headers):[];
-}
-
-/* ---- 字段行 ---- */
-function readCol(div){
-  var sel=div.querySelector('.fcol'), idx=div.querySelector('.fidx');
-  if(sel.value==='__idx'){
-    var n=parseInt(idx.value,10);
-    return isNaN(n)?null:{index:n};
-  }
-  return sel.value?{name:sel.value}:null;
-}
-function syncIdx(div){
-  div.querySelector('.fidx').hidden=div.querySelector('.fcol').value!=='__idx';
-}
-function fillCol(div,col){
-  var sel=div.querySelector('.fcol'), idx=div.querySelector('.fidx');
-  var keys=currentKeys();
-  var html=keys.map(function(k){
-    return '<option value="'+escHtml(k)+'">'+escHtml(k)+'</option>';
-  }).join('');
-  if(!keys.length) html='<option value="">（选参考表后列出源列）</option>'+html;
-  html+='<option value="__idx">按列序号…</option>';
-  sel.innerHTML=html;
-  if(col&&col.name!=null){
-    if(keys.indexOf(col.name)<0)
-      sel.innerHTML+='<option value="'+escHtml(col.name)+'">'+
-        escHtml(col.name)+'（现有）</option>';
-    sel.value=col.name; idx.hidden=true;
-  }else if(col&&col.index!=null){
-    sel.value='__idx'; idx.value=col.index; idx.hidden=false;
-  }else{
-    sel.value=keys.length?keys[0]:''; idx.hidden=true;
-  }
-}
-function addRow(target,col,fx){
-  var div=document.createElement('div');
-  div.className='frow';
-  div.innerHTML='<select class="tin fcol"></select>'+
-    '<input type="number" class="tin fidx" min="0" placeholder="列序号" hidden>'+
-    '<input type="text" class="tin fname" placeholder="中文逻辑字段" value="'+
-    escHtml(target||'')+'">'+
-    '<select class="tin fxform" title="抽取时应用的转换">'+
-      '<option value="">无转换</option>'+
-      '<option value="trim">trim</option>'+
-      '<option value="trim,number">trim+number</option>'+
-    '</select>'+
-    '<button type="button" class="btn mini danger fdel">删</button>';
-  frows.appendChild(div);
-  fillCol(div,col);
-  div.querySelector('.fxform').value=fx||'';
-  div.querySelector('.fcol').onchange=function(){syncIdx(div);};
-  div.querySelector('.fdel').onclick=function(){div.remove();};
-}
-function refreshCols(){
-  Array.prototype.forEach.call(frows.children,function(div){
-    fillCol(div,readCol(div));
-  });
-}
-function rowsHaveContent(){
-  return Array.prototype.some.call(frows.children,function(div){
-    return (div.querySelector('.fname').value||'').trim()!=='' ||
-      readCol(div)!==null ||
-      div.querySelector('.fxform').value!=='';
-  });
-}
-/* 参考文件选表：按文档源列整表填充中文逻辑字段。
-   已有配置且从未由参考文件填充时不覆盖；切换参考表时覆盖。 */
-function autofillRows(){
-  var keys=currentKeys();
-  if(!keys.length) return;
-  if(!filledFromFile&&rowsHaveContent()) return;
-  frows.innerHTML='';
-  keys.forEach(function(k){ addRow(k,{name:k}); });
-  filledFromFile=true;
-}
-document.getElementById('addfield').onclick=function(){addRow('',null);};
-
-/* ---- 公共参考：可多选已解析资料，首份用于查看候选表列 ---- */
+/* ---- 公共参考：可多选已解析资料，用于 AI 生成规则 ---- */
 function selectedRefs(){
   return Array.prototype.map.call(refsel.selectedOptions||[],function(o){
     return Number(o.value);
@@ -436,7 +240,7 @@ function loadRefs(){
       refsel.appendChild(o);
     });
   }).catch(function(){
-    emsg.textContent='参考文件列表暂不可用，可手动填写源表。';
+    emsg.textContent='参考文件列表暂不可用，AI 生成规则需要已解析的资料。';
   });
 }
 function hasOpt(sel,v){
@@ -454,35 +258,8 @@ function applyRefs(docIds){
       })[0].selected=true;
     }
   });
-  return refsel.onchange();
+  return Promise.resolve();
 }
-function manualMode(hint){
-  cands=null; tblsel.disabled=true;
-  tblsel.innerHTML='<option value="">—</option>';
-  tmanual.hidden=false;
-  emsg.textContent=hint||'';
-  refreshCols();
-}
-refsel.onchange=function(){
-  var id=selectedRefs()[0];
-  if(!id){manualMode();return Promise.resolve();}
-  return api('GET','/api/sources/'+id+'/parse').then(function(doc){
-    cands=candidates(doc);
-    if(!cands.length){manualMode('首份参考文件未解析出表格，请手动填写源表。');return;}
-    tblsel.innerHTML=cands.map(function(c,i){
-      var head=(c.t.headers||[]).slice(0,4).join(' / ');
-      return '<option value="'+i+'">#'+i+' · '+c.scope+' · '+
-        escHtml(head||'（无表头）')+'</option>';
-    }).join('');
-    tblsel.disabled=false; tmanual.hidden=true;
-    var want=(pendingTable&&typeof pendingTable.index==='number')?pendingTable.index:0;
-    tblsel.value=String(want>=0&&want<cands.length?want:0);
-    autofillRows(); refreshCols();
-  }).catch(function(e){
-    manualMode('参考加载失败：'+e.message+'，可手动填写源表。');
-  });
-};
-tblsel.onchange=function(){autofillRows();refreshCols();};
 function collectRefs(){return selectedRefs();}
 
 /* ---- 编辑抽屉 ---- */
@@ -494,16 +271,12 @@ document.addEventListener('keydown',function(e){
 });
 
 function openEditor(id){
-  cur=id; cands=null; pendingTable=null; filledFromFile=false; validationReport=null;
-  emsg.textContent=''; frows.innerHTML='';
+  cur=id; validationReport=null;
+  emsg.textContent='';
   aiReset();
-  setMode('simple'); jsonspec.value='';
-  smartRows.innerHTML=smartRow('',''); bindSmartEvents();
-  smartScope.value='all'; smartPage.value=''; smartPage.hidden=true;
-  smartPrompt.value=''; smartModel.value='';
+  jsonspec.value='';
   tplKind.value=''; renderTplForm();
-  refsel.value=''; tindex.value=''; tkw.value='';
-  manualMode();
+  refsel.value='';
   document.getElementById('ok').hidden=true;
   if(id==null){
     document.getElementById('etitle').textContent='新建规则';
@@ -511,7 +284,6 @@ function openEditor(id){
     ename.value=''; edesc.value=''; eflow.value=''; origName=''; origDesc=''; origFlow='';
     delbtn.hidden=true;
     document.getElementById('versec').hidden=true;
-    addRow('',null);
     edit.hidden=false; loadRefs();
     return;
   }
@@ -523,29 +295,7 @@ function openEditor(id){
     origName=j.name||''; origDesc=j.description||''; origFlow=j.flow_explanation||'';
     var mp=j.extraction_spec_json||{};
     validationReport=j.validation_report_json||null;
-    if(mp.extraction_mode==='intelligent'||(!mp.extraction_mode&&mp.spec_version===3)){
-      setMode('smart');
-      var sfs=mp.fields||[];
-      smartRows.innerHTML=sfs.length
-        ? sfs.map(function(f){return smartRow(f.target,f.description||'');}).join('')
-        : smartRow('','');
-      bindSmartEvents();
-      smartScope.value=((mp.records||{}).scope)||'all';
-      smartPage.value=((mp.records||{}).page)||'';
-      smartPage.hidden=(smartScope.value!=='page');
-      var sm=mp.smart||{};
-      smartPrompt.value=sm.prompt_template||''; smartModel.value=sm.model||'';
-    }else if(mp.extraction_mode==='simple'||(!mp.extraction_mode&&mp.spec_version===2&&mp.origin==='simple')){
-      setMode('simple');
-      var sf=v2ToSimpleForm(mp);
-      pendingTable=sf.table;
-      if(typeof pendingTable.index==='number') tindex.value=pendingTable.index;
-      if(pendingTable.header_contains) tkw.value=pendingTable.header_contains;
-      sf.fields.forEach(function(f){addRow(f.target,f.column,f.fx);});
-      if(!sf.fields.length) addRow('',null);
-    }else{
-      setMode('legacySimple'); jsonspec.value=JSON.stringify(mp,null,2);
-    }
+    jsonspec.value=JSON.stringify(mp,null,2);
     delbtn.hidden=false;
     document.getElementById('versec').hidden=false;
     edit.hidden=false;
@@ -560,73 +310,16 @@ savebtn.onclick=function(){
   emsg.textContent='';
   var name=ename.value.trim();
   if(!name){emsg.textContent='规则名不能为空';return;}
-  var schema, spec, transform;
-  if(mode==='smart'){
-    var sfields=[], sseen={}, serr=null;
-    var srows=smartRows.querySelectorAll('.tplrow');
-    for(var si=0;si<srows.length;si++){
-      var sn=srows[si].querySelector('.sm_name').value.trim();
-      var sd=srows[si].querySelector('.sm_desc').value.trim();
-      if(!sn){serr='中文逻辑字段不能为空';break;}
-      if(sseen[sn]){serr='中文逻辑字段重复：'+sn;break;}
-      sseen[sn]=1; sfields.push({target:sn,description:sd});
-    }
-    if(serr){emsg.textContent=serr;return;}
-    if(!sfields.length){emsg.textContent='至少需要一个中文逻辑字段';return;}
-    var srec={strategy:'all',scope:smartScope.value};
-    if(smartScope.value==='page'){
-      if(!smartPage.value){emsg.textContent='请填写页码';return;}
-      srec.page=Number(smartPage.value);
-    }
-    var sconf={};
-    if(smartPrompt.value.trim()) sconf.prompt_template=smartPrompt.value.trim();
-    if(smartModel.value.trim()) sconf.model=smartModel.value.trim();
-    spec={extraction_mode:'intelligent',records:srec,fields:sfields,smart:sconf};
-    schema={fields:sfields.map(function(f){return {name:f.target,type:'text'};})};
-    transform=null;
-  }else if(mode==='json'||mode==='legacySimple'){
-    var parsed;
-    try{ parsed=JSON.parse(jsonspec.value); }
-    catch(e){ emsg.textContent='JSON 语法错误：'+e.message; return; }
-    if(!parsed || typeof parsed!=='object' || Array.isArray(parsed)){
-      emsg.textContent='抽取定义须为 JSON 对象'; return;
-    }
-    if(parsed.spec_version!==undefined&&parsed.extraction_mode===undefined){
-      if(cur===null){emsg.textContent='新规则请使用 extraction_mode 指定抽取模式，不再使用 spec_version';return;}
-    }else if(parsed.extraction_mode!=='complex'){
-      emsg.textContent='复杂抽取配置须指定 extraction_mode 为 complex'; return;
-    }
-    schema={fields:(parsed.fields||[]).filter(function(f){
-      return f && f.target;
-    }).map(function(f){return {name:f.target,type:'text'};})};
-    spec=parsed; transform=null;
-  }else{
-    var fields=[], seen={}, err=null, xf=[];
-    Array.prototype.forEach.call(frows.children,function(div){
-      if(err) return;
-      var t=div.querySelector('.fname').value.trim();
-      if(!t){err='中文逻辑字段不能为空';return;}
-      if(seen[t]){err='中文逻辑字段重复：'+t;return;}
-      seen[t]=1;
-      var col=readCol(div);
-      if(!col){err='字段「'+t+'」未选源列';return;}
-      fields.push({target:t,column:col});
-      var fx=div.querySelector('.fxform').value;
-      if(fx) xf.push({target:t,apply:fx.split(',')});
-    });
-    if(err){emsg.textContent=err;return;}
-    if(!fields.length){
-      emsg.textContent='至少需要一个字段；如需逐行原样输出，请使用内置「原始透传」规则';return;
-    }
-    var table;
-    if(cands&&!tblsel.disabled) table={index:Number(tblsel.value)};
-    else if(tindex.value!=='') table={index:Number(tindex.value)};
-    else if(tkw.value.trim()) table={header_contains:tkw.value.trim()};
-    else{emsg.textContent='请选择源表（选择参考文件，或手动填写序号 / 表头关键词）';return;}
-    schema={fields:fields.map(function(f){return {name:f.target,type:'text'};})};
-    spec=simpleToV2Spec(table,fields,xf);
-    transform=null;
+  var parsed;
+  try{ parsed=JSON.parse(jsonspec.value); }
+  catch(e){ emsg.textContent='JSON 语法错误：'+e.message; return; }
+  if(!parsed || typeof parsed!=='object' || Array.isArray(parsed)){
+    emsg.textContent='抽取定义须为 JSON 对象'; return;
   }
+  var schema={fields:(parsed.fields||[]).filter(function(f){
+    return f && f.target;
+  }).map(function(f){return {name:f.target,type:'text'};})};
+  var spec=parsed;
   var referenceIds=collectRefs();
   spec.refs=referenceIds.length?{file_id:referenceIds[0],reference_doc_ids:referenceIds.slice(1)}:{};
   var desc=edesc.value.trim();
@@ -712,20 +405,7 @@ function aiAddField(value,description){
 function aiSeedPrecise(){
   if(aiPreciseSeeded||aiTargets().length){aiPreciseSeeded=true;return;}
   aiPreciseSeeded=true;
-  var values=[], descriptions={};
-  if(mode==='smart'){
-    Array.prototype.forEach.call(smartRows.querySelectorAll('.tplrow'),function(r){
-      var n=r.querySelector('.sm_name').value.trim();
-      if(n&&values.indexOf(n)<0){values.push(n);descriptions[n]=r.querySelector('.sm_desc').value.trim();}
-    });
-  }else if(mode==='simple'){
-    Array.prototype.forEach.call(frows.children,function(div){
-      var n=div.querySelector('.fname').value.trim();
-      if(n&&values.indexOf(n)<0) values.push(n);
-    });
-  }
-  if(!values.length) values=[''];
-  values.forEach(function(n){aiAddField(n,descriptions[n]);});
+  aiAddField('');
 }
 function aiReset(){
   aiClose(); aiPrompt.value=''; aiFieldRows.innerHTML=''; aiPreciseSeeded=false;
@@ -813,12 +493,9 @@ function aiGenerate(selectedRef,selectedLabel){
     if(cmp.count_match===false) msgs.push('记录数与已确认样本不一致');
     if(cmp.targets_n&&cmp.field_accuracy==null) msgs.push('暂无可比对字段');
     aiDiff.textContent=msgs.join('；');
-    setMode('json');
-    var generated=Object.assign({},j.spec||{},{extraction_mode:'complex'});
-    delete generated.spec_version; delete generated.origin;
-    jsonspec.value=JSON.stringify(generated,null,2);
+    jsonspec.value=JSON.stringify(j.spec||{},null,2);
     validationReport=j.validation_report_json||{};
-    showOk('已生成规则草稿，请在「复杂抽取」编辑器中审阅后保存规则。');
+    showOk('已生成规则草稿，请在下方抽取定义中审阅后保存规则。');
   }).catch(function(e){
     aiLog.textContent='生成失败：'+e.message;
     emsg.textContent=e.message;

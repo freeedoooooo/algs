@@ -83,7 +83,7 @@ class PromptV2Test(unittest.TestCase):
                                      '分别生成两条规则', multiple_rules=True)
         self.assertIn('{"rules": [...]}', text)
         self.assertIn('规则名称（中文，不含版本号）', text)
-        self.assertIn('每条规则都须单独满足 extraction_mode=complex', text)
+        self.assertIn('每条规则都须单独满足 source 血缘', text)
 
     def test_render_rejects_empty_prompt(self):
         from c1_structure.agent import context

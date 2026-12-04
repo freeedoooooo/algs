@@ -46,7 +46,6 @@ def _preview(name, spec):
     from c1_structure import service
     from c1_structure.agent.gate import execute_plan
     from c1_structure.store import catalog, content
-    from c1_structure.extract_mode import extraction_mode
     # 注入改后的 spec 只读预演（不改库），核对行数与年份边界
     patched = json.loads(json.dumps(spec))
     patched.setdefault('records', {})['row_filter'] = ROW_FILTER
@@ -61,7 +60,6 @@ def _preview(name, spec):
     if plan is None:
         raise SystemExit('预演失败：规则直驱未生成 plan，route={}'.format(
             route.get('question') if route else None))
-    plan['extraction_mode'] = extraction_mode(patched)
     recs, gate, _diag = execute_plan(doc, plan, route, document_map)
     print('gate:', gate.get('status'), gate.get('blocking_errors'))
     print('records:', len(recs))

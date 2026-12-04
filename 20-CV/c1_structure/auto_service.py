@@ -39,9 +39,12 @@ def launch(paths, params, warns, ctx, intent, *, rule_generator=None):
             warnings=warns, logs=[], progress=0, stage='auto',
             rule=None, file_id=doc_id,
             task_id=doc_id, test_mode=False, extract_results=[], clarification=None)
-    log.stage('auto', '资料 {} · 自动处理开始'.format(doc_id),
+    log.stage('auto', '资料 {} · 自动处理开始（需求：{}）'.format(
+        doc_id, description[:80]),
               event='auto_start', file_id=doc_id, files=len(paths),
-              references=len(ctx) - 1)
+              references=len(ctx) - 1, description=description[:200],
+              output_fields=intent.get('output_fields') or [],
+              targets=intent.get('targets') or [])
     threading.Thread(target=run_with_task_log,
                      args=(log, _run, paths, params, log, task_ctx,
                            intent, rule_generator),
@@ -87,8 +90,12 @@ def launch_existing(file_id, intent):
                       '已清除该资料之前的 {} 条抽取结果，从解析产物重新开始'.format(cleared),
                       event='prior_results_cleared', file_id=doc_id, cleared=cleared)
         load_planner.save_intent(doc_id, intent)
-        log.stage('extract', '资料 {} · 使用已有解析产物开始抽取'.format(doc_id),
-                  event='existing_extract_start', file_id=doc_id)
+        log.stage('extract', '资料 {} · 使用已有解析产物开始抽取（需求：{}）'.format(
+            doc_id, description[:80]),
+                  event='existing_extract_start', file_id=doc_id,
+                  description=description[:200],
+                  output_fields=intent.get('output_fields') or [],
+                  targets=intent.get('targets') or [])
         logger.info('event=existing_extract_launch file_id=%s intent_%s',
                     doc_id, text_fingerprint(description))
         threading.Thread(target=run_with_task_log,
@@ -109,10 +116,15 @@ def _find_reusable_rule(doc, intent, log):
     from .agent import rule_reuse
     description = str(intent.get('description') or intent.get('prompt') or '')
     try:
+        rules_pool = catalog.list_rules()
         candidate = rule_reuse.best_candidate(
-            description, catalog.list_rules(), doc,
+            description, rules_pool, doc,
             output_fields=intent.get('output_fields'))
         if not candidate:
+            log.info('rule', '未找到可复用规则（现有 {} 条），将生成新规则'.format(
+                len(rules_pool)), event='rule_reuse_miss',
+                rules_pool=len(rules_pool),
+                output_fields=intent.get('output_fields') or [])
             return None
         resolved = service.resolve_rule(candidate['id'])
     except Exception as exc:
@@ -201,11 +213,20 @@ def _extract_one(doc_id, doc, tpl, log, prompt=None):
     result_id = data['extract_result_id']
     records_n = int(data.get('records_n') or 0)
     gate = catalog.get_extract_result(result_id).get('gate_result') or {}
-    log.ok('extract', '规则抽取完成：{} 条记录，门禁 {}'.format(
-        records_n, gate.get('status') or 'passed'),
+    out_fields = (tpl.get('output_schema_json') or {}).get('fields') or []
+    field_names = [str(f.get('name')) for f in out_fields if isinstance(f, dict) and f.get('name')]
+    metrics = gate.get('metrics') or {}
+    log.ok('extract', '规则抽取完成：{} 条记录，门禁 {}，字段 {}'.format(
+        records_n, gate.get('status') or 'passed',
+        '、'.join(field_names) if field_names else '—'),
            event='rule_extract_complete', file_id=doc_id,
-           rule_id=tpl['rule_id'], extract_result_id=result_id,
+           rule_id=tpl['rule_id'], rule_name=tpl.get('name'),
+           extract_result_id=result_id,
            records=records_n, gate_status=gate.get('status') or 'passed',
+           gate_issues=(gate.get('blocking_errors') or []) + (gate.get('warnings') or []),
+           anchored=metrics.get('anchored_value_count'),
+           nonempty=metrics.get('nonempty_value_count'),
+           fields=field_names,
            elapsed_ms=int((time.perf_counter() - started) * 1000))
     return result_id, records_n
 
@@ -260,9 +281,13 @@ def _run(paths, params, log, task_ctx, intent, rule_generator, parsed=False):
             if rule_generator is None:
                 from .agent import rule_author
                 multiple = _wants_multiple_rules(intent)
-                log.stage('rule', '开始根据自然语言生成抽取规则',
+                log.stage('rule', '开始根据自然语言生成抽取规则（需求：{}）'.format(
+                    str(intent.get('description') or intent.get('prompt') or '')[:80]),
                           event='rule_generate_start', file_id=doc_id,
-                          references=len(reference_ids), multiple_rules=multiple)
+                          references=len(reference_ids), multiple_rules=multiple,
+                          description=str(intent.get('description') or intent.get('prompt') or '')[:200],
+                          output_fields=intent.get('output_fields') or [],
+                          targets=intent.get('targets') or [])
                 generated = rule_author.generate_rule(
                     doc,
                     user_prompt=intent.get('description') or intent.get('prompt'),
@@ -293,9 +318,16 @@ def _run(paths, params, log, task_ctx, intent, rule_generator, parsed=False):
                 _finish('clarification', None, plan['message'])
                 return
             generated_items = _generated_rules(generated)
-            log.info('rule', '规则生成返回 {} 个候选'.format(len(generated_items)),
-                     event='rule_generate_complete', file_id=doc_id,
-                     candidates=len(generated_items))
+            log.info('rule', '规则生成返回 {} 个候选：{}'.format(
+                len(generated_items),
+                '、'.join(str((getattr(it, 'name', None) or
+                               (it.get('name') if isinstance(it, dict) else None)
+                               or '未命名')[:30]) for it in generated_items)),
+                event='rule_generate_complete', file_id=doc_id,
+                candidates=len(generated_items),
+                candidate_names=[str((getattr(it, 'name', None) or
+                                      (it.get('name') if isinstance(it, dict) else None)
+                                      or '未命名')[:30]) for it in generated_items])
             for index, item in enumerate(generated_items):
                 parts = _rule_parts(
                     item, index, doc_id,
@@ -310,8 +342,12 @@ def _run(paths, params, log, task_ctx, intent, rule_generator, parsed=False):
                     continue
                 rule_id = catalog.create_rule(**parts)
                 rules.append(service.resolve_rule(rule_id))
-                log.info('rule', '规则已保存', event='rule_saved',
-                         file_id=doc_id, rule_id=rule_id,
+                log.info('rule', '规则已保存：{}（{}，{} 个字段）'.format(
+                    parts['name'], spec.get('extraction_mode') or 'simple',
+                    len(spec.get('fields') or [])),
+                         event='rule_saved', file_id=doc_id, rule_id=rule_id,
+                         rule_name=parts['name'],
+                         extraction_mode=spec.get('extraction_mode') or 'simple',
                          fields=len(spec.get('fields') or []))
         if not rules:
             plan = {'status': 'rule_empty',
@@ -340,11 +376,19 @@ def _run(paths, params, log, task_ctx, intent, rule_generator, parsed=False):
             summaries.append({'extract_result_id': result_id,
                               'rule_id': tpl['rule_id'], 'rule_name': tpl['name'],
                               'records_n': records_n, 'plan': plan})
-            log.ok('extract', '抽取完成：{} 条记录，规则 {}；规划 {}'.format(
-                records_n, tpl['name'], plan['status']),
+            plan_target = plan.get('target') or {}
+            log.ok('extract', '抽取完成：{} 条记录，规则 {}；入库规划 {}（目标 {}，字段 {}）'.format(
+                records_n, tpl['name'], plan['status'],
+                plan_target.get('table') or '未确定',
+                len((plan.get('mapping') or {}).get('field_map') or {})),
                 event='extract_complete', file_id=doc_id,
                 rule_id=tpl['rule_id'], extract_result_id=result_id,
-                records=records_n, plan_status=plan['status'])
+                records=records_n, plan_status=plan['status'],
+                plan_target=plan_target.get('table'),
+                plan_mapped_fields=len((plan.get('mapping') or {}).get('field_map') or {}),
+                plan_recommendations=[r.get('table') for r in (plan.get('recommendations') or [])
+                                      if isinstance(r, dict)],
+                plan_warnings=plan.get('warnings') or [])
         catalog.set_state(doc_id, 'to_review', None)
         with service.LOCK:
             service.STATE['progress'] = 90
@@ -354,6 +398,13 @@ def _run(paths, params, log, task_ctx, intent, rule_generator, parsed=False):
         message = ('已生成{}个抽取结果；聊天写库须逐条显式确认'.format(len(summaries))
                    if ready == len(summaries) else
                    '已生成{}个抽取结果；请先选择目标表或补齐字段映射'.format(len(summaries)))
+        log.info('auto', '自动处理汇总：{} 个结果，{} 个可直接入库，阶段 {}'.format(
+            len(summaries), ready, stage),
+            event='auto_summary', file_id=doc_id, stage=stage,
+            result_count=len(summaries), ready_count=ready,
+            result_ids=[s['extract_result_id'] for s in summaries],
+            record_counts=[s['records_n'] for s in summaries],
+            plan_statuses=[s['plan']['status'] for s in summaries])
         _finish(stage, None, message)
     except Exception as exc:
         log.error('error', '自动处理失败：{}'.format(exc),

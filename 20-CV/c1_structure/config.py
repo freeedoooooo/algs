@@ -104,9 +104,9 @@ if QODER_TMP_DIR:
     os.environ['TMP'] = QODER_TMP_DIR
     import tempfile as _tempfile
     _tempfile.tempdir = QODER_TMP_DIR
-# 智能抽取/规则生成模式开关（语义值）：
+# 规则生成模式开关（语义值）：
 #   stub = 联调占位，不访问模型、不烧 token（默认）
-#   live = 真实模型调用（规则生成优先 QoderCN SDK、缺 PAT 时复用 C1_LLM_*；smart_extract 走 C1_LLM_*）
+#   live = 真实模型调用（规则生成优先 QoderCN SDK、缺 PAT 时复用 C1_LLM_*）
 # 兼容旧值：1/true/on → stub，0/false/off → live；其它值显式报错，不静默走错模式。
 _MODE_RAW = os.getenv('C1_SMART_STUB', 'stub').strip().lower()
 if _MODE_RAW in ('stub', '1', 'true', 'on'):

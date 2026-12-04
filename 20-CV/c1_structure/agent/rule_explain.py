@@ -6,8 +6,6 @@
 """
 import json
 
-_MODE_NAMES = {'simple': '简单抽取', 'complex': '复杂抽取',
-               'intelligent': '智能抽取'}
 _TASK_NAMES = {'field_form': '整份文档一条表单记录',
                'table_records': '表格逐行记录',
                'repeated_forms': '多份表单各一条记录'}
@@ -24,18 +22,6 @@ def _txt(value):
         return json.dumps(value, ensure_ascii=False)
     except (TypeError, ValueError):
         return str(value)
-
-
-def _mode(spec):
-    mode = spec.get('extraction_mode')
-    if mode in _MODE_NAMES:
-        return mode
-    version = spec.get('spec_version')
-    if version == 3:
-        return 'intelligent'
-    if version == 2:
-        return 'simple' if spec.get('origin') == 'simple' else 'complex'
-    return 'complex'
 
 
 def _flatten_selector(sel):
@@ -363,11 +349,10 @@ def explain(spec):
     """返回人类可读的分步执行说明；空配置返回空字符串。"""
     if not isinstance(spec, dict) or not spec:
         return ''
-    mode = _mode(spec)
     task = spec.get('task_shape')
-    lines = ['【抽取模式】{}{}'.format(
-        _MODE_NAMES.get(mode, mode),
-        ('；记录粒度：' + _TASK_NAMES[task]) if task in _TASK_NAMES else '')]
+    lines = ['【规则抽取】']
+    if task in _TASK_NAMES:
+        lines[0] += '；记录粒度：' + _TASK_NAMES[task]
 
     lines.extend(_location_lines(spec))
 
@@ -403,13 +388,6 @@ def explain(spec):
         if field.get('description'):
             lines.append('      字段含义：{}'.format(field['description']))
 
-    smart = spec.get('smart') or {}
-    if isinstance(smart, dict) and smart:
-        lines.append('【智能抽取提示】')
-        if smart.get('prompt_template'):
-            lines.append('  · {}'.format(smart['prompt_template']))
-        if smart.get('model'):
-            lines.append('  · 指定模型：{}'.format(smart['model']))
     requirement = spec.get('requirement_prompt')
     if requirement:
         lines.append('【原始需求】{}'.format(requirement))

@@ -147,7 +147,7 @@ def build_extraction_plan(doc, prompt, route, document_map, rule_spec=None,
 def materialize_spec(plan):
     """计划 → 当前确定性执行器可消费的 spec；只用于本次执行快照。"""
     spec = {
-        'extraction_mode': 'complex', 'task_shape': plan.get('task_shape'),
+        'task_shape': plan.get('task_shape'),
         'records': copy.deepcopy(plan.get('records') or {}),
         'fields': copy.deepcopy(plan.get('fields') or []),
     }

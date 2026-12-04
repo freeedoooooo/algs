@@ -108,7 +108,7 @@ class NormalizeTitleToContextTest(unittest.TestCase):
 class PromptVersionTest(unittest.TestCase):
 
     def test_prompt_version_and_ban_title_contains(self):
-        self.assertEqual(rule_author_v2.PROMPT_VERSION, 'v2.7')
+        self.assertEqual(rule_author_v2.PROMPT_VERSION, 'v2.8')
         from c1_structure.agent import context
         text = rule_author_v2.render(
             context.doc_to_context(_doc()), '抽取公司股东权益变动表')

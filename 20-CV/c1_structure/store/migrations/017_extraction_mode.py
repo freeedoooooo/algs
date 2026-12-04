@@ -6,7 +6,22 @@ import sys
 from datetime import datetime
 
 from ... import config
-from ...extract_mode import EXTRACTION_MODES, extraction_mode
+
+# 历史迁移：自包含旧模式推断逻辑，产品代码已移除该契约。
+_EXTRACTION_MODES = ('simple', 'complex', 'intelligent')
+
+
+def _legacy_mode(spec):
+    if not isinstance(spec, dict):
+        return 'simple'
+    mode = spec.get('extraction_mode')
+    if mode in _EXTRACTION_MODES:
+        return mode
+    if spec.get('spec_version') == 3:
+        return 'intelligent'
+    if spec.get('spec_version') == 2:
+        return 'simple' if spec.get('origin') == 'simple' else 'complex'
+    return 'simple'
 from .. import db
 from .apply_to_dev import _dump_sql
 
@@ -27,10 +42,10 @@ def _normalized_spec(raw):
     mode = spec.get('extraction_mode')
     version = spec.get('spec_version')
     if mode is not None:
-        if mode not in EXTRACTION_MODES:
+        if mode not in _EXTRACTION_MODES:
             raise ValueError('非法 extraction_mode: {}'.format(mode))
     elif version in (2, 3):
-        mode = extraction_mode(spec)
+        mode = _legacy_mode(spec)
     elif not spec:
         mode = 'simple'
     else:

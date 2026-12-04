@@ -438,11 +438,21 @@
       setBusy(false);stateBadge('消息发送失败','red');
     }).finally(function(){clearTimeout(timeout);});
   }
+  var BRIEF_STAGE={
+    parse_start:'正在解析文档', parse_reused:'正在解析文档', reparse_start:'正在解析文档',
+    parse_complete:'解析完成',
+    rule_generate_start:'正在生成抽取方案', rule_generate_complete:'正在生成抽取方案',
+    rule_reused:'正在生成抽取方案', rule_saved:'正在生成抽取方案', rule_skipped:'正在生成抽取方案',
+    extract_start:'正在抽取数据', extract_complete:'抽取完成', rule_extract_complete:'抽取完成',
+    load_start:'正在写入业务数据', load_complete:'入库完成',
+    task_complete:'处理完成', done:'处理完成',
+    task_failed:'处理未完成', auto_failed:'处理未完成', load_failed:'处理未完成'
+  };
   function addProgress(label){
     var body=addMessage('assistant','','bubble progress-card',false);
     body.innerHTML='<div class="progress-top"><span class="spinner"></span><b>'+escHtml(label)+'</b></div>'+
       '<div class="progress-track"><div class="progress-bar"></div></div><div class="progress-log"></div>';
-    progressNode={body:body,bar:body.querySelector('.progress-bar'),log:body.querySelector('.progress-log')};
+    progressNode={body:body,bar:body.querySelector('.progress-bar'),log:body.querySelector('.progress-log'),seenText:{}};
     seenLogs=0;return progressNode;
   }
   function showProgress(status){
@@ -450,7 +460,11 @@
     progressNode.bar.style.width=Math.max(0,Math.min(100,Number(status.progress)||0))+'%';
     var logs=status.logs||[],fresh=logs.slice(seenLogs);seenLogs=logs.length;
     fresh.forEach(function(row){
-      var line=document.createElement('div');line.textContent=row.msg||'';progressNode.log.appendChild(line);
+      var text=BRIEF_STAGE[row.event];
+      if(text&&!progressNode.seenText[text]){
+        progressNode.seenText[text]=true;
+        var line=document.createElement('div');line.textContent=text;progressNode.log.appendChild(line);
+      }
       if(row.event==='parse_complete')loadStageResult('parse');
       if(row.event==='extract_complete')loadStageResult('extract');
     });
@@ -478,7 +492,7 @@
     var summary=data.summary||data;
     var fields=summary.fields||[];
     var html='<div class="stage-head"><span class="badge green">多结果抽取完成</span><b>'+escHtml((data.extract_results||[]).length)+' 个独立结果</b></div>'+
-      '<p class="muted">解析产物仅生成一次；每个结果拥有自己的记录、快照、审核状态、表映射与入库回执。请选择下方一个结果进行规划。</p>';
+      '<p class="muted">每个结果可独立查看与入库，请选择下方一个结果继续。</p>';
     if(fields.length&&summary.samples&&summary.samples.length){
       html+='<div class="field-chips">'+fields.map(function(name){return '<span>'+escHtml(name)+'</span>';}).join('')+'</div>';
     }
@@ -666,9 +680,10 @@
         setBusy(false);selectResult(response.result_id);addMessage('assistant',escHtml(response.message||'已切换结果。'),null,false);return;
       }
       if(response.background){
-        var labels={load:'正在入库',reparse:'正在重新解析',extract_natural:'正在生成规则并抽取'};
+        var labels={load:'正在入库',reparse:'正在重新解析',extract_natural:'正在生成方案并抽取'};
+        var briefLabel=labels[response.action.action]||'正在处理';
         phase=response.action.action==='load'?'loading':'processing';
-        addProgress(response.message);stateBadge(labels[response.action.action]||'正在处理','cyan');poll();return;
+        addProgress(briefLabel);stateBadge(briefLabel,'cyan');poll();return;
       }
       var refresh=response.refresh||{};
       var waits=[];
@@ -824,7 +839,7 @@
       '<p>'+escHtml(plan.message||'')+'</p>';
     var target=plan.target||{},mapping=plan.mapping||{};
     if(target.table)html+='<dl class="kv-grid"><dt>目标表</dt><dd>'+escHtml(target.table)+
-      ' <span class="muted">'+escHtml(target.table_code||target.datasource_code||('数据源 #'+target.datasource_id))+'</span></dd>'+
+      ' <span class="muted">'+escHtml(target.table_code||target.datasource_code||'')+'</span></dd>'+
       '<dt>写入方式</dt><dd><select data-write-mode'+(locked?' disabled':'')+'>'+
       [{value:'insert',label:'仅新增'},{value:'upsert',label:'更新或新增'},{value:'update',label:'仅更新'}].map(function(mode){
         return '<option value="'+mode.value+'"'+(mode.value===(mapping.write_mode||'insert')?' selected':'')+'>'+mode.label+'</option>';
@@ -850,7 +865,7 @@
     if(recs.length&&!locked){
       html+='<div class="plan-section"><h3>推荐目标表</h3><div class="rec-list">'+recs.map(function(r,i){
         return '<div class="rec-item"><div class="rec-info"><b>'+escHtml(r.table)+'</b><span>'+
-          escHtml(r.table_code||r.datasource_code||('数据源 #'+r.datasource_id))+' · 匹配度 '+Math.round(Number(r.score||0)*100)+'%'+
+          escHtml(r.table_code||r.datasource_code||'')+
           (r.comment?' · '+escHtml(r.comment):'')+'</span></div><button type="button" class="btn ghost mini" data-choose="'+i+'">选择此表</button></div>';
       }).join('')+'</div></div>';
     }
@@ -863,16 +878,16 @@
       '<div class="plan-actions"><button type="button" class="btn mini" data-choose-other disabled>使用此表重新规划</button>'+
       '<span class="muted" data-other-status>正在读取业务表…</span></div></div></div>';
     if(mapping.field_map){
-      var fmap=mapping.field_map||{},conf=mapping.confidence||{},amb=mapping.ambiguous_fields||{};
+      var fmap=mapping.field_map||{},amb=mapping.ambiguous_fields||{};
       var names=Object.keys(fmap);(mapping.unmapped_fields||[]).forEach(function(n){if(names.indexOf(n)<0)names.push(n);});
       html+='<div class="plan-section"><h3>字段映射</h3>'+
-        '<p class="muted">'+(locked?'该结果的入库配置已锁定，可查看回执与血缘。':'已预填高置信度建议；勾选需要入库的字段，至少选择一个。')+'</p>'+
-        '<table class="mapping-table"><thead><tr><th>入库</th><th>中文字段</th><th>数据库列</th><th>置信度</th></tr></thead><tbody>'+
+        '<p class="muted">'+(locked?'该结果的入库配置已锁定，可查看回执与血缘。':'已预填字段匹配建议；勾选需要入库的字段，至少选择一个。')+'</p>'+
+        '<table class="mapping-table"><thead><tr><th>入库</th><th>中文字段</th><th>数据库列</th><th>匹配建议</th></tr></thead><tbody>'+
         names.map(function(name){
           var selected=!!fmap[name];
           return '<tr><td><input type="checkbox" data-load-field="'+escHtml(name)+'"'+(selected?' checked':'')+(locked?' disabled':'')+' aria-label="入库字段 '+escHtml(name)+'"></td>'+
             '<td>'+escHtml(name)+'</td><td><select data-field="'+escHtml(name)+'"'+(selected?'':' disabled')+(locked?' disabled':'')+'></select></td>'+
-            '<td data-confidence="'+escHtml(name)+'" class="muted">'+(selected?escHtml(amb[name]?'建议候选，请确认':Math.round(Number(conf[name]||0)*100)+'%'):'')+'</td></tr>';
+            '<td data-confidence="'+escHtml(name)+'" class="muted">'+(selected?(amb[name]?'建议核对':'已匹配'):'')+'</td></tr>';
         }).join('')+'</tbody></table>';
       if(!locked)html+='<div class="plan-actions"><button type="button" class="btn ghost mini" data-save-map>保存并重新检查</button>'+
         '<span class="muted">仅所选字段会在确认后写入</span></div>';
@@ -916,9 +931,7 @@
           var confidence=planNode.querySelector('[data-confidence="'+CSS.escape(name)+'"]');
           select.disabled=!checkbox.checked;
           if(!checkbox.checked){confidence.textContent='';return;}
-          var suggestion=(amb[name]||[])[0];
-          confidence.textContent=amb[name]?'建议候选，请确认':
-            Math.round(Number((suggestion&&suggestion.confidence)||conf[name]||0)*100)+'%';
+          confidence.textContent=amb[name]?'建议核对':'已匹配';
         };
       });
     }

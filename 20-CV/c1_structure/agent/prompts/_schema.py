@@ -38,7 +38,6 @@ FIELD_SCHEMA = {
 def generation_schema(multiple_rules=False):
     """模型输出契约（供 prompt 展示；实际校验在 agent.validate.validate_spec）。"""
     spec = {
-        'extraction_mode': 'complex',
         'tables': [{'ref': 't0', 'role': 'record_source',
                     'unique': '可选：true 时选择器必须唯一命中一张表',
                     'match': '选表条件，必须直接写在 tables[] 这一层（不要嵌套进 selector）：'

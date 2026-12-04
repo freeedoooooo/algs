@@ -30,14 +30,6 @@
 #rows .desc{display:block;max-width:100%;min-width:0;color:var(--c1-text-muted);
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle}
 #emsg{color:var(--c1-danger)}
-.modetabs{display:flex;gap:0;border-bottom:1px solid var(--c1-border);margin-bottom:var(--c1-space-3);
-  overflow-x:auto}
-.modetabs .tab{padding:7px 16px;min-height:var(--c1-control-h);font-size:var(--c1-font-size-secondary);
-  color:var(--c1-text-muted);background:transparent;border:0;border-bottom:2px solid transparent;
-  cursor:pointer;white-space:nowrap}
-.modetabs .tab:hover{color:var(--c1-primary);background:var(--c1-surface-subtle)}
-.modetabs .tab.on{color:var(--c1-primary);border-bottom-color:var(--c1-primary);font-weight:500;background:var(--c1-surface)}
-#jsonsec[hidden],#simpleSec[hidden]{display:none}
 .jsonarea{width:100%;min-height:240px;resize:vertical;font-family:var(--c1-font-mono);
   font-size:var(--c1-font-size-meta);line-height:1.6;white-space:pre;tab-size:2;margin-top:6px}
 .tplform{margin-top:10px;padding:var(--c1-space-3);background:var(--c1-surface-subtle);border:1px solid var(--c1-border);
@@ -58,10 +50,6 @@
 .tplform .tplrow .tk_del{padding:4px 0}
 .tplform #tk_add{grid-column:1 / -1;justify-self:start}
 #genJson{margin-top:10px}
-.tplform.smartform .tplhead,.tplform.smartform .tplrow{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) 32px}
-.tplform.smartform .tplhead span{text-align:left}
-#smartPage[hidden]{display:none}
-#smartPrompt{min-height:120px}
 .ai-block{padding:var(--c1-space-3);border:1px solid var(--c1-border);border-radius:var(--c1-radius-md);background:var(--c1-surface-subtle)}
 .ai-title-row{display:flex;align-items:center;gap:var(--c1-space-2);margin-bottom:var(--c1-space-2)}
 .ai-title-row .flab{margin:0}

@@ -1250,12 +1250,17 @@ async def api_agent_generate_rule(request: Request):
         multiple_rules=body.get('multiple_rules') is True,
         selected_ref=selected_ref)
     out_fields = (result.schema or {}).get('fields') or []
+    field_names = [str(f.get('name')) for f in out_fields
+                   if isinstance(f, dict) and f.get('name')]
     if result.diagnostics.get('needs_clarification'):
-        log.emit('warn', 'agent', result.diagnostics.get('question') or '规则需要澄清')
+        log.emit('warn', 'agent', '规则需要澄清：{}；候选 {}'.format(
+            result.diagnostics.get('question') or '（无问题描述）',
+            result.diagnostics.get('candidates') or []))
     else:
-        log.emit('info', 'agent', '生成规则草稿（{}模式，{}条）：目标字段 {}'.format(
+        log.emit('info', 'agent', '生成规则草稿（{}模式，{}条）：目标字段 {}（{}）'.format(
             (result.meta or {}).get('mode', 'precise'),
-            (result.meta or {}).get('rules_n', 1), len(out_fields)))
+            (result.meta or {}).get('rules_n', 1), len(out_fields),
+            '、'.join(field_names) if field_names else '—'))
         if result.rules is None:
             log.emit('ok', 'agent', '静态校验通过；干跑 {} 条；置信度 {}'.format(
                 result.diagnostics.get('records_n', 0), result.confidence))

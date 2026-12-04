@@ -1,9 +1,9 @@
-"""S2 单测：service.run_extract 按 extraction_spec_json 分流并隔离结果。"""
+"""S2 单测：service.run_extract 统一走规则抽取，按结果快照隔离执行。"""
 import copy
 import os
 import sys
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import patch
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PARENT = os.path.dirname(ROOT)
@@ -11,9 +11,18 @@ for _p in (PARENT, ROOT):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
-from c1_structure import collect, service, smart_extract
+from c1_structure import collect, service
 from c1_structure.agent.document_map import build_document_map
 from c1_structure.store import content, errors
+
+_RULE_SPEC = {
+    'task_shape': 'table_records',
+    'tables': [{'ref': 'main', 'role': 'record_source', 'index': 1}],
+    'records': {'strategy': 'row', 'source_ref': 'main'},
+    'fields': [{'target': '客户名称', 'pipeline': [
+        {'op': 'cell', 'source': 'main',
+         'column': {'name': '客户名称'}, 'row': 'current'}]}],
+}
 
 
 class _Catalog:
@@ -22,31 +31,20 @@ class _Catalog:
                         'sha256': 'a' * 64, 'params_json': {}},
                       2: {'id': 2, 'state': 'to_extract', 'name': 'b.pdf',
                           'sha256': 'b' * 64, 'params_json': {}}}
+        # 规则 7 携带旧版 spec_version/extraction_mode 键，验证存量 JSON 仍可读。
+        legacy = copy.deepcopy(_RULE_SPEC)
+        legacy['spec_version'] = 3
+        legacy['extraction_mode'] = 'intelligent'
         self.rules = {
-            7: {'id': 7, 'name': '智能抽取',
-                'output_schema_json': {'fields': [{'name': '信用代码'}]},
-                'extraction_spec_json': {'spec_version': 3, 'fields': [
-                    {'target': '信用代码', 'description': '18 位码'}]}},
-            8: {'id': 8, 'name': '另一结果',
+            7: {'id': 7, 'name': '规则A',
                 'output_schema_json': {'fields': [{'name': '客户名称'}]},
-                'extraction_spec_json': {'extraction_mode': 'complex', 'fields': [
-                    {'target': '客户名称', 'pipeline': [
-                        {'op': 'cell', 'source': 'main',
-                         'column': {'name': '客户名称'}, 'row': 'current'}]}]}},
-            9: {'id': 9, 'name': '新智能抽取',
+                'extraction_spec_json': legacy},
+            8: {'id': 8, 'name': '规则B',
                 'output_schema_json': {'fields': [{'name': '客户名称'}]},
-                'extraction_spec_json': {'extraction_mode': 'intelligent', 'fields': [
-                    {'target': '客户名称'}]}},
-            10: {'id': 10, 'name': '新简单抽取',
-                 'output_schema_json': {'fields': [{'name': '客户名称'}]},
-                 'extraction_spec_json': {'extraction_mode': 'simple',
-                     'tables': [{'ref': 'main', 'role': 'record_source', 'index': 1}],
-                     'records': {'strategy': 'row', 'source_ref': 'main'},
-                     'fields': [{'target': '客户名称', 'pipeline': [
-                         {'op': 'cell', 'source': 'main', 'column': {'name': '客户名称'}}]}]}},
+                'extraction_spec_json': copy.deepcopy(_RULE_SPEC)},
         }
         self.results = {}
-        self.next_ids = {7: 31, 8: 32, 9: 33, 10: 34}
+        self.next_ids = {7: 31, 8: 32}
         self.states = []
         self.finished = []
         self.record_counts = {}
@@ -81,8 +79,8 @@ class _Catalog:
         self.finished.append((result_id, status, error))
         self.results[result_id]['status'] = status
         if status == 'ready':
-            count = self.record_counts.get(result_id, 0)
-            self.results[result_id]['record_count'] = count
+            self.results[result_id]['record_count'] = self.record_counts.get(
+                result_id, 0)
 
     def set_state(self, doc_id, state, error=None):
         self.states.append((doc_id, state, error))
@@ -123,44 +121,31 @@ class _Content:
                 'stitched_tables': []}
 
 
-class _Smart:
-    def __init__(self):
-        self.calls = []
-
-    def build_smart(self, doc, tpl, document_map=None):
-        self.calls.append((doc, copy.deepcopy(tpl)))
-        target = tpl['extraction_spec_json']['fields'][0]['target']
-        value = '91310115MA1K3PQ45X' if target == '信用代码' else '客户甲'
-        source_id = ('p1:l1' if target == '信用代码' else 'p1:t1:r1:c1')
-        anchor = build_document_map(doc, source_sha256='a' * 64).anchor(
-            source_id, raw_text=value)
-        return [{'index': 1, 'values': {target: value},
-                 'original': {target: value},
-                 'lineage': {target: [anchor]},
-                 'derivation': {target: {'inputs': [source_id], 'transforms': []}},
-                 'record_kind': 'form', 'review': {'state': 'pending', 'at': None}}]
-
-
-class ServiceSmartDispatchTest(unittest.TestCase):
+class ServiceUnifiedDispatchTest(unittest.TestCase):
     def setUp(self):
         self.catalog = _Catalog()
         self.content_db = _ContentDB(self.catalog)
-        self.smart = _Smart()
         self.mods = {'store.catalog': self.catalog,
                      'store.content_db': self.content_db,
                      'store.content': _Content(),
-                     'collect': collect, 'store.errors': errors,
-                     'smart_extract': self.smart}
+                     'collect': collect, 'store.errors': errors}
         self.load = patch.object(service, '_load', side_effect=lambda n: self.mods[n])
         self.load.start()
         self.addCleanup(self.load.stop)
-        self.smart_patch = patch.object(
-            smart_extract, 'build_smart', side_effect=self.smart.build_smart)
-        self.smart_mock = self.smart_patch.start()
-        self.addCleanup(self.smart_patch.stop)
         self.state = patch.dict(service.STATE, {'running': False})
         self.state.start()
         self.addCleanup(self.state.stop)
+
+    def test_legacy_keys_in_saved_spec_do_not_change_execution_path(self):
+        doc = _Content().get_extract(1)
+        document_map = build_document_map(doc)
+        route = service.route_for_execution(
+            doc, self.catalog.rules[7], document_map)
+        self.assertFalse(route.get('needs_clarification'))
+        result = service.run_extract(1, rule_id=7)
+        self.assertEqual(31, result['extract_result_id'])
+        self.assertEqual({'客户名称': '客户甲'},
+                         self.content_db.records[31][0]['values'])
 
     def test_saved_table_selector_routes_without_natural_language_prompt(self):
         self.catalog.rules[8]['extraction_spec_json']['tables'] = [{
@@ -182,37 +167,12 @@ class ServiceSmartDispatchTest(unittest.TestCase):
         self.assertEqual('passed', gate['status'])
         self.assertEqual({'客户名称': '客户甲'}, records[0]['values'])
 
-    def test_v3_uses_smart_extract_and_saves_to_result(self):
+    def test_run_extract_saves_records_and_marks_to_review(self):
         result = service.run_extract(1, rule_id=7)
-        self.assertEqual(len(self.smart.calls), 1)
-        anchor = service._execution_context(
-            _Content().get_extract(1), self.catalog.files[1]).anchor(
-                'p1:l1', raw_text='91310115MA1K3PQ45X')
-        expected = [{'index': 1,
-                     'values': {'信用代码': '91310115MA1K3PQ45X'},
-                     'original': {'信用代码': '91310115MA1K3PQ45X'},
-                     'lineage': {'信用代码': [anchor]},
-                     'derivation': {'信用代码': {'inputs': ['p1:l1'], 'transforms': []}},
-                     'record_kind': 'form',
-                     'review': {'state': 'pending', 'at': None}}]
-        self.assertEqual([(31, expected)], self.content_db.saved)
         self.assertEqual({'ok': True, 'doc_id': 1, 'rule_id': 7,
                           'extract_result_id': 31, 'records_n': 1}, result)
         self.assertEqual((1, 'to_review', None), self.catalog.states[-1])
-
-    def test_new_intelligent_mode_uses_smart_extract(self):
-        result = service.run_extract(1, rule_id=9)
-        self.assertEqual(33, result['extract_result_id'])
-        self.assertEqual('intelligent', self.smart.calls[-1][1][
-            'extraction_spec_json']['extraction_mode'])
-        self.assertEqual({'客户名称': '客户甲'}, self.content_db.records[33][0]['values'])
-
-    def test_new_simple_mode_uses_structured_engine(self):
-        result = service.run_extract(1, rule_id=10)
-        self.assertEqual(34, result['extract_result_id'])
-        self.assertEqual([], self.smart.calls)
-        self.assertEqual({'records_n': 1}, self.content_db.gate_counts(34))
-        self.assertEqual({'客户名称': '客户甲'}, self.content_db.records[34][0]['values'])
+        self.assertEqual('ready', self.catalog.results[31]['status'])
 
     def test_rerun_uses_result_snapshot_after_rule_changes(self):
         service.run_extract(1, rule_id=7)
@@ -223,12 +183,11 @@ class ServiceSmartDispatchTest(unittest.TestCase):
             result = service.run_extract(1, force=True, extract_result_id=31)
         resolve.assert_not_called()
         self.assertEqual(31, result['extract_result_id'])
-        self.assertEqual('信用代码', self.smart.calls[-1][1][
-            'extraction_spec_json']['fields'][0]['target'])
         snapshot_fields = self.catalog.results[31][
             'rule_snapshot_json']['extraction_spec']['fields']
-        self.assertEqual(snapshot_fields,
-                         self.smart.calls[-1][1]['extraction_spec_json']['fields'])
+        self.assertEqual('客户名称', snapshot_fields[0]['target'])
+        self.assertEqual({'客户名称': '客户甲'},
+                         self.content_db.records[31][0]['values'])
 
     def test_rerun_rejects_changed_parse_fingerprint(self):
         service.run_extract(1, rule_id=7)
@@ -274,9 +233,11 @@ class ServiceSmartDispatchTest(unittest.TestCase):
     def test_failed_rerun_preserves_previous_records(self):
         service.run_extract(1, rule_id=7)
         before = copy.deepcopy(self.content_db.records[31])
-        self.smart_mock.side_effect = RuntimeError('抽取失败')
-        with self.assertRaises(errors.BadRequest):
-            service.run_extract(1, force=True, extract_result_id=31)
+        with patch('c1_structure.agent.validate.dry_run', return_value={
+                'error': '抽取失败', 'records': [], 'field_hits': {},
+                'anchor_coverage': 0.0}):
+            with self.assertRaises(errors.BadRequest):
+                service.run_extract(1, force=True, extract_result_id=31)
         self.assertEqual(before, self.content_db.records[31])
         self.assertEqual('failed', self.catalog.finished[-1][1])
         self.assertIn('抽取失败', self.catalog.finished[-1][2])

@@ -174,21 +174,8 @@ def execute_plan(doc, plan, route, document_map):
                                 or '目标期间不存在')
         return [], gate, {'records_n': 0, 'records': [], 'error': gate['warnings'][-1]}
     spec = materialize_spec(plan)
-    if plan.get('extraction_mode') == 'intelligent':
-        from .. import smart_extract
-        tpl = {'extraction_spec_json': dict(
-            spec, extraction_mode='intelligent',
-            smart=plan.get('rule_snapshot', {}).get('extraction_spec', {})
-            .get('smart') or {})}
-        try:
-            records = smart_extract.build_smart(doc, tpl, document_map=document_map)
-            diagnostic = {'records_n': len(records), 'records': records}
-        except Exception as exc:
-            records = []
-            diagnostic = {'error': str(exc)}
-    else:
-        diagnostic = validate.dry_run(spec, doc, document_map)
-        records = [] if diagnostic.get('error') else diagnostic.get('records') or []
+    diagnostic = validate.dry_run(spec, doc, document_map)
+    records = [] if diagnostic.get('error') else diagnostic.get('records') or []
     gate = evaluate_gate(plan, route, document_map, records)
     if diagnostic.get('error'):
         gate['status'] = 'blocked'

@@ -19,7 +19,6 @@ import threading
 import traceback
 
 from . import config
-from .extract_mode import extraction_mode
 from .logging_config import emit_event, log_level, run_with_task_log
 
 logger = logging.getLogger(__name__)
@@ -432,7 +431,6 @@ def _plan_and_route(doc, tpl, document_map, prompt=None, selected_source_id=None
             doc, spec, document_map, rule_id=tpl.get('rule_id'),
             rule_snapshot=_rule_snapshot(tpl),
             selected_source_id=selected_source_id)
-        plan['extraction_mode'] = extraction_mode(spec)
         return route, plan
     route = route_for_execution(doc, tpl, document_map, prompt, selected_source_id)
     if route.get('needs_clarification'):
@@ -441,7 +439,6 @@ def _plan_and_route(doc, tpl, document_map, prompt=None, selected_source_id=None
         plan = build_extraction_plan(
             doc, _rule_requirement(tpl, prompt), route, document_map, spec,
             rule_id=tpl.get('rule_id'), rule_snapshot=_rule_snapshot(tpl))
-        plan['extraction_mode'] = extraction_mode(spec)
     except ValueError:
         return route, None
     return route, plan
@@ -533,9 +530,9 @@ def run_extract(doc_id, force=False, rule_id=None, extract_result_id=None, *,
     started = time.perf_counter()
     emit_event('stage', 'extract', 'extract_start', '规则抽取开始',
                doc_id=doc_id, rule_id=rule_id, extract_result_id=result_id,
-               force=force, extraction_mode=plan['extraction_mode'])
-    logger.info('event=extract_start doc_id=%s rule_id=%s extract_result_id=%s force=%s extraction_mode=%s',
-                doc_id, rule_id, result_id, force, plan['extraction_mode'])
+               force=force)
+    logger.info('event=extract_start doc_id=%s rule_id=%s extract_result_id=%s force=%s',
+                doc_id, rule_id, result_id, force)
     try:
         recs, gate, diagnostic = execute_plan(doc, plan, route, document_map)
         catalog.save_execution_snapshots(

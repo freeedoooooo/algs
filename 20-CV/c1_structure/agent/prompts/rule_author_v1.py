@@ -1,12 +1,12 @@
 """规则生成提示词 v1：封闭算子词表 + 锚点约束 + 严格 JSON 输出。"""
 from ._schema import schema_text
 
-PROMPT_VERSION = 'v1'
+PROMPT_VERSION = 'v1.1'
 
 RULES = '''你是文档结构化规则生成器。只返回 JSON，不要解释。
 
 硬性约束：
-1. extraction_mode 必须为 complex；fields 的 target 必须与"目标字段"中给出的逻辑字段名逐字一致，不得改名、增删。
+1. fields 的 target 必须与"目标字段"中给出的逻辑字段名逐字一致，不得改名、增删。
 2. 每个 field.pipeline 的第一个算子必须是 source 类：
    cell / kv / row / block / page_text / region_text —— 否则产出的值没有逐格血缘，会被判废。
 3. tables[].ref 用上下文里的表 ref（如 t0）；记录驱动表必须声明 role=record_source，
