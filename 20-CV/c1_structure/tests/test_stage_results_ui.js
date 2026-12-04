@@ -308,13 +308,14 @@ test('批量追溯按资料与抽取结果分组，消息使用稳定 record_id'
   const context = {};
   vm.runInNewContext(source.slice(start, end), context);
   const rows = [
-    {file_id: 34, extract_result_id: 59, record_id: 101,
+    {doc_id: 34, extract_result_id: 59, record_id: 101,
       fields: {名称: {traceable: true, field: '名称'}}},
-    {file_id: 34, extract_result_id: 60, record_id: 202,
+    {doc_id: 34, extract_result_id: 60, record_id: 202,
       fields: {名称: {traceable: true, field: '名称'}}},
   ];
   const groups = context.traceGroups(rows, ['名称']);
   assert.equal(Object.keys(groups).length, 2);
+  assert.equal(groups['34:59'].doc_id, 34);
   assert.equal(groups['34:59'].items[0].record_id, 101);
   assert.equal(groups['34:60'].items[0].record_id, 202);
 });

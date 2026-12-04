@@ -99,6 +99,11 @@ class TraceBatchTest(unittest.TestCase):
         self.assertEqual('no_bbox', items[3]['fields']['device_name']['reason'])
         self.assertEqual('missing_record', items[4]['fields']['device_name']['reason'])
 
+    def test_trace_output_uses_doc_id_contract(self):
+        items = repo.trace_records([101], ['device_name'])
+        self.assertEqual(1, items[0]['doc_id'])
+        self.assertNotIn('file_id', items[0])
+
     def test_result_scope_filters_before_trace_projection(self):
         self.conn.cur.calls.clear()
         items = repo.trace_records([101, 104], ['device_name'],
@@ -120,6 +125,34 @@ class TraceBatchTest(unittest.TestCase):
                 with self.assertRaises(errors.BadRequest):
                     repo.trace_records(record_ids, ['device_name'])
         self.assertEqual([], self.conn.cur.calls)
+
+
+class LocateRecordContractTest(unittest.TestCase):
+    def test_locate_uses_doc_id_only(self):
+        class LocCursor:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                pass
+
+            def execute(self, sql, args=None):
+                pass
+
+            def fetchone(self):
+                return (101, 1, 7, 11)
+
+        class LocConn:
+            def cursor(self):
+                return LocCursor()
+
+            def close(self):
+                pass
+
+        with patch.object(repo.db, 'connect', return_value=LocConn()):
+            hit = repo.locate_record(101)
+        self.assertEqual(7, hit['doc_id'])
+        self.assertNotIn('file_id', hit)
 
 
 if __name__ == '__main__':

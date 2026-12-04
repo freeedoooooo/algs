@@ -131,7 +131,7 @@ function showLineage(rid,tr,col){
     }
     fieldMap=o.j.field_map||{};
     var key=o.j.field||col;
-    var baseSrc='/preview?embed=1&file='+encodeURIComponent(o.j.file_id)+
+    var baseSrc='/preview?embed=1&file='+encodeURIComponent(o.j.doc_id)+
       '&result='+encodeURIComponent(o.j.extract_result_id);
     if(frame.getAttribute('data-src')===baseSrc&&!frame.hidden){
       if(frame.contentWindow) frame.contentWindow.postMessage(

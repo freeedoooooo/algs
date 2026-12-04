@@ -49,7 +49,7 @@ def locate_record(record_id):
         if not row:
             return None
         return {'record_id': row[0], 'record_index': row[1],
-                'doc_id': row[2], 'file_id': row[2],
+                'doc_id': row[2],
                 'extract_result_id': row[3]}
     finally:
         conn.close()
@@ -233,9 +233,9 @@ def get_records(extract_result_id):
             cur.execute(
                 'SELECT r.doc_id, r.rule_snapshot_json, r.route_snapshot_json,'
                 ' r.plan_snapshot_json, r.parse_fingerprint, r.gate_result_json,'
-                ' d.name, t.name AS rule_name'
+                ' d.name, COALESCE(t.name, CONCAT(\'历史规则 #\', r.rule_id)) AS rule_name'
                 ' FROM c1_extract_result r JOIN c1_doc d ON d.id=r.doc_id'
-                ' JOIN c1_extract_rule t ON t.id=r.rule_id WHERE r.id=%s',
+                ' LEFT JOIN c1_extract_rule t ON t.id=r.rule_id WHERE r.id=%s',
                 (extract_result_id,))
             frow = cur.fetchone()
             if not frow:
@@ -520,14 +520,15 @@ def ledger():
         with conn.cursor() as cur:
             cur.execute(
                 'SELECT r.id AS extract_result_id, r.doc_id, d.name, d.state,'
-                ' r.created_at, r.status, r.error, r.rule_id, t.name AS rule_name,'
+                ' r.created_at, r.status, r.error, r.rule_id,'
+                ' COALESCE(t.name, CONCAT(\'历史规则 #\', r.rule_id)) AS rule_name,'
                 ' COUNT(sr.id) AS records_n,'
                 ' COALESCE(SUM(sr.review_state=\'pending\'),0) AS pending_n,'
                 ' COALESCE(SUM(sr.review_state=\'edited\'),0) AS edited_n,'
                 ' COALESCE(SUM(sr.review_state=\'confirmed\'),0) AS confirmed_n,'
                 ' COALESCE(SUM(sr.review_state=\'rejected\'),0) AS rejected_n'
                 ' FROM c1_extract_result r JOIN c1_doc d ON d.id=r.doc_id'
-                ' JOIN c1_extract_rule t ON t.id=r.rule_id'
+                ' LEFT JOIN c1_extract_rule t ON t.id=r.rule_id'
                 ' LEFT JOIN c1_extract_record sr ON sr.extract_result_id=r.id'
                 ' GROUP BY r.id, r.doc_id, d.name, d.state, r.created_at,'
                 ' r.status, r.error, r.rule_id, t.name'

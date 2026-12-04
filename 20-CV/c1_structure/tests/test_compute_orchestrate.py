@@ -143,8 +143,11 @@ try:
     check('来源文档保留指标关联',
           {x['index_id'] for x in source_out['items']} == {1, 2})
     check('来源文档按结果回执汇总行数',
-          sorted((x['file_id'], x['row_count']) for x in source_out['items']) ==
+          sorted((x['doc_id'], x['row_count']) for x in source_out['items']) ==
           [(6, 2), (6, 2), (6, 3), (6, 3), (7, 1), (7, 1)])
+    check('来源文档统一 doc_id 契约，不输出 file_id',
+          all('doc_id' in x and 'file_id' not in x
+              for x in source_out['items']))
     check('来源文档表注释只读一次',
           len(source_out['tables']) == 1
           and source_out['tables'][0]['table_comment'] == '销售订单')

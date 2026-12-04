@@ -1307,7 +1307,7 @@ def api_compute_source_documents():
     tables, errors, seen_tables = [], [], set()
     docs_by_table = {}
     for loaded in catalog_load.list_loaded_results():
-        doc = dict(loaded, file_id=loaded['doc_id'])
+        doc = loaded
         key = (doc['datasource_id'], doc['target_table'])
         docs_by_table.setdefault(key, []).append(doc)
     comments = {}
@@ -1339,9 +1339,9 @@ def api_compute_source_documents():
         for doc in docs_by_table.get(key, []):
             items.append({'index_id': definition['id'],
                           'source_table': definition['source_table'],
-                          'file_id': doc['file_id'],
+                          'doc_id': doc['doc_id'],
                           'file_name': doc.get('name') or (
-                              '资料 #' + str(doc['file_id'])),
+                              '资料 #' + str(doc['doc_id'])),
                           'row_count': int(doc['row_count'])})
     return {'ok': True, 'items': items, 'tables': tables, 'errors': errors}
 

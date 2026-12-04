@@ -49,9 +49,10 @@ def list_extract_results(doc_id=None, rule_id=None):
         with conn.cursor() as cur:
             cur.execute(
                 'SELECT ' + ', '.join('r.' + c.strip() for c in _COLS.split(',')) +
-                ', t.name AS rule_name, d.name AS doc_name'
+                ', COALESCE(t.name, CONCAT(\'历史规则 #\', r.rule_id)) AS rule_name,'
+                ' d.name AS doc_name'
                 ' FROM c1_extract_result r'
-                ' JOIN c1_extract_rule t ON t.id=r.rule_id'
+                ' LEFT JOIN c1_extract_rule t ON t.id=r.rule_id'
                 ' JOIN c1_doc d ON d.id=r.doc_id' + w +
                 ' ORDER BY r.doc_id, r.id', args)
             return [_decode(row) for row in _rows(cur)]
@@ -65,9 +66,10 @@ def get_extract_result(extract_result_id):
         with conn.cursor() as cur:
             cur.execute(
                 'SELECT ' + ', '.join('r.' + c.strip() for c in _COLS.split(',')) +
-                ', t.name AS rule_name, d.name AS doc_name'
+                ', COALESCE(t.name, CONCAT(\'历史规则 #\', r.rule_id)) AS rule_name,'
+                ' d.name AS doc_name'
                 ' FROM c1_extract_result r'
-                ' JOIN c1_extract_rule t ON t.id=r.rule_id'
+                ' LEFT JOIN c1_extract_rule t ON t.id=r.rule_id'
                 ' JOIN c1_doc d ON d.id=r.doc_id WHERE r.id=%s',
                 (extract_result_id,))
             rows = _rows(cur)
