@@ -400,7 +400,7 @@ def _run(paths, params, log, task_ctx, intent, rule_generator, parsed=False):
                    '已生成{}个抽取结果；请先选择目标表或补齐字段映射'.format(len(summaries)))
         log.info('auto', '自动处理汇总：{} 个结果，{} 个可直接入库，阶段 {}'.format(
             len(summaries), ready, stage),
-            event='auto_summary', file_id=doc_id, stage=stage,
+            event='auto_summary', file_id=doc_id,
             result_count=len(summaries), ready_count=ready,
             result_ids=[s['extract_result_id'] for s in summaries],
             record_counts=[s['records_n'] for s in summaries],
