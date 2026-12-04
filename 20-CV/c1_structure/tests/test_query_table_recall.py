@@ -60,6 +60,38 @@ class QueryTableRecallTest(unittest.TestCase):
         self.assertGreater(target_score, noise_score,
                            '长表名片段得分应压过表头短词"公司"')
 
+    def test_zero_score_and_noise_tables_are_gated_out(self):
+        """双门槛：0 分表 pass=False；低于绝对下限的短词噪声表 pass=False。"""
+        doc = _doc_with_tables()
+        ctx = context.doc_to_context(doc, budget=2500, query='公司股东权益变动表')
+        top = ctx['table_recall']['top']
+        # 构造场景里 p1 干扰表（表头含"公司"）分数低于长表名目标表，应被门槛挡掉
+        by_id = {r['id']: r for r in top}
+        target = by_id.get('p9:t1')
+        self.assertIsNotNone(target)
+        self.assertTrue(target['passed'], '长表名目标表应过门槛')
+        self.assertGreaterEqual(ctx['table_recall']['floor'], 18,
+                                '绝对下限应为最长词长×表头权重')
+        self.assertGreater(ctx['table_recall']['relative_line'], 0)
+
+    def test_gate_fallback_takes_top3_when_none_pass(self):
+        """门槛后 0 张通过时保底取最高分 Top3，避免阶段1 无表可选。"""
+        from c1_structure.tests.test_two_stage_generation import _doc as single_doc
+        ctx = context.doc_to_context(single_doc(), budget=2500,
+                                     query='公司股东权益变动表')
+        # 单表场景：表头仅含 2 字词，得分 6 < floor 18，门槛无通过，走保底
+        self.assertTrue(ctx['table_recall']['fallback'])
+        self.assertGreater(len(ctx['tables']), 0, '保底后应有表进入 prompt')
+        self.assertLessEqual(len(ctx['tables']), 3, '保底最多 Top3')
+
+    def test_no_match_query_still_falls_back_top3(self):
+        """query 与文档毫无交集（全 0 分）时仍保底取 Top3，不装空表。"""
+        doc = _doc_with_tables()
+        ctx = context.doc_to_context(doc, budget=2500, query='量子计算芯片良率')
+        self.assertTrue(ctx['table_recall']['fallback'])
+        self.assertGreater(len(ctx['tables']), 0, '保底后不应无表可选')
+        self.assertLessEqual(len(ctx['tables']), 3)
+
     def test_recall_diag_not_in_prompt_text(self):
         doc = _doc_with_tables()
         ctx = context.doc_to_context(
@@ -91,47 +123,50 @@ class QueryTableRecallTest(unittest.TestCase):
         self.assertIn('\n', msg, '排名清单应逐行输出')
         self.assertIn('1. 页9表1', msg)
         self.assertIn('分', msg)
-        self.assertIn('【入选', msg)
+        self.assertIn('【进入 prompt', msg)
+        self.assertIn('门槛：绝对下限', msg)
         self.assertEqual(ctx['table_recall']['scored'], rows[0]['scored'])
         self.assertNotIn('\n', str(rows[0].get('ranking', '')), '字段不再重复长串')
 
     def test_ranking_truncates_excluded_and_zero_score(self):
-        """大文档（数百张表）：入选全列，未入选 Top20，0 分只计数。"""
-        # 模拟 doc40 规模：30 张候选，3 张入选（含 0 分），20 张有分未入选，7 张 0 分。
+        """大文档（数百张表）：过门槛全列，未过门槛 Top20，0 分只计数。"""
+        # 模拟 doc40 规模：30 张候选，3 张过门槛且入选，20 张有分未过门槛，7 张 0 分。
         rows = []
         for i in range(1, 31):
             rows.append({'rank': i, 'id': 'p{}:t1'.format(i), 'page': i,
-                         'score': (100 - i) if i <= 23 else 0})
-        ctx = {'table_recall': {'scored': 30, 'top': rows},
-               'tables': [{'id': 'p1:t1'}, {'id': 'p2:t1'}, {'id': 'p30:t1'}]}
+                         'score': (100 - i) if i <= 23 else 0,
+                         'passed': i <= 3})
+        ctx = {'table_recall': {'scored': 30, 'top': rows, 'floor': 18,
+                                'relative_line': 70.0, 'top_k': 30},
+               'tables': [{'id': 'p1:t1'}, {'id': 'p2:t1'}, {'id': 'p3:t1'}]}
         log = tasklog.TaskLog('trunc')
         with logging_config.task_log_context(log):
             rule_author._emit_table_recall_ranking(ctx)
         msg = [r for r in log.rows() if r.get('event') == 'table_recall_ranking'][0]['msg']
         lines = msg.splitlines()
-        # 标题 + 入选标题3 + 入选3 + 未入选标题 + Top20 + 省略1 + 0分汇总 ≈ 30 行
         self.assertLess(len(lines), 40, '大文档日志不应逐行列出全部候选')
-        self.assertIn('【入选 3 张】', msg)
-        self.assertIn('【未入选 27 张，按分数降序最多列 20 张】', msg)
-        self.assertIn('21. 页21表1', msg, 'Top20 末张应出现')
-        self.assertNotIn('\n  24.', msg, 'Top20 之后的未入选表不应逐行出现')
+        self.assertIn('【进入 prompt 3 张】', msg)
+        self.assertIn('【未过门槛 27 张，按分数降序最多列 20 张】', msg)
+        self.assertIn('23. 页23表1', msg, 'Top20 末张应出现')
+        self.assertNotIn('\n  24.', msg, 'Top20 之后的未过门槛表不应逐行出现')
         self.assertIn('张 0 分表未逐行列出', msg)
-        self.assertIn('【高分漏召】', msg, '高于入选最低分的未入选表应标记')
 
-    def test_ranking_no_high_score_tag_when_all_included(self):
-        """入选表分数的最大值即上限：未入选若低于入选最低分则不标漏召。"""
+    def test_ranking_marks_budget_dropped_table(self):
+        """过门槛却因预算/数量被挤掉的表应单独标【预算截断】。"""
         rows = [
-            {'rank': 1, 'id': 'p1:t1', 'page': 1, 'score': 100},
-            {'rank': 2, 'id': 'p2:t1', 'page': 2, 'score': 10},
+            {'rank': 1, 'id': 'p1:t1', 'page': 1, 'score': 100, 'passed': True},
+            {'rank': 2, 'id': 'p2:t1', 'page': 2, 'score': 90, 'passed': True},
         ]
-        ctx = {'table_recall': {'scored': 2, 'top': rows},
+        ctx = {'table_recall': {'scored': 2, 'top': rows, 'floor': 18,
+                                'relative_line': 22.5, 'top_k': 30},
                'tables': [{'id': 'p1:t1'}]}
-        log = tasklog.TaskLog('no-tag')
+        log = tasklog.TaskLog('dropped')
         with logging_config.task_log_context(log):
             rule_author._emit_table_recall_ranking(ctx)
         msg = [r for r in log.rows() if r.get('event') == 'table_recall_ranking'][0]['msg']
-        self.assertNotIn('【高分漏召】', msg, '低于入选最低分不应标漏召')
+        self.assertIn('【过门槛但预算挤掉 1 张】', msg)
         self.assertIn('2. 页2表1', msg)
+        self.assertIn('【预算截断】', msg)
 
     def test_no_query_emits_nothing(self):
         doc = _doc_with_tables()

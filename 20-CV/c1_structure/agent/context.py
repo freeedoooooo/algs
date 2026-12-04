@@ -14,6 +14,15 @@ SAMPLE_ROWS = 3
 MIN_PAGE_CHARS = 320
 # 文本行提示上限（与旧行为一致）
 TEXT_HINT_CHARS = 1200
+# 表召回门槛：只把"确实相关"的表装进 prompt，避免 0 分表与短词噪声挤占预算。
+# 绝对下限 = 最长词项长度 × 表头权重(3)，含义：至少一个最长语义片段在表头命中；
+# 相对下限 = 最高分 × RELATIVE_FLOOR_RATIO，随 query 尺度自适应；
+# 两者同时满足才入选。Top-K 再兜一层数量上限。
+HEADER_WEIGHT = 3
+RELATIVE_FLOOR_RATIO = 0.25
+RECALL_TOP_K = 30
+# 门槛后 0 张通过时的保底数量：取最高分 Top3，避免阶段1 无表可选。
+RECALL_FALLBACK_TOP3 = 3
 
 
 def _xyxy(box):
@@ -351,20 +360,38 @@ def doc_to_context(doc, budget=DEFAULT_BUDGET, query=None):
                 item['position'] = region['position']
         maps.append(pmap)
 
-    # query 非空时按需求相关性召回表：先给全量表打分排序，再按预算装高分表。
+    # query 非空时按需求相关性召回表：先给全量表打分排序，过双门槛后按预算装表。
     # 无 query 时保持原文档顺序（参考附件等调用路径行为不变）。
     terms = _query_terms(query) if query else []
     recall_scores = []
+    floor = 0
+    relative_line = 0
+    fallback = False
     if terms:
         scored = [(i, _table_relevance(doc, cands[i], terms))
                   for i in range(len(cands))]
         scored.sort(key=lambda pair: (-pair[1], pair[0]))
-        order = [i for i, _ in scored]
-        # 全量排名（不截断 top10）：带名次、表 id、页码、得分，供日志直接输出。
+        # 双门槛：绝对下限（最长词项片段必须在表头命中一次）
+        # + 相对下限（相对最高分，随 query 词长/词数尺度自适应）。
+        # 0 分被绝对下限自然排除；短词噪声（1-5 分）被两层门槛一起挡掉。
+        longest = max((len(t) for t in terms), default=2)
+        floor = longest * HEADER_WEIGHT
+        top_score = scored[0][1] if scored else 0
+        relative_line = top_score * RELATIVE_FLOOR_RATIO
+        order = [i for i, s in scored
+                 if s > 0 and s >= floor and s >= relative_line][:RECALL_TOP_K]
+        # 保底：门槛过严导致 0 张通过时（如表头仅 2 字词、需求措辞与文档差异大），
+        # 取最高分 Top3 装入，避免阶段1 无表可选而使整个抽取瘫痪。日志标 fallback。
+        fallback = not order and bool(scored)
+        if fallback:
+            order = [i for i, _ in scored[:RECALL_FALLBACK_TOP3]]
+        # 全量排名（不截断）：带名次、表 id、页码、得分、是否过门槛，供日志直接输出。
         # tables 与 cands 等长同序（stitched 只进 page_tables，不追加到 tables）。
+        passed = set(order)
         recall_scores = [
             {'rank': rank, 'index': i, 'id': tables[i].get('id'),
-             'page': tables[i].get('page'), 'score': score}
+             'page': tables[i].get('page'), 'score': score,
+             'passed': i in passed}
             for rank, (i, score) in enumerate(scored, 1)
         ]
     else:
@@ -441,7 +468,9 @@ def doc_to_context(doc, budget=DEFAULT_BUDGET, query=None):
                          'omitted_tables': len(tables) - len(out_tables)},
         # 召回诊断：只供验证/日志，render_context 不渲染，不进 LLM prompt。
         'table_recall': {'scored': len(recall_scores),
-                         'top': recall_scores},
+                         'top': recall_scores,
+                         'floor': floor, 'relative_line': relative_line,
+                         'top_k': RECALL_TOP_K, 'fallback': fallback},
     }
 
 

@@ -355,11 +355,11 @@ RECALL_EXCLUDED_LOG_LIMIT = 20
 
 
 def _emit_table_recall_ranking(ctx):
-    """把阶段0召回打分排名写进日志（仅 query 模式有分数）。
+    """把阶段0召回打分与门槛决策写进日志（仅 query 模式有分数）。
 
-    入选表全列；未入选表按分数降序最多列 RECALL_EXCLUDED_LOG_LIMIT 张，
-    其余汇总；0 分表只计数。分数高于入选最低分却未入选的标「高分漏召」，
-    便于发现被预算挤掉的目标表。大文档（doc40 数百张表）据此不刷屏。
+    过门槛表全列；未过门槛表按分数降序最多列 RECALL_EXCLUDED_LOG_LIMIT 张，
+    其余汇总；0 分表只计数。日志头部显示双门槛参数（绝对下限/相对线/Top-K），
+    便于解释"为何这张表没进"。大文档（doc40 数百张表）据此不刷屏。
     """
     recall = ctx.get('table_recall') or {}
     rows = recall.get('top') or []
@@ -372,26 +372,34 @@ def _emit_table_recall_ranking(ctx):
         return '  {}. {}({})  {} 分'.format(
             r.get('rank'), _human_id(r.get('id')), r.get('id'), r.get('score'))
 
-    included = [r for r in rows if r.get('id') in included_ids]
-    excluded = [r for r in rows if r.get('id') not in included_ids]
+    passed = [r for r in rows if r.get('passed')]
+    included = [r for r in passed if r.get('id') in included_ids]
+    # 过门槛但因预算被挤掉的表：top-k 之后仍装不进 prompt，需单独标出。
+    dropped = [r for r in passed if r.get('id') not in included_ids]
+    excluded = [r for r in rows if not r.get('passed')]
     excluded_scored = [r for r in excluded if (r.get('score') or 0) > 0]
     zero_n = len(excluded) - len(excluded_scored)
-    # 入选表里最低分：未入选却高于它，说明排序后因预算被跳过，是漏召信号。
-    min_included = min((r.get('score') or 0) for r in included) if included else 0
 
-    lines = ['表召回打分排名（{} 张候选，进入 prompt {} 张）：'.format(
-        len(rows), len(included))]
-    lines.append('【入选 {} 张】'.format(len(included)))
+    lines = ['表召回打分排名（{} 张候选，过门槛 {} 张，进入 prompt {} 张）：'.format(
+        len(rows), len(passed), len(included))]
+    lines.append('门槛：绝对下限 {} 分，相对线 {:.1f} 分，Top-K {}'.format(
+        recall.get('floor', 0), recall.get('relative_line', 0),
+        recall.get('top_k', 0)))
+    if recall.get('fallback'):
+        lines.append('【门槛无通过·保底取最高分 Top3：{}】'.format(
+            '、'.join(_human_id(r.get('id')) for r in passed)))
+    lines.append('【进入 prompt {} 张】'.format(len(included)))
     lines.extend(line(r) for r in included)
-    lines.append('【未入选 {} 张，按分数降序最多列 {} 张】'.format(
+    if dropped:
+        lines.append('【过门槛但预算挤掉 {} 张】'.format(len(dropped)))
+        lines.extend(line(r) + '  【预算截断】' for r in dropped)
+    lines.append('【未过门槛 {} 张，按分数降序最多列 {} 张】'.format(
         len(excluded), RECALL_EXCLUDED_LOG_LIMIT))
     shown = excluded_scored[:RECALL_EXCLUDED_LOG_LIMIT]
-    for r in shown:
-        tag = '  【高分漏召】' if (r.get('score') or 0) > min_included else ''
-        lines.append(line(r) + tag)
+    lines.extend(line(r) for r in shown)
     hidden = len(excluded_scored) - len(shown)
     if hidden:
-        lines.append('  …另有 {} 张有分未入选未列出'.format(hidden))
+        lines.append('  …另有 {} 张有分但未过门槛未列出'.format(hidden))
     if zero_n:
         lines.append('  …另有 {} 张 0 分表未逐行列出'.format(zero_n))
 
