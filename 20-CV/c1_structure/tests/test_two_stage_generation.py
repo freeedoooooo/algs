@@ -21,8 +21,16 @@ def _doc():
 
 
 def _plan(source='p1:t1'):
+    # 旧契约形状（仅 source_table），验证向后兼容
     return {'source_table': source, 'task_shape': 'table_records',
             'strategy': 'row', 'row_filter': None,
+            'fields': [{'target': '股本', 'description': '本年股本'},
+                       {'target': '资本公积', 'description': '本年资本公积'}]}
+
+
+def _multi_plan():
+    return {'source_tables': ['p1:t1', 'p2:t1'], 'source_table': 'p1:t1',
+            'task_shape': 'table_records', 'strategy': 'row', 'row_filter': None,
             'fields': [{'target': '股本', 'description': '本年股本'},
                        {'target': '资本公积', 'description': '本年资本公积'}]}
 
@@ -45,9 +53,15 @@ class PlanStageTest(unittest.TestCase):
         text = rule_plan_author.render(ctx, '抽取公司股东权益变动表股本')
         self.assertIn('公司股东权益变动表股本', text)
         self.assertIn('p1:t1', text)
-        self.assertIn('source_table', text)
+        self.assertIn('source_tables', text)
         self.assertIn('不要 pipeline', text)
         self.assertIn('JSON 契约', text)
+
+    def test_render_plan_v2_requires_all_cross_page_tables(self):
+        ctx = context.doc_to_context(_doc(), query='公司股东权益变动表')
+        text = rule_plan_author.render(ctx, '抽取所有行+列')
+        self.assertIn('续表', text)
+        self.assertIn('不能只选第一张', text)
 
     def test_parse_plan_valid_and_invalid(self):
         self.assertIsNotNone(rule_plan_author.parse_plan(_plan()))
@@ -61,6 +75,26 @@ class PlanStageTest(unittest.TestCase):
             dict(_plan(), fields=[{'target': '股本', 'pipeline': []}, '资本公积']))
         self.assertEqual([f['target'] for f in plan['fields']],
                          ['股本', '资本公积'])
+
+    def test_parse_plan_legacy_single_becomes_one_element_list(self):
+        plan = rule_plan_author.parse_plan(_plan())
+        self.assertEqual(plan['source_tables'], ['p1:t1'])
+        self.assertEqual(plan['source_table'], 'p1:t1')
+        self.assertEqual(plan['prompt_version'], 'plan-v2')
+
+    def test_parse_plan_multi_tables_dedup_and_order(self):
+        plan = rule_plan_author.parse_plan(_multi_plan())
+        self.assertEqual(plan['source_tables'], ['p1:t1', 'p2:t1'])
+        self.assertEqual(plan['source_table'], 'p1:t1')
+
+    def test_parse_plan_dedups_and_rejects_blank(self):
+        plan = rule_plan_author.parse_plan(dict(
+            _multi_plan(),
+            source_tables=['p2:t1', '', 'p1:t1', 'p2:t1', 123, None]))
+        self.assertEqual(plan['source_tables'], ['p2:t1', 'p1:t1'])
+        self.assertEqual(plan['source_table'], 'p2:t1')
+        self.assertIsNone(rule_plan_author.parse_plan(dict(
+            _multi_plan(), source_tables=[])))
 
 
 class TwoStageFlowTest(unittest.TestCase):
@@ -120,6 +154,42 @@ class TwoStageFlowTest(unittest.TestCase):
         rule_author.generate_rule(
             _doc(), fields=[{'target': '股本'}], llm_fn=llm_fn)
         self.assertEqual(len(calls), 1)
+
+    def test_multi_table_plan_injects_source_ids_and_bans_unique(self):
+        calls = []
+
+        def llm_fn(prompt, spec):
+            calls.append((prompt, spec))
+            if isinstance(spec, dict) and spec.get('schema') == rule_plan_author.PLAN_SCHEMA:
+                return _multi_plan()
+            return _spec()
+
+        result = rule_author.generate_rule(
+            _doc(), user_prompt='抽取合并所有者权益变动表所有行+列', llm_fn=llm_fn)
+        self.assertEqual(len(calls), 2)
+        injected = calls[1][0]
+        self.assertIn('共 2 张', injected)
+        self.assertIn('p2:t1', injected)
+        self.assertIn('禁止写 unique:true', injected)
+        self.assertIn('source_ids', injected)
+        self.assertIn('column 一律用 name', injected)
+        self.assertTrue(result.meta.get('two_stage'))
+        self.assertEqual(result.meta['plan']['source_tables'], ['p1:t1', 'p2:t1'])
+
+    def test_single_table_plan_keeps_legacy_injection(self):
+        calls = []
+
+        def llm_fn(prompt, spec):
+            calls.append((prompt, spec))
+            if isinstance(spec, dict) and spec.get('schema') == rule_plan_author.PLAN_SCHEMA:
+                return _plan()
+            return _spec()
+
+        rule_author.generate_rule(
+            _doc(), user_prompt='抽取股本', llm_fn=llm_fn)
+        injected = calls[1][0]
+        self.assertIn('source_id 填上面目标表 id', injected)
+        self.assertNotIn('禁止写 unique:true', injected)
 
 
 if __name__ == '__main__':

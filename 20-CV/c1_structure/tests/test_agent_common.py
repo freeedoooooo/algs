@@ -684,6 +684,31 @@ class RuleExplainTest(unittest.TestCase):
         self.assertNotIn('按、默、认、顺、序', text)
         self.assertNotIn('按默认顺序', text)
 
+    def test_human_ids_are_natural_language(self):
+        spec = {'extraction_mode': 'complex', 'task_shape': 'table_records',
+                'tables': [{'ref': 'main', 'role': 'record_source',
+                            'source_ids': ['p1:t1', 'p2:t1', 'p3:g1', 'p4', 's5']}],
+                'records': {'strategy': 'row', 'source_ref': 'main'},
+                'fields': [{'target': '项目', 'pipeline': [
+                    {'op': 'cell', 'column': {'name': '项目'}}]}]}
+        text = rule_explain.explain(spec)
+        self.assertIn('页1表1、页2表1、页3区域1、第4页、区域5', text)
+        for token in ('p1:t1', 'p2:t1', 'p3:g1', 'p4', 's5', '物理地址', 'ref='):
+            self.assertNotIn(token, text)
+
+    def test_single_physical_id_and_role_are_natural_language(self):
+        spec = {'extraction_mode': 'complex', 'task_shape': 'table_records',
+                'tables': [{'ref': 'main', 'role': 'record_source',
+                            'source_id': 'p60:t1'}],
+                'records': {'strategy': 'row', 'source_ref': 'main'},
+                'fields': [{'target': '项目', 'pipeline': [
+                    {'op': 'cell', 'column': {'name': '项目'}}]}]}
+        text = rule_explain.explain(spec)
+        self.assertIn('作为记录来源', text)
+        self.assertIn('页60表1', text)
+        self.assertNotIn('p60:t1', text)
+        self.assertNotIn('ref=main', text)
+
     def test_selector_match_any_nested(self):
         spec = {'tables': [{'ref': 'main', 'selector': {'match': {'any': [
             {'header_contains': '名称'}, {'title_contains': '名单'}]}}}]}
@@ -703,7 +728,10 @@ class RuleExplainTest(unittest.TestCase):
         }
         text = rule_explain.explain(spec)
         self.assertIn('【定位方式】', text)
-        self.assertIn('物理地址 p1:t1、p2:t1', text)
+        self.assertIn('页1表1、页2表1', text)
+        self.assertNotIn('p1:t1', text)
+        self.assertNotIn('物理地址', text)
+        self.assertNotIn('ref=main', text)
         self.assertIn('多表合并', text)
         self.assertIn('异表过滤', text)
         self.assertLess(text.index('【定位方式】'), text.index('【字段抽取】'))

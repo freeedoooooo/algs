@@ -300,19 +300,28 @@ def _plan_stage(ctx, user_prompt, refs, *, llm_fn=None, stub_fn=None):
         emit_event('warn', 'rule', 'rule_plan_invalid', '规划结果不合法，退回单阶段')
         return None, meta
     emit_event('info', 'rule', 'rule_plan_complete', '抽取规划完成',
-               source_table=plan['source_table'], task_shape=plan['task_shape'],
+               source_table=plan['source_table'],
+               source_tables=plan.get('source_tables') or [plan['source_table']],
+               task_shape=plan['task_shape'],
                fields=len(plan['fields']), elapsed_ms=meta['elapsed_ms'])
-    logger.info('event=rule_plan_complete source=%s shape=%s strategy=%s fields=%s',
-                plan['source_table'], plan['task_shape'], plan['strategy'],
-                len(plan['fields']))
+    logger.info('event=rule_plan_complete source=%s sources=%s shape=%s strategy=%s fields=%s',
+                plan['source_table'], plan.get('source_tables'),
+                plan['task_shape'], plan['strategy'], len(plan['fields']))
     return plan, meta
 
 
 def _plan_injection(plan):
     """把阶段1规划转成追加到阶段2提示词的硬约束段落。"""
+    tables = [t for t in (plan.get('source_tables') or [])
+              if isinstance(t, str) and t.strip()]
+    if not tables:
+        tables = [str(plan.get('source_table') or '')]
+    multi = len(tables) > 1
     rows = [
         '【已完成的规划——必须遵守，不得另选表/另定口径/增删字段】',
-        '目标表 id：' + str(plan.get('source_table')),
+        ('目标表 id（共 {} 张，必须全部抽取，不得只取其中一张）：{}'.format(
+            len(tables), '、'.join(tables)) if multi
+         else '目标表 id：' + tables[0]),
         '任务形状：' + str(plan.get('task_shape')),
         '记录策略：' + str(plan.get('strategy')),
     ]
@@ -323,9 +332,20 @@ def _plan_injection(plan):
     for f in (plan.get('fields') or []):
         rows.append('  - ' + str(f.get('target')) +
                     ('：' + str(f.get('description')) if f.get('description') else ''))
-    rows.append('表格策略必须 tables[].source_id 填上面目标表 id、role=record_source、'
-                'records.source_ref 指向该表 ref；字段按表头列映射到 pipeline，'
-                '不要改变字段清单与行过滤口径。')
+    if multi:
+        # 跨页/续表：单选择器 source_ids 命中全部表；unique:true 会让选择器要求
+        # 唯一命中并裁掉续表，字段必须用 name 对齐最宽表表头，避免 p2 串列。
+        rows.append('表格策略（多表强制）：只声明一条 tables[] 条目，'
+                    'source_ids 填上面全部 {} 张表的 id、role=record_source、'
+                    '禁止写 unique:true 或单 source_id；'
+                    'records.source_ref 指向该表 ref。'.format(len(tables)))
+        rows.append('字段落点：每个 cell.source 留空、column 一律用 name 精确匹配'
+                    '（禁止 index / header_contains），按最宽表表头列名对齐，'
+                    '其他表对不上的列留空。不得改变字段清单与行过滤口径。')
+    else:
+        rows.append('表格策略必须 tables[].source_id 填上面目标表 id、role=record_source、'
+                    'records.source_ref 指向该表 ref；字段按表头列映射到 pipeline，'
+                    '不要改变字段清单与行过滤口径。')
     return '\n'.join(rows)
 
 

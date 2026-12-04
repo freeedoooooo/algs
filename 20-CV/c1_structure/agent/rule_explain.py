@@ -51,12 +51,37 @@ def _flatten_selector(sel):
     return merged
 
 
+def _human_id(raw):
+    """把内部物理地址 p{n}:t{m} 翻成「页n表m」；区域 s{n} 翻成「区域n」。
+
+    无法识别的地址原样返回，避免把用户可读说明里的线索丢掉。
+    """
+    text = str(raw or '').strip()
+    import re
+    m = re.fullmatch(r'p(\d+):t(\d+)', text)
+    if m:
+        return '页{}表{}'.format(m.group(1), m.group(2))
+    m = re.fullmatch(r'p(\d+):g(\d+)', text)
+    if m:
+        return '页{}区域{}'.format(m.group(1), m.group(2))
+    m = re.fullmatch(r'p(\d+)', text)
+    if m:
+        return '第{}页'.format(m.group(1))
+    m = re.fullmatch(r's(\d+)', text)
+    if m:
+        return '区域{}'.format(m.group(1))
+    m = re.fullmatch(r't(\d+)', text)
+    if m:
+        return '表{}'.format(m.group(1))
+    return text
+
+
 def _physical_text(sel):
     ids = sel.get('source_ids')
     if isinstance(ids, list) and ids:
-        return '物理地址 ' + '、'.join(str(x) for x in ids)
+        return '、'.join(_human_id(x) for x in ids)
     sid = sel.get('source_id') or (sel.get('selector') or {}).get('value')
-    return '物理地址 {}'.format(sid) if sid else ''
+    return _human_id(sid) if sid else ''
 
 
 def _selector_text(sel):
@@ -173,9 +198,9 @@ def _location_lines(spec):
             ids = flat.get('source_ids')
             if isinstance(ids, list) and len(ids) > 1:
                 multi = True
-            lines.append('  · 选表（ref={}，{}）：{}'.format(
-                sel.get('ref') or 'main', sel.get('role') or '参与抽取',
-                _selector_text(sel)))
+            role = '作为记录来源' if sel.get('role') == 'record_source' \
+                else '参与抽取'
+            lines.append('  · 选表（{}）：{}'.format(role, _selector_text(sel)))
         if not tables:
             lines.append('  · 选表：规则未声明表，按文档候选表顺序取第一张。')
         if multi:
@@ -198,8 +223,8 @@ def _location_lines(spec):
                 lines.append('  · 列号提示：规则中有 {} 个字段按固定列号取值；'
                              '多表列数或列序不同时可能错位，建议改为按列名定位。'.format(index_cols))
             lines.append('  · 异表过滤：生成/归一阶段会按最宽表的标题核心名剔除异名表'
-                         '（例如母公司表）；若地址由人工直接填写且未经归一，'
-                         '异名表仍可能参与抽取，请核对地址清单。')
+                         '（例如母公司表）；若目标表由人工直接指定且未经归一，'
+                         '异名表仍可能参与抽取，请核对页表清单。')
         rf = records.get('row_filter')
         lines.append('  · 选行：{}'.format(
             _row_filter_text(rf) if rf else '命中表的全部数据行，不做行过滤。'))
@@ -215,7 +240,7 @@ def _location_lines(spec):
                 for s in f['pipeline'])
         for f in fields)
     if has_source:
-        lines.append('  · 取值落点：字段写了 source 的按指定 ref 取表，其余从当前行所属表取值。')
+        lines.append('  · 取值落点：字段指定了来源表的按指定表取值，其余从当前行所属表取值。')
     lines.append('  · 判断标准：选表条件与选行条件同时满足的内容才会被抽取；'
                  '任一条件不满足，该表或该行不产出记录。')
     return lines
