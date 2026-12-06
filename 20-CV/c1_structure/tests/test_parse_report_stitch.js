@@ -23,5 +23,7 @@ test('跨页表内容全报告只渲染一份 template，页卡片面板留空�
   assert.match(reportJs, /split\('__STITCH_CARD__'\)\.join\(cardNo\)/);
   assert.match(reportJs, /setAttribute\('data-stitch-ready','1'\)/);
   assert.match(reportJs, /function bindStitchTabs\(root\)/);
-  assert.match(reportJs, /if\(t==='stitch'\) ensureStitch\(card\)/);
+  // activateTab 的编程式切换 + .ctab 的直接点击都要触发克隆，缺一就会空白。
+  const ensureCalls = reportJs.match(/if\(t==='stitch'\)\s*ensureStitch\(card\)/g) || [];
+  assert.equal(ensureCalls.length, 2);
 });

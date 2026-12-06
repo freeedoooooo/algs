@@ -153,6 +153,8 @@ document.querySelectorAll('.ctab').forEach(function(btn){
     card.querySelectorAll('.tabpanel').forEach(function(p){
       p.hidden=(p.getAttribute('data-tab')!==t);
     });
+    /* 跨页表内容按 tab 首次打开时克隆：直接点 tab 也要触发，不能只靠 activateTab */
+    if(t==='stitch') ensureStitch(card);
     /* 完整 JSON 按需加载：信封不内联进每个页卡片（多页大文件会平方级膨胀） */
     if(t==='filejson') loadFileJson(card);
     /* 文档面板多表同屏：放开全部单格框；切回表格面板恢复「只显选中表」 */
