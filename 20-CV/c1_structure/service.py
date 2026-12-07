@@ -555,7 +555,7 @@ def run_extract(doc_id, force=False, rule_id=None, extract_result_id=None, *,
             doc_id, rule_id, result_id, type(exc).__name__,
             int((time.perf_counter() - started) * 1000))
         raise
-    emit_event('info', 'extract', 'extract_complete', '规则抽取完成',
+    emit_event('warn', 'extract', 'extract_complete', '规则抽取完成',
                started=started, doc_id=doc_id, rule_id=rule_id,
                extract_result_id=result_id, records=len(recs))
     logger.info('event=extract_complete doc_id=%s rule_id=%s extract_result_id=%s records=%s elapsed_ms=%d',

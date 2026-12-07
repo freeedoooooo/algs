@@ -239,7 +239,7 @@ def plan_for_extract_result(extract_result_id, datasource_id=None,
     plan = build_plan(extract_result_id, intent, schemas, warnings=warnings)
     save_plan(extract_result_id, plan)
     mapping = plan.get('mapping') or {}
-    emit_event('info', 'load', 'load_plan_complete', '入库规划：{}'.format(
+    emit_event('warn', 'load', 'load_plan_complete', '入库规划：{}'.format(
         plan.get('status')), started=started,
         extract_result_id=extract_result_id, plan_status=plan.get('status'),
         target_table=(plan.get('target') or {}).get('table'),

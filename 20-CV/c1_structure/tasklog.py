@@ -9,6 +9,7 @@ logger = logging.getLogger(__name__)
 
 LEVEL_ORDER = {'debug': -1, 'info': 0, 'ok': 1, 'stage': 2,
                'warn': 3, 'error': 4}
+_WRAP_CHARS = 180  # 超过该长度的结构化日志按字段换行
 _LEVEL_TAG = {'debug': 'DEBUG', 'info': 'INFO', 'ok': ' OK ',
               'stage': 'STAGE', 'warn': 'WARN', 'error': 'ERROR'}
 
@@ -41,8 +42,15 @@ class TaskLog:
                 row['t'], row['ms'], _LEVEL_TAG.get(row['level'], 'INFO'),
                 row['stage'], row['msg'])
             if extra:
-                line += ' ' + ' '.join(
-                    '{}={}'.format(key, extra[key]) for key in sorted(extra))
+                detail = ' '.join('{}={}'.format(key, extra[key])
+                                  for key in sorted(extra))
+                if len(line) + len(detail) + 1 > _WRAP_CHARS:
+                    # 长事件按字段逐行缩进，避免日志被压成不可读的一整行。
+                    line += '\n' + '\n'.join(
+                        '    {}={}'.format(key, extra[key])
+                        for key in sorted(extra))
+                else:
+                    line += ' ' + detail
             logger.log(log_level(row['level']), '[%s] %s', self.label, line)
         if self._on_emit:
             self._on_emit(row)

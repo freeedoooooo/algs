@@ -295,6 +295,89 @@ def _plan_filter_repairs(plan, doc):
     return ['期间写在表头、行标签列无期间标记，已移除 period_block（{}）'.format(year)]
 
 
+def _table_label(sid, doc, table=None):
+    """表地址的可读标签：跨页表直接带表头源地址，页表保持「页N表M(pN:tM)」。"""
+    import re
+    from .rule_explain import _human_id
+    sid = str(sid or '')
+    matched = re.fullmatch(r's(\d+)', sid)
+    if matched:
+        if table is None:
+            from ..collect import _candidate_tables
+            from .document_map import table_id_of
+            table = next((t for t, scope, ti, page in _candidate_tables(doc or {})
+                          if str(table_id_of(t, scope, ti, page)) == sid), None)
+        if table and table.get('parts'):
+            head = table['parts'][0] or {}
+            page, tbl = head.get('page'), head.get('tbl')
+            ref = ('p{}:t{}'.format(page, tbl + 1)
+                   if tbl is not None else 'p{}'.format(page))
+            return '跨页表{}({}, 表头{})'.format(matched.group(1), sid, ref)
+    return '{}({})'.format(_human_id(sid), sid)
+
+
+def _selected_table_briefs(ids, doc, ctx):
+    """把选中的表地址展开成可定位的日志片段（人读名/页码/规模/召回分/表头）。"""
+    from ..collect import _candidate_tables
+    from .document_map import table_id_of
+    scores = {str(row.get('id')): row.get('score')
+              for row in ((ctx or {}).get('table_recall') or {}).get('top') or []}
+    by_id = {}
+    for table, scope, ti, page in _candidate_tables(doc or {}):
+        by_id[str(table_id_of(table, scope, ti, page))] = (table, page)
+    briefs = []
+    for sid in (ids or []):
+        sid = str(sid)
+        table, page = by_id.get(sid, ({}, None))
+        brief = _table_label(sid, doc, table)
+        pages = table.get('source_pages') or ([page] if page else [])
+        if str(sid) in by_id and table.get('parts'):
+            span = '→'.join(str(p) for p in pages) if pages else ''
+            if span:
+                brief += ' 跨{}'.format(span)
+        elif pages:
+            brief += ' 页{}'.format(','.join(str(p) for p in pages))
+        n_rows = table.get('n_rows') or len(table.get('rows') or [])
+        n_cols = table.get('n_cols') or len(table.get('headers') or [])
+        if n_rows or n_cols:
+            brief += ' {}行×{}列'.format(n_rows, n_cols)
+        if sid in scores:
+            brief += ' 召回{}分'.format(scores[sid])
+        headers = [str(h or '') for h in (table.get('headers') or [])]
+        if headers:
+            head = '/'.join(h[:30] for h in headers[:3])
+            brief += ' 表头[{}]'.format(head + ('...' if len(headers) > 3 else ''))
+        briefs.append(brief)
+    return briefs
+
+
+def _spec_source_ids(spec):
+    """规则实际生效的表地址（tables[] 与表单 instance_selector），去重保序。"""
+    ids = []
+    for sel in (spec.get('tables') or []):
+        if not isinstance(sel, dict):
+            continue
+        if sel.get('source_ids'):
+            ids.extend(str(item) for item in sel['source_ids'])
+        elif sel.get('source_id'):
+            ids.append(str(sel['source_id']))
+    inst = ((spec.get('records') or {}).get('instance_selector') or {})
+    if inst.get('source_ids'):
+        ids.extend(str(item) for item in inst['source_ids'])
+    return list(dict.fromkeys(ids))
+
+
+def _emit_selected_tables(event, msg, ids, doc, ctx, **fields):
+    """统一输出选表日志：事件名 + 精简摘要 + 完整结构化字段。"""
+    briefs = _selected_table_briefs(ids, doc, ctx)
+    short = [brief.split(' 表头[')[0] for brief in briefs]
+    emit_event('warn', 'rule', event,
+               '{}：{}'.format(msg, '；'.join(short) if short else '无'),
+               selected_tables='；'.join(briefs) or '-',
+               source_ids=','.join(str(sid) for sid in (ids or [])) or '-',
+               **fields)
+
+
 def _plan_stage(ctx, user_prompt, refs, *, llm_fn=None, stub_fn=None, doc=None):
     """阶段1：让 LLM 先定选表/行口径/字段清单，返回 (plan, meta)。
 
@@ -335,11 +418,16 @@ def _plan_stage(ctx, user_prompt, refs, *, llm_fn=None, stub_fn=None, doc=None):
     repairs = _plan_filter_repairs(plan, doc)
     if repairs:
         meta['plan_filter_repairs'] = repairs
-        emit_event('info', 'rule', 'rule_plan_filter_adjusted',
+        emit_event('warn', 'rule', 'rule_plan_filter_adjusted',
                    '阶段1期间过滤与表结构不符，已按表事实校正',
                    repairs=repairs, source_tables=plan.get('source_tables'))
         logger.info('event=rule_plan_filter_adjusted source=%s repairs=%s',
                     plan.get('source_tables'), ' | '.join(repairs))
+    _emit_selected_tables(
+        'rule_plan_selected_tables', '阶段1规划选表',
+        plan.get('source_tables') or [plan.get('source_table')], doc, ctx,
+        task_shape=plan['task_shape'],
+        row_filter=json.dumps(plan.get('row_filter'), ensure_ascii=False))
     emit_event('info', 'rule', 'rule_plan_complete', '抽取规划完成',
                source_table=plan['source_table'],
                source_tables=plan.get('source_tables') or [plan['source_table']],
@@ -395,7 +483,7 @@ def _plan_injection(plan):
 RECALL_EXCLUDED_LOG_LIMIT = 20
 
 
-def _emit_table_recall_ranking(ctx):
+def _emit_table_recall_ranking(ctx, doc=None):
     """把阶段0召回打分与门槛决策写进日志（仅 query 模式有分数）。
 
     过门槛表全列；未过门槛表按分数降序最多列 RECALL_EXCLUDED_LOG_LIMIT 张，
@@ -406,12 +494,13 @@ def _emit_table_recall_ranking(ctx):
     rows = recall.get('top') or []
     if not rows:
         return
-    from .rule_explain import _human_id
     included_ids = {t.get('id') for t in (ctx.get('tables') or [])}
 
+    def label(r):
+        return _table_label(r.get('id'), doc)
+
     def line(r):
-        return '  {}. {}({})  {} 分'.format(
-            r.get('rank'), _human_id(r.get('id')), r.get('id'), r.get('score'))
+        return '  {}. {}  {} 分'.format(r.get('rank'), label(r), r.get('score'))
 
     passed = [r for r in rows if r.get('passed')]
     included = [r for r in passed if r.get('id') in included_ids]
@@ -428,7 +517,7 @@ def _emit_table_recall_ranking(ctx):
         recall.get('top_k', 0)))
     if recall.get('fallback'):
         lines.append('【门槛无通过·保底取最高分 Top3：{}】'.format(
-            '、'.join(_human_id(r.get('id')) for r in passed)))
+            '、'.join(label(r) for r in passed)))
     lines.append('【进入 prompt {} 张】'.format(len(included)))
     lines.extend(line(r) for r in included)
     if dropped:
@@ -446,7 +535,7 @@ def _emit_table_recall_ranking(ctx):
 
     # 换行清单放 msg（页面 .tx 为 pre-wrap，直接可见）；字段只留数值避免重复长串。
     ranking_text = '\n'.join(lines)
-    emit_event('info', 'rule', 'table_recall_ranking', ranking_text,
+    emit_event('warn', 'rule', 'table_recall_ranking', ranking_text,
                scored=recall.get('scored'))
     logger.info('event=table_recall_ranking scored=%s\n%s',
                 recall.get('scored'), ranking_text)
@@ -488,7 +577,7 @@ def generate_rule(doc, fields=None, refs=None, *, doc_type=None,
     # 避免大页因预算被整页丢弃（精确模式仍按原有确定性采样）。
     ctx = context.doc_to_context(doc, query=user_prompt if natural else None)
     if natural:
-        _emit_table_recall_ranking(ctx)
+        _emit_table_recall_ranking(ctx, doc)
         # 生成前先查库：确定性召回 + LLM 语义判定可复用规则。
         if rules and not multiple_rules:
             from . import rule_reuse_llm
@@ -515,6 +604,10 @@ def generate_rule(doc, fields=None, refs=None, *, doc_type=None,
                         logger.warning('event=rule_reuse_dry_run_failed rule_id=%s error=%s',
                                        hit['id'], exc)
                     else:
+                        _emit_selected_tables(
+                            'rule_final_selected_tables', '复用规则最终选表',
+                            _spec_source_ids(spec_reuse), doc, ctx,
+                            rule_id=hit['id'], records_n=diag.get('records_n'))
                         meta_reuse = {
                             'generator': 'rule_author', 'mode': 'natural',
                             'prompt_version': 'v2-reuse',
@@ -525,7 +618,7 @@ def generate_rule(doc, fields=None, refs=None, *, doc_type=None,
                             'user_prompt_sha256': hashlib.sha256(
                                 str(user_prompt).encode('utf-8')).hexdigest(),
                         }
-                        emit_event('info', 'rule', 'rule_reused',
+                        emit_event('warn', 'rule', 'rule_reused',
                                    '复用已有规则：{}'.format(decision['rule_id']),
                                    rule_id=decision['rule_id'])
                         return _finalize(
@@ -644,6 +737,10 @@ def generate_rule(doc, fields=None, refs=None, *, doc_type=None,
     if not multiple_rules:
         _, _, spec = parts[0]
         diag = _validate_and_dry_run(spec, doc, allow_empty=allow_empty)
+        _emit_selected_tables(
+            'rule_final_selected_tables', '生成规则最终选表',
+            _spec_source_ids(spec), doc, ctx,
+            records_n=diag.get('records_n'))
         # 自然语言模式下 fields 由模型产出，schema 从 spec 推导（见 _finalize）
         return _finalize(spec, diag, targets, fields or None, meta, inp_sha,
                          doc_type, sample_extract_result_id,
@@ -654,6 +751,10 @@ def generate_rule(doc, fields=None, refs=None, *, doc_type=None,
     for i, (name, description, spec) in enumerate(parts, 1):
         label = '第{}条规则（{}）'.format(i, name)
         diag = _validate_and_dry_run(spec, doc, label, allow_empty=allow_empty)
+        _emit_selected_tables(
+            'rule_final_selected_tables', '{}最终选表'.format(label),
+            _spec_source_ids(spec), doc, ctx,
+            rule_index=i, records_n=diag.get('records_n'))
         results.append(_finalize(
             spec, diag, rule_targets, fields or None, meta, inp_sha, doc_type,
             sample_extract_result_id, name=name, description=description,
@@ -696,7 +797,7 @@ def _finalize(spec, diag, targets, fields, meta, inp_sha,
     if rule_index is not None:
         result_meta.update({'rule_index': rule_index, 'rules_n': rules_n})
     log = logger.warning if diag.get('warning') else logger.info
-    emit_event('info', 'rule', 'rule_generate_complete',
+    emit_event('warn', 'rule', 'rule_generate_complete',
                '规则校验通过：{} 字段 / {} 条记录'.format(
                    len(spec.get('fields') or []), diag.get('records_n')),
                rule_index=rule_index, rules_n=rules_n,

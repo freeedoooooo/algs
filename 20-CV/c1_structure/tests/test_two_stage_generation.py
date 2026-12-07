@@ -1,6 +1,9 @@
 """P1：两阶段生成（plan → build）——规划先行、注入阶段2、失败可降级。"""
+import logging
 import unittest
+from unittest import mock
 
+from c1_structure import logging_config, tasklog
 from c1_structure.agent import context, rule_author
 from c1_structure.agent.prompts import rule_plan_author
 
@@ -251,6 +254,58 @@ class TwoStageFlowTest(unittest.TestCase):
         self.assertEqual([], repairs)
         self.assertEqual(_period_filter(), plan['row_filter'])
 
+    def test_selected_table_brief_has_human_id_scale_and_recall(self):
+        doc = _header_period_doc()
+        ctx = context.doc_to_context(doc, query='抽取2025年半年度的合并所有者权益变动表')
+        briefs = rule_author._selected_table_briefs(['s1'], doc, ctx)
+        self.assertEqual(1, len(briefs))
+        self.assertIn('跨页表1(s1, 表头p1:t1)', briefs[0])
+        self.assertIn('表头p1:t1', briefs[0])
+        self.assertIn('2行×3列', briefs[0])
+        self.assertIn('召回', briefs[0])
+
+    def test_recall_ranking_labels_stitched_table_with_head_ref(self):
+        doc = _header_period_doc()
+        ctx = context.doc_to_context(
+            doc, query='抽取2025年半年度的合并所有者权益变动表')
+        emitted = []
+
+        def capture(level, stage, event, msg, **fields):
+            emitted.append(msg)
+
+        with mock.patch.object(rule_author, 'emit_event', side_effect=capture):
+            rule_author._emit_table_recall_ranking(ctx, doc)
+        self.assertTrue(emitted)
+        self.assertIn('跨页表1(s1, 表头p1:t1)', emitted[0])
+
+    def test_plan_and_final_selected_table_events_emitted(self):
+        emitted = []
+
+        def capture(level, stage, event, msg, **fields):
+            emitted.append((event, msg, fields))
+
+        def llm_fn(prompt, spec):
+            if (spec or {}).get('schema') == rule_plan_author.PLAN_SCHEMA:
+                return dict(_plan(source='s1'), row_filter=_period_filter())
+            return _header_period_spec()
+
+        with mock.patch.object(rule_author, 'emit_event', side_effect=capture):
+            rule_author.generate_rule(
+                _header_period_doc(),
+                user_prompt='抽取2025年半年度的合并所有者权益变动表',
+                llm_fn=llm_fn)
+
+        events = {event: (msg, fields) for event, msg, fields in emitted}
+        self.assertIn('rule_plan_selected_tables', events)
+        self.assertIn('rule_final_selected_tables', events)
+        plan_msg, plan_fields = events['rule_plan_selected_tables']
+        final_msg, final_fields = events['rule_final_selected_tables']
+        self.assertIn('跨页表1(s1, 表头p1:t1)', plan_msg)
+        self.assertEqual('s1', plan_fields['source_ids'])
+        self.assertIn('跨页表1(s1, 表头p1:t1)', final_msg)
+        self.assertEqual('s1', final_fields['source_ids'])
+        self.assertEqual(2, final_fields['records_n'])
+
     def test_header_period_plan_generates_nonempty_rule(self):
         calls = []
 
@@ -269,6 +324,73 @@ class TwoStageFlowTest(unittest.TestCase):
         self.assertIn('行过滤：无', calls[1][0])
         self.assertGreater(result.diagnostics.get('records_n') or 0, 0)
         self.assertEqual([], result.diagnostics.get('empty_fields') or [])
+
+
+class LogLevelAndColorTest(unittest.TestCase):
+    def test_key_selection_events_are_warn(self):
+        doc = _header_period_doc()
+        ctx = context.doc_to_context(
+            doc, query='抽取2025年半年度的合并所有者权益变动表')
+        levels = {}
+
+        def capture(level, stage, event, msg, **fields):
+            levels[event] = level
+
+        with mock.patch.object(rule_author, 'emit_event', side_effect=capture):
+            rule_author._emit_table_recall_ranking(ctx, doc)
+            rule_author._emit_selected_tables(
+                'rule_final_selected_tables', '最终选表', ['s1'], doc, ctx)
+        self.assertEqual('warn', levels['table_recall_ranking'])
+        self.assertEqual('warn', levels['rule_final_selected_tables'])
+
+    def test_uvicorn_dict_config_keeps_console_formatter(self):
+        cfg = logging_config.uvicorn_log_config()
+        default_handler = cfg['handlers']['default']
+        console = cfg['formatters'].get('console') or {}
+        self.assertEqual('console', default_handler['formatter'])
+        self.assertIn('ConsoleFormatter', console.get('()', ''))
+        for name in ('file_info', 'file_warn', 'file_error'):
+            self.assertEqual('standard', cfg['handlers'][name]['formatter'])
+
+    def test_console_formatter_colors_by_task_tag(self):
+        formatter = logging_config.ConsoleFormatter(
+            '%(asctime)s | %(levelname)-8s | %(name)s | %(message)s')
+        record = logging.LogRecord(
+            'x', logging.INFO, __file__, 1,
+            '[doc_41] [WARN ] [rule] 最终选表 s2', (), None)
+        text = formatter.format(record)
+        self.assertIn('\033[90m', text)  # 时间戳淡色
+        self.assertIn('\033[33m', text)  # WARN 消息黄色
+        self.assertTrue(text.endswith('\033[0m'))
+
+
+class TaskLogWrapTest(unittest.TestCase):
+    def test_long_event_wraps_fields_to_indented_lines(self):
+        captured = []
+
+        def capture(level, fmt, *args):
+            captured.append(args[-1])
+
+        with mock.patch.object(tasklog.logger, 'log', side_effect=capture):
+            tasklog.TaskLog('doc_41').emit(
+                'info', 'rule', '生成规则最终选表：跨页表2(s2)',
+                event='rule_final_selected_tables', selected_tables='区域描述' * 40,
+                source_ids='s2', records_n=29)
+        self.assertEqual(1, len(captured))
+        self.assertIn('\n    ', captured[0])
+        self.assertIn('event=rule_final_selected_tables', captured[0])
+        self.assertIn('records_n=29', captured[0])
+
+    def test_short_event_stays_on_one_line(self):
+        captured = []
+
+        def capture(level, fmt, *args):
+            captured.append(args[-1])
+
+        with mock.patch.object(tasklog.logger, 'log', side_effect=capture):
+            tasklog.TaskLog('doc_41').emit('info', 'rule', '开始', event='x')
+        self.assertNotIn('\n', captured[0])
+        self.assertIn('event=x', captured[0])
 
 
 if __name__ == '__main__':

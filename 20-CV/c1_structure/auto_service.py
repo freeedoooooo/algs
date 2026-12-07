@@ -86,9 +86,9 @@ def launch_existing(file_id, intent):
     # 因此所有日志发射必须在锁外，否则第二次抽取清旧结果时请求线程会死锁。
     try:
         if cleared:
-            log.stage('extract',
-                      '已清除该资料之前的 {} 条抽取结果，从解析产物重新开始'.format(cleared),
-                      event='prior_results_cleared', file_id=doc_id, cleared=cleared)
+            log.warn('extract',
+                     '已清除该资料之前的 {} 条抽取结果，从解析产物重新开始'.format(cleared),
+                     event='prior_results_cleared', file_id=doc_id, cleared=cleared)
         load_planner.save_intent(doc_id, intent)
         log.stage('extract', '资料 {} · 使用已有解析产物开始抽取（需求：{}）'.format(
             doc_id, description[:80]),

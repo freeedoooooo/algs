@@ -9,6 +9,7 @@
 import hashlib
 import logging
 import os
+import re
 import time
 from contextlib import contextmanager
 from contextvars import ContextVar, copy_context
@@ -20,6 +21,9 @@ _FORMAT = ('%(asctime)s | %(levelname)-8s | %(request_id)s | '
            '%(name)s | %(message)s')
 _DATEFMT = '%Y-%m-%d %H:%M:%S'
 _HANDLER_NAME = 'c1-structure-console'
+# 控制台彩色输出；C1_LOG_COLOR=0 可关闭（日志分流文件始终不带颜色码）。
+_COLOR_ON = os.getenv('C1_LOG_COLOR', '1').strip().lower() not in ('0', 'false', 'no')
+_TAG_RE = re.compile(r'\[\s*(DEBUG|INFO|OK|STAGE|WARN|ERROR|CRITICAL)\s*\]')
 # 级别 -> (日志路径常量名, handler 名)。累积分流：级别阈值即 handler.level。
 _LEVEL_FILES = (
     ('info', 'LOG_INFO_FILE', 'c1-structure-file-info'),
@@ -28,6 +32,55 @@ _LEVEL_FILES = (
 )
 _FILE_HANDLER_NAME = _LEVEL_FILES[0][2]  # 兼容历史引用：默认文件 handler = info
 _UVICORN_LOGGERS = ('uvicorn', 'uvicorn.error')
+class ConsoleFormatter(logging.Formatter):
+    """Spring Boot 风格控制台着色：时间/来源淡色，级别与消息按级别着色。"""
+
+    _DIM = '\033[90m'
+    _RESET = '\033[0m'
+    # Spring Boot 默认配色：DEBUG 蓝 / INFO 绿 / WARN 黄 / ERROR 红。
+    _LEVEL_COLORS = {
+        'DEBUG': '\033[34m', 'INFO': '\033[32m', 'WARNING': '\033[33m',
+        'ERROR': '\033[31m', 'CRITICAL': '\033[35m',
+    }
+    # 任务日志的自定义级别标签：OK 绿 / STAGE 紫 / WARN 黄 / ERROR 亮红。
+    _TASK_COLORS = {
+        'DEBUG': '\033[90m', 'INFO': '\033[36m', 'OK': '\033[32m',
+        'STAGE': '\033[35m', 'WARN': '\033[33m', 'ERROR': '\033[91m',
+        'CRITICAL': '\033[95m',
+    }
+    _LEVEL_RE = re.compile(r'\| (DEBUG|INFO|WARNING|ERROR|CRITICAL)(\s*)\|')
+
+    @staticmethod
+    def _paint(text, color):
+        return '{}{}{}'.format(color, text, ConsoleFormatter._RESET) if color else text
+
+    def format(self, record):
+        text = super().format(record)  # 文件 handler 不受影响，无 ANSI 码
+        match = _TAG_RE.search(text)
+        tag = match.group(1).strip() if match else None
+        level_color = self._LEVEL_COLORS.get(record.levelname, '')
+        if tag in ('WARN', 'ERROR', 'CRITICAL'):
+            level_color = self._TASK_COLORS[tag]
+        text = re.sub(
+            r'^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}',
+            lambda m: self._paint(m.group(0), self._DIM), text, count=1)
+        text = self._LEVEL_RE.sub(
+            lambda m: '| ' + self._paint(m.group(1), level_color)
+            + m.group(2) + ' |', text, count=1)
+        text = re.sub(
+            r'\| ([A-Za-z_][\w.]*) \|',
+            lambda m: '| ' + self._paint(m.group(1), self._DIM) + ' |',
+            text, count=1)
+        if tag:
+            # 前面的替换改变了偏移，消息起点需重新定位。
+            found = _TAG_RE.search(text)
+            if found:
+                text = (text[:found.start()]
+                        + self._paint(text[found.start():],
+                                      self._TASK_COLORS.get(tag, '')))
+        return text
+
+
 _request_id = ContextVar('c1_structure_request_id', default='-')
 _task_log = ContextVar('c1_structure_task_log', default=None)
 
@@ -96,7 +149,8 @@ def configure_logging():
     if not any(h.name == _HANDLER_NAME for h in logger.handlers):
         handler = logging.StreamHandler()
         handler.name = _HANDLER_NAME
-        handler.setFormatter(logging.Formatter(_FORMAT, _DATEFMT))
+        handler.setFormatter(ConsoleFormatter(_FORMAT, _DATEFMT)
+                             if _COLOR_ON else logging.Formatter(_FORMAT, _DATEFMT))
         _attach_context_filter(handler)
         logger.addHandler(handler)
     file_handlers = []
@@ -121,9 +175,12 @@ def configure_logging():
 
 def uvicorn_log_config():
     """uvicorn 启动路径的 dictConfig：同样按天滚动、按级别分流。"""
+    # uvicorn 的 dictConfig 会重建 c1_structure 的 handlers，必须在这里
+    # 同样挂 ConsoleFormatter，否则 configure_logging() 的着色会被覆盖掉。
+    console_formatter = 'console' if _COLOR_ON else 'standard'
     handlers = {
         'default': {
-            'class': 'logging.StreamHandler', 'formatter': 'standard',
+            'class': 'logging.StreamHandler', 'formatter': console_formatter,
             'filters': ['request_context'],
             'stream': 'ext://sys.stdout'},
     }
@@ -140,7 +197,11 @@ def uvicorn_log_config():
     return {
         'version': 1,
         'disable_existing_loggers': False,
-        'formatters': {'standard': {'format': _FORMAT, 'datefmt': _DATEFMT}},
+        'formatters': {
+            'standard': {'format': _FORMAT, 'datefmt': _DATEFMT},
+            'console': {'()': __name__ + '.ConsoleFormatter',
+                        'format': _FORMAT, 'datefmt': _DATEFMT},
+        },
         'filters': {
             'request_context': {
                 '()': __name__ + '.RequestContextFilter'},
