@@ -7,7 +7,7 @@
 """
 import json
 
-PROMPT_VERSION = 'plan-v2'
+PROMPT_VERSION = 'plan-v2.1'
 PLAN_SCHEMA = 'c1-rule-plan/1'
 
 _PLAN_RULES = '''你是抽取规则规划器。根据需求和候选表，先规划"抽哪张表、按什么口径、要哪些字段"。
@@ -32,10 +32,14 @@ _PLAN_RULES = '''你是抽取规则规划器。根据需求和候选表，先规
 2. task_shape 与 strategy：表格逐行数据用 table_records + row；
    "标签:值"版式、一份表单一条记录用 field_form + form_instances；
    多份同类表单每份一条用 repeated_forms + form_instances。禁止按页切分记录。
-3. row_filter：用户给了年份/期间时，表格逐行数据必须用期间块
-   {kind:"period_block", period:{start:"YYYY-MM-DD",end:"YYYY-MM-DD"}, label_column:{index:1}}；
-   上半年=01-01~06-30，全年=01-01~12-31，不能用 not_contains 之类条件代替期间。
-   "只要本年不要去年"指同一个期间块内取本年列，row_filter 仍按该期间写。
+3. row_filter：先看期间写在哪里，不要见期间就加 period_block。
+   - 期间写在表头或附近正文（如表头含"2025年半年度"，整张表只讲一个期间）：
+     row_filter 填 null。期间已由 source_tables 选表表达；行标签列通常是
+     "一、上年期末余额"这类项目名称而非日期，强行按期间过滤会把所有行裁掉。
+   - 期间写在行标签列、同一张表内按行堆叠多个期间（该列能读到日期/期间标记）：
+     用期间块 {kind:"period_block", period:{start:"YYYY-MM-DD",end:"YYYY-MM-DD"}, label_column:{index:1}}；
+     上半年=01-01~06-30，全年=01-01~12-31，不能用 not_contains 之类条件代替期间。
+     "只要本年不要去年"指同一个期间块内取本年列，row_filter 仍按该期间写。
    用户指定某个行项目（如某项目名称）时，叠加 where 条件：
    {kind:"where", where:[{op:"contains", column:{index:1}, value:"项目名"}]}。
    没有期间/行项目要求时 row_filter 填 null。

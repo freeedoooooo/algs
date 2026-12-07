@@ -262,7 +262,40 @@ def _stub_multiple(raw, doc):
     return {'rules': [{'name': name, 'description': 'Stub 占位规则', 'spec': raw}]}
 
 
-def _plan_stage(ctx, user_prompt, refs, *, llm_fn=None, stub_fn=None):
+def _plan_filter_repairs(plan, doc):
+    """按表事实校正阶段1的期间过滤，返回校正说明列表。
+
+    period_block 只在「行标签列带日期标记、表内按行堆叠多个期间」时成立。
+    财报常把期间写在表头（如「2025年半年度」），整张表就是该期间；此时
+    LLM 若仍产出 period_block，会把所有行裁掉，使阶段2 生成一条全空规则。
+    确定性判据（不改引擎语义）：过滤后 0 行、目标表表头均出现所需年份 ⇒
+    期间由选表表达，移除 row_filter；否则保留原计划，不在运行时兜底猜口径。
+    """
+    rf = plan.get('row_filter')
+    if not isinstance(rf, dict) or rf.get('kind') != 'period_block' or not doc:
+        return []
+    year = str((rf.get('period') or {}).get('start') or '')[:4]
+    if len(year) != 4 or not year.isdigit():
+        return []
+    from .. import collect
+    from ..collect_logic.selection import select_row_indexes
+    from .document_map import table_id_of
+    targets = {str(item) for item in (
+        plan.get('source_tables') or [plan.get('source_table')]) if item}
+    tables = [table for table, scope, ti, page in collect._candidate_tables(doc)
+              if table_id_of(table, scope, ti, page) in targets]
+    if not tables:
+        return []
+    if any(select_row_indexes(table, rf) for table in tables):
+        return []
+    if not all(year in ' '.join(str(h or '') for h in (table.get('headers') or []))
+               for table in tables):
+        return []
+    plan['row_filter'] = None
+    return ['期间写在表头、行标签列无期间标记，已移除 period_block（{}）'.format(year)]
+
+
+def _plan_stage(ctx, user_prompt, refs, *, llm_fn=None, stub_fn=None, doc=None):
     """阶段1：让 LLM 先定选表/行口径/字段清单，返回 (plan, meta)。
 
     失败不抛整单：规划不可用时返回 (None, meta)，阶段2 退回原提示词自由生成，
@@ -299,6 +332,14 @@ def _plan_stage(ctx, user_prompt, refs, *, llm_fn=None, stub_fn=None):
     if plan is None:
         emit_event('warn', 'rule', 'rule_plan_invalid', '规划结果不合法，退回单阶段')
         return None, meta
+    repairs = _plan_filter_repairs(plan, doc)
+    if repairs:
+        meta['plan_filter_repairs'] = repairs
+        emit_event('info', 'rule', 'rule_plan_filter_adjusted',
+                   '阶段1期间过滤与表结构不符，已按表事实校正',
+                   repairs=repairs, source_tables=plan.get('source_tables'))
+        logger.info('event=rule_plan_filter_adjusted source=%s repairs=%s',
+                    plan.get('source_tables'), ' | '.join(repairs))
     emit_event('info', 'rule', 'rule_plan_complete', '抽取规划完成',
                source_table=plan['source_table'],
                source_tables=plan.get('source_tables') or [plan['source_table']],
@@ -506,7 +547,7 @@ def generate_rule(doc, fields=None, refs=None, *, doc_type=None,
         # 规划失败时 prompt 不变、退回单阶段，不让改造引入新失败点。
         if not multiple_rules:
             plan, plan_meta = _plan_stage(
-                ctx, user_prompt, refs, llm_fn=llm_fn, stub_fn=stub_fn)
+                ctx, user_prompt, refs, llm_fn=llm_fn, stub_fn=stub_fn, doc=doc)
             if plan is not None:
                 prompt = prompt + '\n\n' + _plan_injection(plan)
     else:
