@@ -143,26 +143,27 @@ def _parse_page_pdf(src_path, case_abs, pno, npages, params, dpi,
     page['cropbox_limited'] = limited
     page['source'] = img_rel
     page['image_size'] = list(Image.open(img_path).size)
-    tl = pdf_mod.text_layer(src_path, page_no=pno)
-    page['text_layer'] = len(tl.strip()) > config.MIN_TEXT_LAYER_CHARS
+    # 先轻量判定文本层（只读前几页文本，快）；有文本层时用 page_bundle 一次
+    # open 取齐 text_layer/tables/projection，避免 0.4~0.6s×3 的重复 PDF 打开。
+    page['text_layer'] = pdf_mod.has_text_layer(src_path, page_no=pno)
     log('info', 'render', '第 {} 页已渲染（{}×{}，共 {} 页）→ PDF {}文本层'
         .format(pno, *page['image_size'], npages,
                 '有' if page['text_layer'] else '无'))
     if page['text_layer']:
-        page['plain_text'] = tl
         log('info', 'table', '第 {} 页走 pdfplumber 文本层直读'
             '（字符精确，不加载表格模型）'.format(pno))
-        raw, notes = pdf_mod.tables(
-            src_path, column_lines=params.get('_column_lines'),
-            strategy=params.get('table_strategy') or 'auto', dpi=dpi,
-            page_no=pno)
+        tl, raw, proj, notes = pdf_mod.page_bundle(
+            src_path, pno, dpi=dpi,
+            column_lines=params.get('_column_lines'),
+            strategy=params.get('table_strategy') or 'auto')
+        page['plain_text'] = tl
         page['table_route'] = 'text_layer'
         page['_raw_tables'] = raw
         page['_raw_text_layer'] = tl
         for n in notes:
             log('info', 'table', '第 {} 页 {}'.format(pno, n))
         page['notes'].extend(notes)
-        page.update(pdf_mod.text_projection(src_path, page_no=pno, dpi=dpi))
+        page.update(proj)
         log('ok', 'table', '第 {} 页文字投影取自文本层坐标（{} 行，'
             '无 OCR 识别误差，耗时 {}s）'
             .format(pno, page['lines'], page['elapsed']))
@@ -228,14 +229,27 @@ def parse_one(src_path, case_abs, params=None, emit=None):
                         '开' if use_unwarp else '关（坐标直接叠原图）'))
         multi = len(page_list) > 1
         pages = []
-        for pno in page_list:
-            pg = _parse_page_pdf(src_path, case_abs, pno, npages, params,
-                                   dpi, use_unwarp, log, emit, multi)
-            if not multi and page_param != 'all' \
-                    and page_list[0] != int(page_param):
-                pg['notes'].append('页码 {} 超出实际 {} 页，已改用第 {} 页'
-                                   .format(page_param, npages, pno))
-            pages.append(pg)
+        if multi and config.PDF_PARSE_WORKERS > 1:
+            # 多页并行：每页渲染+pdfplumber 彼此无共享状态，可安全并发。
+            # 模型页由 ppstruct._MODEL_LOCK 串行保护单例；日志 TaskLog 自带锁。
+            # executor.map 保序返回，页序与串行时完全一致（跨页拼接依赖顺序）。
+            from concurrent.futures import ThreadPoolExecutor
+            workers = min(config.PDF_PARSE_WORKERS, len(page_list))
+            with ThreadPoolExecutor(max_workers=workers) as pool:
+                pages = list(pool.map(
+                    lambda pno: _parse_page_pdf(
+                        src_path, case_abs, pno, npages, params,
+                        dpi, use_unwarp, log, emit, multi),
+                    page_list))
+        else:
+            for pno in page_list:
+                pg = _parse_page_pdf(src_path, case_abs, pno, npages, params,
+                                       dpi, use_unwarp, log, emit, multi)
+                if not multi and page_param != 'all' \
+                        and page_list[0] != int(page_param):
+                    pg['notes'].append('页码 {} 超出实际 {} 页，已改用第 {} 页'
+                                       .format(page_param, npages, pno))
+                pages.append(pg)
 
     else:
         file_rec['kind'] = 'image'

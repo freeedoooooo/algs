@@ -43,8 +43,28 @@ def render_first_page(pdf_path, out_png, page_no=1, dpi=None):
         doc.close()
 
 
-def text_layer(pdf_path, page_no=None):
-    """取文本层；指定 page_no 时只读那一页（配合页码参数定位跨页 case）。"""
+def has_text_layer(pdf_path, page_no, min_chars=None):
+    """轻量判定该页是否有足够文本层（pymupdf，~0.03s vs pdfplumber ~0.5s）。
+
+    只用于路由判断（文本层 vs 扫描页），不取坐标、不做 OCR；
+    真正的文本与表格走 page_bundle() 的 pdfplumber 精确提取。
+    """
+    doc = pymupdf.open(pdf_path)
+    try:
+        idx = min(max(int(page_no) - 1, 0), len(doc) - 1)
+        text = doc[idx].get_text() or ''
+        return len(text.strip()) > (min_chars or config.MIN_TEXT_LAYER_CHARS)
+    finally:
+        doc.close()
+
+
+def text_layer(pdf_path, page_no=None, page=None):
+    """取文本层；指定 page_no 时只读那一页（配合页码参数定位跨页 case）。
+
+    page 可选：传入已打开的 pdfplumber page 对象则复用，不再 open（bundle 用）。
+    """
+    if page is not None:
+        return page.extract_text() or ''
     with pdfplumber.open(pdf_path) as pdf:
         if page_no is not None:
             idx = min(max(int(page_no) - 1, 0), len(pdf.pages) - 1)
@@ -52,22 +72,26 @@ def text_layer(pdf_path, page_no=None):
         return ''.join((p.extract_text() or '') for p in pdf.pages[:3])
 
 
-def text_projection(pdf_path, page_no=1, dpi=None):
+def text_projection(pdf_path, page_no=1, dpi=None, page=None):
     """有文本层页的文字投影：与 ocr.recognize() 同契约的并行数组。
 
     文字取 extract_text_lines()（pdfplumber 已按基线聚好行），坐标来自字符
     自身的 bbox（PDF 点），统一乘 dpi/72 换到 render_first_page 的像素空间。
-    文本层没有置信度概念，scores 一律 1.0，avg_score 相应为 1.0、
+    文本层没有置信度概念，scores 一律 1.0、avg_score 相应为 1.0、
     low_score_lines 为 0；elapsed 记本函数的耗时，供日志与统计对齐。
 
     与 OCR 的区别是零识别误差、零模型开销：字符是 PDF 里原本就精确存在的。
+    page 可选：传入已打开的 pdfplumber page 对象则复用，不再 open（bundle 用）。
     """
     import time
     t0 = time.perf_counter()
     scale = (dpi or config.PDF_DPI) / 72.0
-    with pdfplumber.open(pdf_path) as pdf:
-        idx = min(max(int(page_no) - 1, 0), len(pdf.pages) - 1)
-        lines = pdf.pages[idx].extract_text_lines() or []
+    if page is not None:
+        lines = page.extract_text_lines() or []
+    else:
+        with pdfplumber.open(pdf_path) as pdf:
+            idx = min(max(int(page_no) - 1, 0), len(pdf.pages) - 1)
+            lines = pdf.pages[idx].extract_text_lines() or []
     texts, boxes = [], []
     for line in lines:
         text = (line.get('text') or '').strip()
@@ -90,6 +114,63 @@ def text_projection(pdf_path, page_no=1, dpi=None):
         'boxes': boxes,
         'lines': len(texts),
         'avg_score': 1.0 if texts else 0.0,
+        'low_score_lines': 0,
+        'elapsed': round(time.perf_counter() - t0, 2),
+    }
+
+
+def page_bundle(pdf_path, page_no, dpi=None, column_lines=None,
+                strategy='auto'):
+    """一次 open 取齐该页的 text_layer / tables / text_projection。
+
+    三者都要 pdfplumber 打开同一 PDF（7.75MB 文档每次 open 约 0.4~0.6s），
+    逐页解析时原本重复 open 三次；这里共享同一个 page 对象，省两次 open。
+    返回 (tl_text, raw_tables, projection, notes)，与单独调用结果逐字段一致。
+    """
+    import contextlib
+    scale = (dpi or config.PDF_DPI) / 72.0
+    with pdfplumber.open(pdf_path) as pdf:
+        idx = min(max(int(page_no) - 1, 0), len(pdf.pages) - 1)
+        page = pdf.pages[idx]
+        tl = page.extract_text() or ''
+        lines_list = list(column_lines) if column_lines else None
+        if lines_list and len(lines_list) < 2:
+            lines_list = None
+        notes = []
+        if lines_list:
+            notes.append('使用页面人工列边界（{} 条竖线）→ explicit 策略优先'
+                         .format(len(lines_list)))
+        raw_tables, notes = _tables_on_pages(
+            [(page_no, page)], scale, lines_list, strategy, notes)
+        # text_projection 复用 page，但仍走独立计时（日志要显示其自身耗时）
+        proj = _projection_from_page(page, scale)
+    return tl, raw_tables, proj, notes
+
+
+def _projection_from_page(page, scale):
+    """text_projection 的内核：从已打开的 page 生成投影（不 open）。"""
+    import time
+    t0 = time.perf_counter()
+    lines = page.extract_text_lines() or []
+    texts, boxes = [], []
+    for line in lines:
+        text = (line.get('text') or '').strip()
+        if not text:
+            continue
+        x0, top, x1, bottom = (line.get('x0'), line.get('top'),
+                               line.get('x1'), line.get('bottom'))
+        if None in (x0, top, x1, bottom):
+            continue
+        texts.append(text)
+        boxes.append([
+            [round(float(x0) * scale, 1), round(float(top) * scale, 1)],
+            [round(float(x1) * scale, 1), round(float(top) * scale, 1)],
+            [round(float(x1) * scale, 1), round(float(bottom) * scale, 1)],
+            [round(float(x0) * scale, 1), round(float(bottom) * scale, 1)],
+        ])
+    return {
+        'texts': texts, 'scores': [1.0] * len(texts), 'boxes': boxes,
+        'lines': len(texts), 'avg_score': 1.0 if texts else 0.0,
         'low_score_lines': 0,
         'elapsed': round(time.perf_counter() - t0, 2),
     }
@@ -215,13 +296,15 @@ def auto_column_lines(page, max_cols=14):
     return words or edges
 
 
-def tables(pdf_path, column_lines=None, strategy='auto', dpi=None, page_no=1):
+def tables(pdf_path, column_lines=None, strategy='auto', dpi=None, page_no=1,
+           page=None):
     """
     多策略回退，取第一个抽出表的结果；返回 (raw_tables, notes)。
 
     column_lines 来自页面参数（特殊版式临时覆盖），没填就从 PDF 横线端点自动推断；
     strategy='auto' 用固定优先级，否则把用户指定的策略提到最前；
     dpi 决定 cell_grid 缩放（须与预览图一致）；page_no 只处理指定页。
+    page 可选：传入已打开的 pdfplumber page 对象则复用，不再 open（bundle 用）。
     """
     found, notes = [], []
     scale = (dpi or config.PDF_DPI) / 72.0
@@ -231,17 +314,26 @@ def tables(pdf_path, column_lines=None, strategy='auto', dpi=None, page_no=1):
     if lines:
         notes.append('使用页面人工列边界（{} 条竖线）→ explicit 策略优先'
                      .format(len(lines)))
-    # 固定优先级：人工/自动列边界 explicit → lines（真实框线）→ text（文字对齐）。
-    # 取第一个抽出表的结果，不按填充率打分 —— 少列碎表填充率反而更高
-    # （实测 25×6 的 0.813 > 正确 25×8 的 0.74），打分会选进列拆错的表。
-    # （pdfplumber 默认即 lines/lines，故不再单列等价的 default 级。）
+    if page is not None:
+        return _tables_on_pages([(page_no, page)], scale, lines, strategy, notes)
     with pdfplumber.open(pdf_path) as pdf:
         if page_no:
             idx = min(max(int(page_no) - 1, 0), len(pdf.pages) - 1)
             pages, start = [pdf.pages[idx]], idx + 1
         else:
             pages, start = pdf.pages, 1
-        for pno, page in enumerate(pages, start):
+        return _tables_on_pages(
+            list(enumerate(pages, start)), scale, lines, strategy, notes)
+
+
+def _tables_on_pages(page_pairs, scale, lines, strategy, notes):
+    """tables() 的抽取内核：消费 (pno, page) 列表，不负责 open/close。"""
+    found = []
+    # 固定优先级：人工/自动列边界 explicit → lines（真实框线）→ text（文字对齐）。
+    # 取第一个抽出表的结果，不按填充率打分 —— 少列碎表填充率反而更高
+    # （实测 25×6 的 0.813 > 正确 25×8 的 0.74），打分会选进列拆错的表。
+    # （pdfplumber 默认即 lines/lines，故不再单列等价的 default 级。）
+    for pno, page in page_pairs:
             picked = None
             auto_cols = None if lines else auto_column_lines(page)
             strategies = [('explicit', lines or auto_cols),

@@ -24,7 +24,13 @@ from html.parser import HTMLParser
 from PIL import Image
 
 from .. import config
+import threading
+
 from . import engines
+
+# PPStructureV3 是进程级单例（engines._STRUCT），predict 非线程安全。
+# 多页 PDF 并行解析时，模型页必须串行通过此锁；文本层页不碰模型，不受影响。
+_MODEL_LOCK = threading.Lock()
 from .ocr import det_kwargs
 
 
@@ -390,9 +396,11 @@ def extract(img_path, case_abs, use_unwarp=True, params=None, emit=None,
          .format('开' if use_unwarp else '关'))
     parsing = None
     raw, rect_size = [], None
-    for pno, res in enumerate(
-            engines.structure(use_unwarp).predict(
-                img_path, **det_kwargs(params)), 1):
+    # 在锁内完成整轮 predict（生成器需消费完），避免并行页并发访问单例模型。
+    with _MODEL_LOCK:
+        results = list(engines.structure(use_unwarp).predict(
+            img_path, **det_kwargs(params)))
+    for pno, res in enumerate(results, 1):
         inner = _inner(res)
         parsing = _slim_parsing(_plain(inner))
 

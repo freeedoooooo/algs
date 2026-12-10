@@ -69,6 +69,10 @@ WARMUP_ON_START = os.getenv('C1_STRUCTURE_WARMUP', '0') == '1'
 DET_MODEL = 'PP-OCRv5_server_det'
 REC_MODEL = 'PP-OCRv5_server_rec'
 PDF_DPI = 110
+# 多页 PDF 逐页并行解析的线程数（仅多页 PDF 生效，单页/图片/CSV 不受影响）。
+# 每页渲染+pdfplumber 是 CPU 密集且彼此无共享状态；模型页由 ppstruct 内部锁串行。
+# 0 = 关闭并行（回退旧行为）；默认 4，可按机器核数调（本机 16 核）。
+PDF_PARSE_WORKERS = int(os.getenv('C1_PDF_PARSE_WORKERS', '4'))
 LOW_SCORE = 0.8
 MIN_TEXT_LAYER_CHARS = 50
 
