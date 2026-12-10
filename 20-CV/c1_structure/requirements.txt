@@ -2,11 +2,11 @@
 # 实测通过：Python 3.10.9 / Windows / miniforge(paddle 环境)
 #
 # 安装： python -m pip install -r requirements.txt
+#       （Paddle GPU 版需追加官方源，见下方 paddlepaddle-gpu 行；pip 会依次尝试两源）
 # 自检： python check_env.py
 #
 # 说明：下面是「直接 import 用到的」包；传递依赖（pydantic / starlette / anyio /
 #       pypdfium2 / PyYAML / requests / prettytable 等）由 pip 自动解析，不必手列。
-#       GPU 服务器请把 paddlepaddle 换成对应 CUDA 版本的 paddlepaddle-gpu。
 
 # ---- Web 服务 ----
 fastapi==0.139.0
@@ -22,7 +22,10 @@ qodercn-agent-sdk==1.0.17
 # paddleocr 3.7.0 只声明 paddlex[ocr-core]（仅够 OCR 文字识别），并不会装 paddlepaddle。
 # 图片/扫描件路线的 PP-StructureV3 门禁要完整 ocr extra（21 包，含公式/表格后处理依赖），
 # 故显式装 paddlex[ocr]；ocr-core 是其子集，opencv-contrib 等锁版本不变。
-paddlepaddle==3.2.0
+# GPU 版（CUDA 12.6）：wheel 内置 CUDA 运行库，只需驱动 >=550.54.14；
+# 本机驱动 573.48 满足。cu128 官方源仅有 Linux wheel，故 Windows 用 cu126 源。
+# 单独安装： pip install paddlepaddle-gpu==3.2.0 -i https://www.paddlepaddle.org.cn/packages/stable/cu126/
+paddlepaddle-gpu==3.2.0
 paddleocr==3.7.0
 paddlex[ocr]==3.7.2               # 约束：>=3.7.0,<3.8.0，与 paddleocr 必须同代
 
