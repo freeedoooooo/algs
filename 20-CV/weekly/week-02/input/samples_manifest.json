@@ -1,0 +1,566 @@
+{
+  "generated_by": "make_samples.py",
+  "design": "01~18 为合成退化样本；101~ 起编号的 1xx_real_* 为用户真实 case（规则见 case_naming.py，新增 case 重跑 a_batch_ocr.py 即生效）。expect_lines 是标准答案",
+  "seed": 20261112,
+  "samples": [
+    {
+      "file": "01_clear.png",
+      "category": "对照组",
+      "distortion": "无退化，清晰印刷体",
+      "source": "synthetic",
+      "expect_lines": [
+        "华远科技有限公司  出库单",
+        "单据编号：CK-2026-1112-0087",
+        "客户名称：宁波海曙区远景贸易行",
+        "商品名称：工业级图像采集模块",
+        "规格型号：IVC-2400 / 8GB",
+        "数量：24 台        单价：¥ 1,280.00",
+        "金额合计：¥ 30,720.00",
+        "备注：请在收货后 7 个工作日内完成验收",
+        "联系电话：0574-8731 6620",
+        "制单日期：2026 年 11 月 12 日",
+        "SAMPLE DOCUMENT - NOT FOR OFFICIAL USE"
+      ],
+      "group": "synthetic"
+    },
+    {
+      "file": "02_blur.png",
+      "category": "01_模糊低质",
+      "distortion": "高斯模糊 radius=2.4",
+      "source": "synthetic",
+      "expect_lines": [
+        "华远科技有限公司  出库单",
+        "单据编号：CK-2026-1112-0087",
+        "客户名称：宁波海曙区远景贸易行",
+        "商品名称：工业级图像采集模块",
+        "规格型号：IVC-2400 / 8GB",
+        "数量：24 台        单价：¥ 1,280.00",
+        "金额合计：¥ 30,720.00",
+        "备注：请在收货后 7 个工作日内完成验收",
+        "联系电话：0574-8731 6620",
+        "制单日期：2026 年 11 月 12 日",
+        "SAMPLE DOCUMENT - NOT FOR OFFICIAL USE"
+      ],
+      "group": "synthetic"
+    },
+    {
+      "file": "03_lowres.jpg",
+      "category": "01_模糊低质",
+      "distortion": "缩小至 1/5 再放大",
+      "source": "synthetic",
+      "expect_lines": [
+        "华远科技有限公司  出库单",
+        "单据编号：CK-2026-1112-0087",
+        "客户名称：宁波海曙区远景贸易行",
+        "商品名称：工业级图像采集模块",
+        "规格型号：IVC-2400 / 8GB",
+        "数量：24 台        单价：¥ 1,280.00",
+        "金额合计：¥ 30,720.00",
+        "备注：请在收货后 7 个工作日内完成验收",
+        "联系电话：0574-8731 6620",
+        "制单日期：2026 年 11 月 12 日",
+        "SAMPLE DOCUMENT - NOT FOR OFFICIAL USE"
+      ],
+      "group": "synthetic"
+    },
+    {
+      "file": "04_skew.png",
+      "category": "02_倾斜透视",
+      "distortion": "整体顺时针倾斜 8°",
+      "source": "synthetic",
+      "expect_lines": [
+        "华远科技有限公司  出库单",
+        "单据编号：CK-2026-1112-0087",
+        "客户名称：宁波海曙区远景贸易行",
+        "商品名称：工业级图像采集模块",
+        "规格型号：IVC-2400 / 8GB",
+        "数量：24 台        单价：¥ 1,280.00",
+        "金额合计：¥ 30,720.00",
+        "备注：请在收货后 7 个工作日内完成验收",
+        "联系电话：0574-8731 6620",
+        "制单日期：2026 年 11 月 12 日",
+        "SAMPLE DOCUMENT - NOT FOR OFFICIAL USE"
+      ],
+      "group": "synthetic"
+    },
+    {
+      "file": "05_perspective.png",
+      "category": "02_倾斜透视",
+      "distortion": "四点透视拉成梯形",
+      "source": "synthetic",
+      "expect_lines": [
+        "华远科技有限公司  出库单",
+        "单据编号：CK-2026-1112-0087",
+        "客户名称：宁波海曙区远景贸易行",
+        "商品名称：工业级图像采集模块",
+        "规格型号：IVC-2400 / 8GB",
+        "数量：24 台        单价：¥ 1,280.00",
+        "金额合计：¥ 30,720.00",
+        "备注：请在收货后 7 个工作日内完成验收",
+        "联系电话：0574-8731 6620",
+        "制单日期：2026 年 11 月 12 日",
+        "SAMPLE DOCUMENT - NOT FOR OFFICIAL USE"
+      ],
+      "group": "synthetic"
+    },
+    {
+      "file": "06_glare.png",
+      "category": "03_反光光照",
+      "distortion": "左中部椭圆高光过曝",
+      "source": "synthetic",
+      "expect_lines": [
+        "华远科技有限公司  出库单",
+        "单据编号：CK-2026-1112-0087",
+        "客户名称：宁波海曙区远景贸易行",
+        "商品名称：工业级图像采集模块",
+        "规格型号：IVC-2400 / 8GB",
+        "数量：24 台        单价：¥ 1,280.00",
+        "金额合计：¥ 30,720.00",
+        "备注：请在收货后 7 个工作日内完成验收",
+        "联系电话：0574-8731 6620",
+        "制单日期：2026 年 11 月 12 日",
+        "SAMPLE DOCUMENT - NOT FOR OFFICIAL USE"
+      ],
+      "group": "synthetic"
+    },
+    {
+      "file": "07_shadow.png",
+      "category": "03_反光光照",
+      "distortion": "右侧渐暗至 45% 亮度",
+      "source": "synthetic",
+      "expect_lines": [
+        "华远科技有限公司  出库单",
+        "单据编号：CK-2026-1112-0087",
+        "客户名称：宁波海曙区远景贸易行",
+        "商品名称：工业级图像采集模块",
+        "规格型号：IVC-2400 / 8GB",
+        "数量：24 台        单价：¥ 1,280.00",
+        "金额合计：¥ 30,720.00",
+        "备注：请在收货后 7 个工作日内完成验收",
+        "联系电话：0574-8731 6620",
+        "制单日期：2026 年 11 月 12 日",
+        "SAMPLE DOCUMENT - NOT FOR OFFICIAL USE"
+      ],
+      "group": "synthetic"
+    },
+    {
+      "file": "08_low_contrast.png",
+      "category": "03_反光光照",
+      "distortion": "整体对比度压到 42%",
+      "source": "synthetic",
+      "expect_lines": [
+        "华远科技有限公司  出库单",
+        "单据编号：CK-2026-1112-0087",
+        "客户名称：宁波海曙区远景贸易行",
+        "商品名称：工业级图像采集模块",
+        "规格型号：IVC-2400 / 8GB",
+        "数量：24 台        单价：¥ 1,280.00",
+        "金额合计：¥ 30,720.00",
+        "备注：请在收货后 7 个工作日内完成验收",
+        "联系电话：0574-8731 6620",
+        "制单日期：2026 年 11 月 12 日",
+        "SAMPLE DOCUMENT - NOT FOR OFFICIAL USE"
+      ],
+      "group": "synthetic"
+    },
+    {
+      "file": "09_dense_small.png",
+      "category": "04_密集小字",
+      "distortion": "双栏 16px 小字，28 行",
+      "source": "synthetic",
+      "expect_lines": [
+        "01  机房温度  23.5 ℃   正常",
+        "02  机房湿度  48 %    正常",
+        "03  UPS 负载  32 %    正常",
+        "04  电池电压  54.2 V  正常",
+        "05  空调 A 组  运行中  正常",
+        "06  空调 B 组  待机    正常",
+        "07  消防主机  自检通过  正常",
+        "08  门禁记录  无异常  正常",
+        "09  摄像头 01  在线    正常",
+        "10  摄像头 02  在线    正常",
+        "11  摄像头 03  离线    异常",
+        "12  交换机 A  丢包 0.1%",
+        "13  交换机 B  丢包 0.0%",
+        "14  存储阵列  容量 71%",
+        "15  服务器 A  CPU 18%  正常",
+        "16  服务器 B  CPU 42%  正常",
+        "17  服务器 C  CPU 67%  关注",
+        "18  内存占用  61.3%  正常",
+        "19  磁盘 IO  12 MB/s  正常",
+        "20  网络延迟  3.2 ms  正常",
+        "21  备份任务  已完成  正常",
+        "22  日志容量  8.4 GB  正常",
+        "23  告警条数  1 条    关注",
+        "24  巡检人员  张工（代）",
+        "25  复核人员  李工     ",
+        "26  巡检时间  09:15     ",
+        "27  备注：摄像头 03 待报修",
+        "28  下次巡检  11 月 19 日"
+      ],
+      "group": "synthetic"
+    },
+    {
+      "file": "10_inverted.png",
+      "category": "06_漏检",
+      "distortion": "亮字暗底（终端截图风格）",
+      "source": "synthetic",
+      "expect_lines": [
+        "PS D:\\work> python -m pip show paddleocr",
+        "Name: paddleocr          Version: 3.7.0",
+        "Location: D:\\miniforge3\\envs\\paddle\\Lib\\site-packages",
+        "PS D:\\work> python b_ocr_image.py",
+        "Loading PP-OCRv4_mobile_det ... done in 2.41s",
+        "Detected 20 text lines, avg score 0.99",
+        "Result saved to output/b_ocr_result.txt"
+      ],
+      "group": "synthetic"
+    },
+    {
+      "file": "11_low_contrast_noise.png",
+      "category": "01_模糊低质",
+      "distortion": "低对比 + 高斯噪声 σ=22",
+      "source": "synthetic",
+      "expect_lines": [
+        "华远科技有限公司  出库单",
+        "单据编号：CK-2026-1112-0087",
+        "客户名称：宁波海曙区远景贸易行",
+        "商品名称：工业级图像采集模块",
+        "规格型号：IVC-2400 / 8GB",
+        "数量：24 台        单价：¥ 1,280.00",
+        "金额合计：¥ 30,720.00",
+        "备注：请在收货后 7 个工作日内完成验收",
+        "联系电话：0574-8731 6620",
+        "制单日期：2026 年 11 月 12 日",
+        "SAMPLE DOCUMENT - NOT FOR OFFICIAL USE"
+      ],
+      "group": "synthetic"
+    },
+    {
+      "file": "12_handwriting.png",
+      "category": "05_识别错误",
+      "distortion": "行楷手写体（只观察）",
+      "source": "synthetic",
+      "expect_lines": [
+        "今日巡检记录",
+        "三楼机房温度正常，空调运行平稳。",
+        "摄像头 03 离线，已报修，等待更换。",
+        "下次复查时间：十一月十九日。"
+      ],
+      "group": "synthetic"
+    },
+    {
+      "file": "13_rotated_180.png",
+      "category": "02_倾斜透视",
+      "distortion": "整页倒置 180°",
+      "source": "synthetic",
+      "expect_lines": [
+        "华远科技有限公司  出库单",
+        "单据编号：CK-2026-1112-0087",
+        "客户名称：宁波海曙区远景贸易行",
+        "商品名称：工业级图像采集模块",
+        "规格型号：IVC-2400 / 8GB",
+        "数量：24 台        单价：¥ 1,280.00",
+        "金额合计：¥ 30,720.00",
+        "备注：请在收货后 7 个工作日内完成验收",
+        "联系电话：0574-8731 6620",
+        "制单日期：2026 年 11 月 12 日",
+        "SAMPLE DOCUMENT - NOT FOR OFFICIAL USE"
+      ],
+      "group": "synthetic"
+    },
+    {
+      "file": "14_mixed.png",
+      "category": "06_漏检",
+      "distortion": "模糊 + 倾斜 + 阴影",
+      "source": "synthetic",
+      "expect_lines": [
+        "华远科技有限公司  出库单",
+        "单据编号：CK-2026-1112-0087",
+        "客户名称：宁波海曙区远景贸易行",
+        "商品名称：工业级图像采集模块",
+        "规格型号：IVC-2400 / 8GB",
+        "数量：24 台        单价：¥ 1,280.00",
+        "金额合计：¥ 30,720.00",
+        "备注：请在收货后 7 个工作日内完成验收",
+        "联系电话：0574-8731 6620",
+        "制单日期：2026 年 11 月 12 日",
+        "SAMPLE DOCUMENT - NOT FOR OFFICIAL USE"
+      ],
+      "group": "synthetic"
+    },
+    {
+      "file": "15_heavy_blur.png",
+      "category": "01_模糊低质",
+      "distortion": "重度高斯模糊 radius=7.0",
+      "source": "synthetic",
+      "expect_lines": [
+        "华远科技有限公司  出库单",
+        "单据编号：CK-2026-1112-0087",
+        "客户名称：宁波海曙区远景贸易行",
+        "商品名称：工业级图像采集模块",
+        "规格型号：IVC-2400 / 8GB",
+        "数量：24 台        单价：¥ 1,280.00",
+        "金额合计：¥ 30,720.00",
+        "备注：请在收货后 7 个工作日内完成验收",
+        "联系电话：0574-8731 6620",
+        "制单日期：2026 年 11 月 12 日",
+        "SAMPLE DOCUMENT - NOT FOR OFFICIAL USE"
+      ],
+      "group": "synthetic"
+    },
+    {
+      "file": "16_glare_wipe.png",
+      "category": "03_反光光照",
+      "distortion": "强反光过曝，中部整片洗白",
+      "source": "synthetic",
+      "expect_lines": [
+        "华远科技有限公司  出库单",
+        "单据编号：CK-2026-1112-0087",
+        "客户名称：宁波海曙区远景贸易行",
+        "商品名称：工业级图像采集模块",
+        "规格型号：IVC-2400 / 8GB",
+        "数量：24 台        单价：¥ 1,280.00",
+        "金额合计：¥ 30,720.00",
+        "备注：请在收货后 7 个工作日内完成验收",
+        "联系电话：0574-8731 6620",
+        "制单日期：2026 年 11 月 12 日",
+        "SAMPLE DOCUMENT - NOT FOR OFFICIAL USE"
+      ],
+      "group": "synthetic"
+    },
+    {
+      "file": "17_dark_shadow.png",
+      "category": "03_反光光照",
+      "distortion": "右侧亮度降到 10%",
+      "source": "synthetic",
+      "expect_lines": [
+        "华远科技有限公司  出库单",
+        "单据编号：CK-2026-1112-0087",
+        "客户名称：宁波海曙区远景贸易行",
+        "商品名称：工业级图像采集模块",
+        "规格型号：IVC-2400 / 8GB",
+        "数量：24 台        单价：¥ 1,280.00",
+        "金额合计：¥ 30,720.00",
+        "备注：请在收货后 7 个工作日内完成验收",
+        "联系电话：0574-8731 6620",
+        "制单日期：2026 年 11 月 12 日",
+        "SAMPLE DOCUMENT - NOT FOR OFFICIAL USE"
+      ],
+      "group": "synthetic"
+    },
+    {
+      "file": "18_faint.png",
+      "category": "06_漏检",
+      "distortion": "对比度压到 13%",
+      "source": "synthetic",
+      "expect_lines": [
+        "华远科技有限公司  出库单",
+        "单据编号：CK-2026-1112-0087",
+        "客户名称：宁波海曙区远景贸易行",
+        "商品名称：工业级图像采集模块",
+        "规格型号：IVC-2400 / 8GB",
+        "数量：24 台        单价：¥ 1,280.00",
+        "金额合计：¥ 30,720.00",
+        "备注：请在收货后 7 个工作日内完成验收",
+        "联系电话：0574-8731 6620",
+        "制单日期：2026 年 11 月 12 日",
+        "SAMPLE DOCUMENT - NOT FOR OFFICIAL USE"
+      ],
+      "group": "synthetic"
+    },
+    {
+      "file": "101_real_terminal_screenshot.jpg",
+      "category": "06_漏检",
+      "distortion": "第1周原件：真实终端截图（亮字暗底）",
+      "source": "week-01/input/test1.jpg",
+      "expect_lines": null,
+      "group": "real"
+    },
+    {
+      "file": "102_real_clear_doc.jpg",
+      "category": "对照组",
+      "distortion": "第1周原件：真实清晰文档",
+      "source": "week-01/input/test2.jpg",
+      "expect_lines": null,
+      "group": "real"
+    },
+    {
+      "file": "103_real_bank_statement_textlayer.pdf",
+      "category": "文本层表格",
+      "distortion": "第1周原件：有文本层的银行流水 PDF（含 8 列表格）",
+      "source": "week-01/input/test3.pdf",
+      "expect_lines": null,
+      "group": "real"
+    },
+    {
+      "file": "104_real_certificates_scan.pdf",
+      "category": "扫描件",
+      "distortion": "第1周原件：5 页证书 / 备案表扫描件 PDF",
+      "source": "week-01/input/test3_image.pdf",
+      "expect_lines": null,
+      "group": "real"
+    },
+    {
+      "file": "105_real_transactions_gbk.csv",
+      "category": "纯文本表格",
+      "distortion": "第1周原件：GBK 编码的 CSV 交易流水",
+      "source": "week-01/input/test4.csv",
+      "expect_lines": null,
+      "group": "real"
+    },
+    {
+      "file": "106_real_scan_page1.jpg",
+      "category": "01_模糊低质",
+      "distortion": "真实扫描件第 1 页（PDF 渲染图缩放，带噪点与印章）",
+      "source": "week-01/output/c_pdf_text_layer/test3_image/pages/c_page_1.png",
+      "expect_lines": null,
+      "group": "real"
+    },
+    {
+      "file": "107_real_scan_page2.jpg",
+      "category": "04_密集小字",
+      "distortion": "真实扫描件第 2 页（备案名单表格）",
+      "source": "week-01/output/c_pdf_text_layer/test3_image/pages/c_page_2.png",
+      "expect_lines": null,
+      "group": "real"
+    },
+    {
+      "file": "20_multipage_3pages.pdf",
+      "category": "表格专项_跨页表格",
+      "distortion": "无退化；3 页连续流水表，每页重复表头，数据延续",
+      "source": "synthetic",
+      "expect_lines": [
+        "2026 年第四季度交易明细（第 1 页 / 共 3 页）"
+      ],
+      "group": "synthetic",
+      "table_expect": {
+        "pages": 3,
+        "tables": 3,
+        "note": "设计意图（人工标注）；当前流水线实测基线见 notes.md"
+      }
+    },
+    {
+      "file": "21_two_tables_1page.pdf",
+      "category": "表格专项_一页多表",
+      "distortion": "无退化；1 页两张列数不同的表（6 列明细 + 4 列汇总）",
+      "source": "synthetic",
+      "expect_lines": [
+        "月度结算单（一页两张独立表格）"
+      ],
+      "group": "synthetic",
+      "table_expect": {
+        "pages": 1,
+        "tables": 2,
+        "note": "设计意图（人工标注）；当前流水线实测基线见 notes.md"
+      }
+    },
+    {
+      "file": "22_merged_cells.pdf",
+      "category": "表格专项_合并单元格",
+      "distortion": "无退化；横向合并表头 + 纵向合并分组列，合并处 cells 为 None",
+      "source": "synthetic",
+      "expect_lines": [
+        "区域业绩表（含横向与纵向合并单元格）"
+      ],
+      "group": "synthetic",
+      "table_expect": {
+        "pages": 1,
+        "tables": 1,
+        "note": "设计意图（人工标注）；当前流水线实测基线见 notes.md"
+      }
+    },
+    {
+      "file": "23_multipage_multitable.pdf",
+      "category": "表格专项_跨页+多表",
+      "distortion": "无退化；3 页：p1 两表 / p2 续表+小表 / p3 单表",
+      "source": "synthetic",
+      "expect_lines": [
+        "第 1 页：两张表（明细 + 汇总）"
+      ],
+      "group": "synthetic",
+      "table_expect": {
+        "pages": 3,
+        "tables": 5,
+        "note": "设计意图（人工标注）；当前流水线实测基线见 notes.md"
+      }
+    },
+    {
+      "file": "24_stream_no_grid.pdf",
+      "category": "表格专项_无线框表格",
+      "distortion": "无退化；无任何矢量线，靠文字对齐，测策略回退 text",
+      "source": "synthetic",
+      "expect_lines": [
+        "无框线表格（靠文字对齐，测试策略回退）"
+      ],
+      "group": "synthetic",
+      "table_expect": {
+        "pages": 1,
+        "tables": 1,
+        "note": "设计意图（人工标注）；当前流水线实测基线见 notes.md"
+      }
+    },
+    {
+      "file": "25_scan_multipage.pdf",
+      "category": "表格专项_扫描件跨页",
+      "distortion": "无退化；无文本层，2 页各一张表，走 OCR / 表格模型",
+      "source": "synthetic",
+      "expect_lines": [],
+      "group": "synthetic",
+      "table_expect": {
+        "pages": 2,
+        "tables": 2,
+        "note": "设计意图（人工标注）；当前流水线实测基线见 notes.md"
+      }
+    },
+    {
+      "file": "26_three_tables_noise.pdf",
+      "category": "表格专项_一页多表+噪声",
+      "distortion": "无退化；1 页三张小表，夹杂页眉说明与页脚",
+      "source": "synthetic",
+      "expect_lines": [
+        "多表混排页（三张表 + 说明文字噪声）"
+      ],
+      "group": "synthetic",
+      "table_expect": {
+        "pages": 1,
+        "tables": 3,
+        "note": "设计意图（人工标注）；当前流水线实测基线见 notes.md"
+      }
+    },
+    {
+      "file": "27_rotated_two_tables.png",
+      "category": "表格专项_旋转多表",
+      "distortion": "无退化；顺时针旋转 90° 的一页双表扫描图，测模型自动转正",
+      "source": "synthetic",
+      "expect_lines": [],
+      "group": "synthetic",
+      "table_expect": {
+        "pages": 1,
+        "tables": 2,
+        "note": "设计意图（人工标注）；当前流水线实测基线见 notes.md"
+      }
+    },
+    {
+      "file": "28_multipage_blank_mixed.pdf",
+      "category": "表格专项_跨页边界",
+      "distortion": "无退化；4 页：纯文字 / 表格 / 空白 / 表格",
+      "source": "synthetic",
+      "expect_lines": [
+        "第 1 页：只有说明文字，没有表格"
+      ],
+      "group": "synthetic",
+      "table_expect": {
+        "pages": 4,
+        "tables": 2,
+        "note": "设计意图（人工标注）；当前流水线实测基线见 notes.md"
+      }
+    }
+  ],
+  "groups": {
+    "synthetic": "01~18 合成样本（编号 < 101）",
+    "real": "101~ 起的真实 case（101_real_*，恒排最后）"
+  },
+  "sample_count": 25,
+  "real_start_no": 101
+}
