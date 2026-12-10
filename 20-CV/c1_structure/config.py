@@ -64,8 +64,10 @@ MAX_FILE_MB = int(os.getenv('C1_STRUCTURE_MAX_FILE_MB', '20'))
 WARMUP_ON_START = os.getenv('C1_STRUCTURE_WARMUP', '0') == '1'
 
 # ---- 模型与识别 ----
-DET_MODEL = 'PP-OCRv4_mobile_det'
-REC_MODEL = 'PP-OCRv4_mobile_rec'
+# OCR 识别模型档位：GPU 环境用 v5 server（精度更高，缓存已预置）。
+# CPU/端侧部署可改回 PP-OCRv4_mobile_det / PP-OCRv4_mobile_rec。
+DET_MODEL = 'PP-OCRv5_server_det'
+REC_MODEL = 'PP-OCRv5_server_rec'
 PDF_DPI = 110
 LOW_SCORE = 0.8
 MIN_TEXT_LAYER_CHARS = 50
