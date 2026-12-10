@@ -57,11 +57,13 @@ os.environ.setdefault('PADDLE_PDX_MODEL_SOURCE', 'BOS')
 os.environ.setdefault('PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK', 'True')
 
 # ---- 服务（全部可用环境变量覆盖，方便容器 / 服务器部署）----
-#   C1_STRUCTURE_HOST=0.0.0.0 C1_STRUCTURE_PORT=9000 C1_STRUCTURE_WARMUP=1 python app.py
+#   C1_STRUCTURE_HOST=0.0.0.0 C1_STRUCTURE_PORT=9000 C1_STRUCTURE_WARMUP=0 python app.py
 HOST = os.getenv('C1_STRUCTURE_HOST', '127.0.0.1')
 PORT = int(os.getenv('C1_STRUCTURE_PORT', '8765'))
 MAX_FILE_MB = int(os.getenv('C1_STRUCTURE_MAX_FILE_MB', '20'))
-WARMUP_ON_START = os.getenv('C1_STRUCTURE_WARMUP', '0') == '1'
+# 默认启动即预热模型（OCR + structure 两个 use_unwarp 槽位），避免首个请求等
+# 20~40s；设 C1_STRUCTURE_WARMUP=0 可关闭，恢复懒加载（启动快、首请求慢）。
+WARMUP_ON_START = os.getenv('C1_STRUCTURE_WARMUP', '1') == '1'
 
 # ---- 模型与识别 ----
 # OCR 识别模型档位：GPU 环境用 v5 server（精度更高，缓存已预置）。
@@ -71,8 +73,9 @@ REC_MODEL = 'PP-OCRv5_server_rec'
 PDF_DPI = 110
 # 多页 PDF 逐页并行解析的线程数（仅多页 PDF 生效，单页/图片/CSV 不受影响）。
 # 每页渲染+pdfplumber 是 CPU 密集且彼此无共享状态；模型页由 ppstruct 内部锁串行。
-# 0 = 关闭并行（回退旧行为）；默认 4，可按机器核数调（本机 16 核）。
-PDF_PARSE_WORKERS = int(os.getenv('C1_PDF_PARSE_WORKERS', '4'))
+# 0 = 关闭并行（回退旧行为）；默认 8（16 核实测 8 worker 最优，16 反而因
+# 进程调度开销变慢），可按机器核数调。
+PDF_PARSE_WORKERS = int(os.getenv('C1_PDF_PARSE_WORKERS', '8'))
 LOW_SCORE = 0.8
 MIN_TEXT_LAYER_CHARS = 50
 

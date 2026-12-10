@@ -177,6 +177,24 @@ def _parse_page_pdf(src_path, case_abs, pno, npages, params, dpi,
     return page
 
 
+def _parse_page_pdf_worker(args):
+    """多进程子进程入口：解析单页 PDF，无 log/emit 闭包（不可 pickle）。
+
+    args = (src_path, case_abs, pno, npages, params, dpi, use_unwarp, multi)
+    返回 (page, logs)：logs 是 (level, stage, msg) 列表，由主进程统一 emit。
+    仅用于纯文本层 PDF；扫描页（走 GPU 模型单例）不进此路径。
+    """
+    src_path, case_abs, pno, npages, params, dpi, use_unwarp, multi = args
+    collected = []
+
+    def log(level, stage, msg):
+        collected.append((level, stage, msg))
+
+    page = _parse_page_pdf(src_path, case_abs, pno, npages, params,
+                           dpi, use_unwarp, log, None, multi)
+    return page, collected
+
+
 def parse_one(src_path, case_abs, params=None, emit=None):
     """
     处理一个文件，写产物到 case_abs（raw/ + parse.json + 页图 + CSV），
@@ -229,27 +247,42 @@ def parse_one(src_path, case_abs, params=None, emit=None):
                         '开' if use_unwarp else '关（坐标直接叠原图）'))
         multi = len(page_list) > 1
         pages = []
+        # 多进程混合模式：pdfplumber 是纯 Python，线程受 GIL 限制无效（实测），
+        # 进程可真正并行（8 核实测 ~4x）。文本层页送进程池；扫描页（走 GPU 模型
+        # 单例）留主进程串行，避免子进程各自加载模型 OOM。
+        text_pages, model_pages = [], []
         if multi and config.PDF_PARSE_WORKERS > 1:
-            # 多页并行：每页渲染+pdfplumber 彼此无共享状态，可安全并发。
-            # 模型页由 ppstruct._MODEL_LOCK 串行保护单例；日志 TaskLog 自带锁。
-            # executor.map 保序返回，页序与串行时完全一致（跨页拼接依赖顺序）。
-            from concurrent.futures import ThreadPoolExecutor
-            workers = min(config.PDF_PARSE_WORKERS, len(page_list))
-            with ThreadPoolExecutor(max_workers=workers) as pool:
-                pages = list(pool.map(
-                    lambda pno: _parse_page_pdf(
-                        src_path, case_abs, pno, npages, params,
-                        dpi, use_unwarp, log, emit, multi),
-                    page_list))
-        else:
             for pno in page_list:
+                (text_pages if pdf_mod.has_text_layer(src_path, page_no=pno)
+                 else model_pages).append(pno)
+        if text_pages and config.PDF_PARSE_WORKERS > 1 and len(text_pages) > 1:
+            from concurrent.futures import ProcessPoolExecutor
+            workers = min(config.PDF_PARSE_WORKERS, len(text_pages))
+            log('info', 'split', '{} 页文本层启用 {} 进程并行'
+                '（{} 页扫描件留主进程走模型）'
+                .format(len(text_pages), workers, len(model_pages)))
+            tasks = [(src_path, case_abs, pno, npages, params,
+                      dpi, use_unwarp, multi) for pno in text_pages]
+            with ProcessPoolExecutor(max_workers=workers) as pool:
+                results = list(pool.map(_parse_page_pdf_worker, tasks))
+            text_results = dict(zip(text_pages, results))
+        else:
+            text_results = {}
+            model_pages = list(page_list)
+
+        for pno in page_list:
+            if pno in text_results:
+                pg, collected = text_results[pno]
+                for level, stage, msg in collected:
+                    log(level, stage, msg)
+            else:
                 pg = _parse_page_pdf(src_path, case_abs, pno, npages, params,
                                        dpi, use_unwarp, log, emit, multi)
-                if not multi and page_param != 'all' \
-                        and page_list[0] != int(page_param):
-                    pg['notes'].append('页码 {} 超出实际 {} 页，已改用第 {} 页'
-                                       .format(page_param, npages, pno))
-                pages.append(pg)
+            if not multi and page_param != 'all' \
+                    and page_list[0] != int(page_param):
+                pg['notes'].append('页码 {} 超出实际 {} 页，已改用第 {} 页'
+                                   .format(page_param, npages, pno))
+            pages.append(pg)
 
     else:
         file_rec['kind'] = 'image'

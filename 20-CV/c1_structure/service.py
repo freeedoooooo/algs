@@ -19,6 +19,7 @@ import threading
 import traceback
 
 from . import config
+from .tasklog import timing
 from .logging_config import emit_event, log_level, run_with_task_log
 
 logger = logging.getLogger(__name__)
@@ -186,8 +187,13 @@ _STAGE_FRAC = {
 
 
 def _ingest_case(file_id, case_abs, prefix=''):
-    """scratch 目录全量产物入 c1_parse_artifact（管线零改动）。"""
+    """scratch 目录全量产物入 c1_parse_artifact（管线零改动）。
+
+    批量写：先收集全部产物字节，再一次 save_many（单连接单 commit）。
+    逐条 save 会把 N 次 commit 的远端往返累加成分钟级（194 页实测 133s）。
+    """
     artifact = _load('store.artifact')
+    items = []
     for root, _, files in os.walk(case_abs):
         for fn in files:
             if fn.endswith('.tmp'):
@@ -195,7 +201,9 @@ def _ingest_case(file_id, case_abs, prefix=''):
             p = os.path.join(root, fn)
             rel = os.path.relpath(p, case_abs).replace(os.sep, '/')
             with open(p, 'rb') as f:
-                artifact.save(file_id, prefix + rel, f.read())
+                items.append((prefix + rel, f.read()))
+    if items:
+        artifact.save_many(file_id, items)
 
 
 def rmtree_retry(path, tries=6, delay=0.3):
@@ -269,7 +277,9 @@ def task_batch(paths, params=None, log=None, task_ctx=None, finalize=True):
 
             if fid is not None:
                 db(fid, 'parsing', None)
+            t_parse = time.perf_counter()
             rec = pipeline.parse_one(path, case_abs, params, emit=emit)
+            timing(log, 'parse', '解析引擎', t_parse, case=name, file_id=fid)
             pages = rec.get('pages') or []
             tot_lines = sum((p.get('stats') or {}).get('lines', 0)
                             for p in pages)
@@ -282,13 +292,17 @@ def task_batch(paths, params=None, log=None, task_ctx=None, finalize=True):
                 event='parse_complete', file_id=fid, pages=len(pages),
                 text_lines=tot_lines, tables=tot_tables,
                 stitched_tables=len(rec.get('stitched_tables') or []))
+            t_report = time.perf_counter()
             report_mod.build([rec],
                              os.path.join(case_abs, config.PARSE_REPORT_NAME),
                              params=params)
+            timing(log, 'report', '报告生成', t_report, case=name, file_id=fid)
             # 解析止步：产物先入 BLOB 再置 to_extract（状态不先于内容）
+            t_ingest = time.perf_counter()
             if fid is not None:
                 _ingest_case(fid, case_abs, artifact_prefix)
                 db(fid, 'to_extract', None)
+            timing(log, 'store', '产物入库BLOB', t_ingest, case=name, file_id=fid)
             fc['state'] = 'loaded' if preserve_state else 'to_extract'
             rmtree_retry(case_abs)
             fc.pop('scratch', None)
@@ -307,6 +321,7 @@ def task_batch(paths, params=None, log=None, task_ctx=None, finalize=True):
                                            - (STATE['started'] or time.time()), 1),
                              progress=100, stage='done')
         elapsed_ms = int((time.perf_counter() - started) * 1000)
+        timing(log, 'done', '解析总耗时', started, files=total)
         log.ok('done', '解析完成 {} 个文件（{}），耗时 {}s'.format(
             total, '测试产物已保存，正式状态未变' if preserve_state else '待抽取',
             STATE['elapsed']), event='task_complete',

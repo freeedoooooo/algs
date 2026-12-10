@@ -82,3 +82,23 @@ class TaskLog:
     def make_emit(self):
         """返回给 pipeline 用的回调（只暴露 emit，避免解析层拿到整个对象）。"""
         return self.emit
+
+    def timing(self, stage, label, started, **extra):
+        """打印环节耗时：正文可读 + 结构化 elapsed_ms，供日志分析。
+
+        started 为 time.perf_counter() 的起点；label 如「解析/报告生成/抽取」。
+        统一 [TIMING] 前缀，event=stage_timing，不改动业务流程。
+        """
+        ms = int((time.perf_counter() - started) * 1000)
+        kw = {'event': 'stage_timing', 'label': label, 'elapsed_ms': ms}
+        kw.update(extra)
+        return self.info(stage, '[TIMING] {} {} ms'.format(label, ms), **kw)
+
+
+def timing(log, stage, label, started, **extra):
+    """模块级快捷函数：log 可为 TaskLog 或任意有 .info 的对象。"""
+    ms = int((time.perf_counter() - started) * 1000)
+    kw = {'event': 'stage_timing', 'label': label, 'elapsed_ms': ms}
+    kw.update(extra)
+    log.info(stage, '[TIMING] {} {} ms'.format(label, ms), **kw)
+    return ms

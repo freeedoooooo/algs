@@ -96,7 +96,7 @@ uvicorn c1_structure.app:app --host 0.0.0.0 --port 8765 --workers 1    # 生产�
 | `C1_STRUCTURE_HOST` | `127.0.0.1` | 监听地址，服务器设 `0.0.0.0` |
 | `C1_STRUCTURE_PORT` | `8765` | 端口 |
 | `C1_STRUCTURE_MAX_FILE_MB` | `20` | 单文件上限（改它时同步改 `parse.js` 的前端 20MB 校验） |
-| `C1_STRUCTURE_WARMUP` | `0` | 设 `1` 则启动时预加载模型 |
+| `C1_STRUCTURE_WARMUP` | `1` | 默认启动预热模型；设 `0` 关闭，恢复懒加载 |
 | `PADDLE_PDX_CACHE_HOME` | `~/.paddlex` | 模型缓存根目录，离线部署必设 |
 | `C1_SMART_STUB` | `stub` | `stub` 不调用模型；`live` 才走真实模型 |
 | `QODERCN_PERSONAL_ACCESS_TOKEN` | 空 | QoderCN PAT，规则生成首选 |
@@ -129,20 +129,21 @@ Qoder PAT 用于规则生成，不会自动成为 `smart_extract` / v3 的 OpenA
 
 容器化时把 `official_models` 缓存打进镜像，`CMD python app.py`、`HEALTHCHECK curl -f http://127.0.0.1:8765/healthz`，并保持 `--workers 1`。
 
-## 模型加载时机（默认全程懒加载）
+## 模型加载时机（默认启动预热，可关闭）
 
 | 阶段 | 发生了什么 | 耗时 |
 |---|---|---|
 | 服务启动 `import app` | 只有 FastAPI + config，**连 paddleocr 库都不 import**（实测 0.53s） | ~0.5s |
-| 首次上传 → 后台线程动态加载 `pipeline` 包 | 才 import cv2 / pdfplumber / pymupdf / PIL，仍不碰模型权重 | 1~3s |
-| 首次 OCR `engines.ocr()` | 构造 PaddleOCR（仅「PDF 文本层」路线的文字源 / resplit 子格重 OCR 用） | 20~40s |
-| 首次表格 `engines.structure()` | 构造 PPStructureV3 **单次推理**：parsing / layout / 整页投影 / 表格 / 矫正图一次产出 | 20~40s |
+| lifespan 预热（默认） | `engines.ocr()` + `engines.structure(True)` + `engines.structure(False)`，各构造并跑一次推理；预热期间服务不接收请求 | ~60~70s |
+| 首次上传 → 后台线程动态加载 `pipeline` 包 | 才 import cv2 / pdfplumber / pymupdf / PIL，模型权重已在内存 | 1~3s |
+| 首次 OCR `engines.ocr()` | 命中预热好的单例（关闭预热时才在这里构造 PaddleOCR：20~40s） | 0s |
+| 首次表格 `engines.structure()` | 命中预热好的单例（关闭预热时才在这里构造 PPStructureV3：20~40s） | 0s |
 | 后续文件 | `_OCR` / `_STRUCT` 模块级单例复用 | 每张几秒 |
 
-- 两级懒加载：包级 import 在后台线程，权重只在第一次真正用到时实例化。解析页、`/healthz`、`/parse-report` 都不会触发模型。
+- 默认在 FastAPI lifespan 里同步预热，`python app.py` 与 `uvicorn c1_structure.app:app` 都生效；预热期间请求在 TCP 层排队，不报错、无并发冲突。
+- 设 `C1_STRUCTURE_WARMUP=0` 恢复懒加载：包级 import 在后台线程，权重只在第一次真正用到时实例化；解析页、`/healthz`、`/parse-report` 都不会触发模型。
 - **CSV / 有文本层 PDF 完全不加载表格结构模型**（直读 / pdfplumber）；图片 / 扫描件一律单次 PPStructureV3 推理（无网格预筛门槛）。
 - 单例按**进程**缓存，重启会重新加载；`--workers 1` 保证只有一份。
-- 想改成「启动即加载、首个请求不等」：设 `C1_STRUCTURE_WARMUP=1`，在 FastAPI lifespan 里同步预热，`python app.py` 与 `uvicorn c1_structure.app:app` 都生效。默认关闭。
 
 ## 目录结构（模块化）
 

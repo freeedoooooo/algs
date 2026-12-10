@@ -81,9 +81,11 @@ from fastapi.staticfiles import StaticFiles
 @asynccontextmanager
 async def lifespan(_app):
     """
-    默认什么都不做 —— 模型保持懒加载，服务启动约 0.5s。
-    部署时若想「启动即加载」，设 C1_STRUCTURE_WARMUP=1，避免第一个请求等 20~40s；
-    代价是启动变慢、内存常驻。两种启动方式（app.py / uvicorn app:app）都生效。
+    默认在 lifespan 里同步预热模型（OCR + structure 两个 use_unwarp 槽位），
+    避免第一个请求等 20~40s；代价是启动慢约 1 分钟、内存常驻。
+    设 C1_STRUCTURE_WARMUP=0 可关闭，恢复懒加载（启动约 0.5s）。
+    预热期间服务不接收请求（uvicorn 等 lifespan 结束才 listen），无并发冲突。
+    两种启动方式（app.py / uvicorn app:app）都生效。
     """
     try:
         _load('store.catalog').ensure_default_datasource()
@@ -95,7 +97,10 @@ async def lifespan(_app):
     if config.WARMUP_ON_START:
         engines = _load('pipeline.engines')
         engines.ocr()
-        engines.structure()
+        # 两个槽位都要预热：engines._STRUCT 按 use_unwarp(bool) 分开缓存，
+        # 只预热默认 True 时，doc_unwarp=off 的首个扫描页仍会付 20~40s 构造。
+        engines.structure(True)
+        engines.structure(False)
         logger.info('event=model_warmup_complete')
     logger.info('event=app_startup warmup=%s', config.WARMUP_ON_START)
     yield

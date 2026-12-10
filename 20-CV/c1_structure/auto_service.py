@@ -216,9 +216,10 @@ def _extract_one(doc_id, doc, tpl, log, prompt=None):
     out_fields = (tpl.get('output_schema_json') or {}).get('fields') or []
     field_names = [str(f.get('name')) for f in out_fields if isinstance(f, dict) and f.get('name')]
     metrics = gate.get('metrics') or {}
-    log.ok('extract', '规则抽取完成：{} 条记录，门禁 {}，字段 {}'.format(
+    elapsed_ms = int((time.perf_counter() - started) * 1000)
+    log.ok('extract', '规则抽取完成：{} 条记录，门禁 {}，字段 {}，耗时 {}ms'.format(
         records_n, gate.get('status') or 'passed',
-        '、'.join(field_names) if field_names else '—'),
+        '、'.join(field_names) if field_names else '—', elapsed_ms),
            event='rule_extract_complete', file_id=doc_id,
            rule_id=tpl['rule_id'], rule_name=tpl.get('name'),
            extract_result_id=result_id,
@@ -227,7 +228,7 @@ def _extract_one(doc_id, doc, tpl, log, prompt=None):
            anchored=metrics.get('anchored_value_count'),
            nonempty=metrics.get('nonempty_value_count'),
            fields=field_names,
-           elapsed_ms=int((time.perf_counter() - started) * 1000))
+           elapsed_ms=elapsed_ms)
     return result_id, records_n
 
 
@@ -242,11 +243,13 @@ def _run(paths, params, log, task_ctx, intent, rule_generator, parsed=False):
     doc_id = task_ctx['file_id']
     started = time.perf_counter()
     try:
+        t_parse_stage = time.perf_counter()
         if parsed:
             log.info('parse', '复用已有解析产物，跳过重新解析',
                      event='parse_reused', file_id=doc_id)
         else:
             service.task_batch(paths, params, log, task_ctx, finalize=False)
+        tasklog.timing(log, 'parse', '解析阶段', t_parse_stage, file_id=doc_id)
         f = catalog.get_file(doc_id)
         if f is None or (not parsed and f['state'] != 'to_extract'):
             raise RuntimeError('解析未完成，自动处理停止')
@@ -259,6 +262,7 @@ def _run(paths, params, log, task_ctx, intent, rule_generator, parsed=False):
             log.stage('parse', '解析完成，已生成页面、文本与表格产物',
                       event='parse_complete')
 
+        t_rule_stage = time.perf_counter()
         reused = _find_reusable_rule(doc, intent, log)
         if reused is not None:
             rules = [reused]
@@ -349,6 +353,8 @@ def _run(paths, params, log, task_ctx, intent, rule_generator, parsed=False):
                          rule_name=parts['name'],
                          extraction_mode=spec.get('extraction_mode') or 'simple',
                          fields=len(spec.get('fields') or []))
+        tasklog.timing(log, 'rule', '规则阶段', t_rule_stage, file_id=doc_id,
+                       reused=bool(reused), rules=len(rules))
         if not rules:
             plan = {'status': 'rule_empty',
                     'message': '规则生成为空占位；自动处理需要 live 模式或有效规则',
@@ -360,6 +366,7 @@ def _run(paths, params, log, task_ctx, intent, rule_generator, parsed=False):
             return
 
         summaries = []
+        t_extract_stage = time.perf_counter()
         for index, tpl in enumerate(rules, 1):
             log.stage('extract', '开始按规则 {} 抽取中文字段'.format(tpl['name']),
                       event='extract_start', file_id=doc_id,
@@ -369,10 +376,13 @@ def _run(paths, params, log, task_ctx, intent, rule_generator, parsed=False):
                 doc_id, doc, tpl, log,
                 _intent_for_rule(intent, index - 1).get('description') or
                 _intent_for_rule(intent, index - 1).get('prompt'))
+            t_plan = time.perf_counter()
             plan = load_planner.plan_for_extract_result(
                 result_id,
                 datasource_code=_intent_for_rule(intent, index - 1).get('datasource_code'),
                 table_intent=_intent_for_rule(intent, index - 1))
+            tasklog.timing(log, 'load', '入库规划', t_plan, file_id=doc_id,
+                           extract_result_id=result_id)
             summaries.append({'extract_result_id': result_id,
                               'rule_id': tpl['rule_id'], 'rule_name': tpl['name'],
                               'records_n': records_n, 'plan': plan})
@@ -389,6 +399,8 @@ def _run(paths, params, log, task_ctx, intent, rule_generator, parsed=False):
                 plan_recommendations=[r.get('table') for r in (plan.get('recommendations') or [])
                                       if isinstance(r, dict)],
                 plan_warnings=plan.get('warnings') or [])
+        tasklog.timing(log, 'extract', '抽取与规划阶段', t_extract_stage,
+                       file_id=doc_id, rules=len(rules))
         catalog.set_state(doc_id, 'to_review', None)
         with service.LOCK:
             service.STATE['progress'] = 90
@@ -398,6 +410,8 @@ def _run(paths, params, log, task_ctx, intent, rule_generator, parsed=False):
         message = ('已生成{}个抽取结果；聊天写库须逐条显式确认'.format(len(summaries))
                    if ready == len(summaries) else
                    '已生成{}个抽取结果；请先选择目标表或补齐字段映射'.format(len(summaries)))
+        tasklog.timing(log, 'auto', '自动处理总耗时', started, file_id=doc_id,
+                       results=len(summaries))
         log.info('auto', '自动处理汇总：{} 个结果，{} 个可直接入库，阶段 {}'.format(
             len(summaries), ready, stage),
             event='auto_summary', file_id=doc_id,

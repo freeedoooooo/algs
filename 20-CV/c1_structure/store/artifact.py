@@ -37,6 +37,16 @@ def save(file_id, name, data, mime=None, kind=None):
                             mime or mime_of(name), kind or kind_of(name))
 
 
+def save_many(file_id, items):
+    """批量入库：items = [(name, data), ...]，mime/kind 按 name 推断。
+
+    与逐条 save() 的 kind/mime 推断完全一致，语义等价。
+    """
+    return artifact_db.save_many(
+        file_id,
+        [(name, kind_of(name), mime_of(name), data) for name, data in items])
+
+
 def save_json(file_id, name, doc):
     return save(file_id, name,
                 json.dumps(doc, ensure_ascii=False,
