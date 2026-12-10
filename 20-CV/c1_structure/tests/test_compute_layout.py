@@ -8,6 +8,10 @@ sys.path.insert(0, os.path.dirname(ROOT))
 repo = importlib.import_module(os.path.basename(ROOT) + '.store.compute_layout_repo')
 errors = importlib.import_module(os.path.basename(ROOT) + '.store.errors')
 
+# 本模块在 import 期即用假连接替换 repo.db.connect（与 store.db 同一模块对象）。
+# 保存原值并在末尾复原，避免污染同批次 discover 的其它连库测试。
+_ORIG_CONNECT = repo.db.connect
+
 ok = 0
 
 
@@ -129,4 +133,5 @@ except errors.BadRequest as exc:
 repo.delete_for_def(Cursor(missing=True), 'index', 1)
 check('旧库无布局表仍允许删除定义', True)
 
+repo.db.connect = _ORIG_CONNECT
 print('compute layout: {} checks passed'.format(ok))

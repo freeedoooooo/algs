@@ -28,8 +28,9 @@ class ChatAssistantTests(unittest.TestCase):
     def test_general_message_uses_model_and_receives_limited_history(self):
         history = [{'role': 'user', 'content_text': '巡检表'},
                    {'role': 'assistant', 'content_text': '请说明字段'}]
-        with mock.patch.object(chat_assistant.llm, 'call_json',
-                               return_value=({'reply': '需要设备名称和异常描述。'}, {})) as call:
+        with mock.patch.object(chat_assistant.config, 'SMART_STUB', False), \
+                mock.patch.object(chat_assistant.llm, 'call_json',
+                                  return_value=({'reply': '需要设备名称和异常描述。'}, {})) as call:
             result = chat_assistant.reply('先帮我梳理需求', history, '巡检项目')
         self.assertEqual('general_chat', result['mode'])
         self.assertEqual('需要设备名称和异常描述。', result['reply'])

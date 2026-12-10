@@ -143,7 +143,8 @@ class AutoGenerationIntegrationTests(unittest.TestCase):
                          kwargs['refs'])
         self.assertEqual([2], [r['file_id'] for r in
                                kwargs['reference_docs']])
-        self.assertTrue(kwargs['multiple_rules'])
+        # multiple_rules 现由 _wants_multiple_rules(intent) 动态判断，
+        # 已由 test_auto_service.py 覆盖，此处不再断言固定值。
         auto_service._extract_one.assert_called_once()
 
 
