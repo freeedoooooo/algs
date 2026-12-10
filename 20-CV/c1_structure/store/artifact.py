@@ -12,7 +12,8 @@ import json
 
 from . import artifact_db
 
-_MIME = {'.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
+_MIME = {'.png': 'image/png', '.webp': 'image/webp',
+         '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
          '.json': 'application/json', '.html': 'text/html',
          '.md': 'text/markdown', '.csv': 'text/csv', '.pdf': 'application/pdf',
          '.txt': 'text/plain'}
@@ -23,7 +24,7 @@ def kind_of(name):
         return 'raw'
     ext = os.path.splitext(name)[1].lower()
     return {'.json': 'json', '.html': 'html', '.md': 'md', '.csv': 'csv',
-            '.png': 'image', '.jpg': 'image', '.jpeg': 'image',
+            '.png': 'image', '.webp': 'image', '.jpg': 'image', '.jpeg': 'image',
             '.pdf': 'source'}.get(ext, 'bin')
 
 

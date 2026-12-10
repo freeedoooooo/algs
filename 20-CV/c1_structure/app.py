@@ -148,7 +148,7 @@ async def fallback_error_handler(_request, exc):
 
 # ---- 产物白名单：页面只见预生成的自有标准视图 ----
 # raw/（引擎原样）与旧 result.json 一律 403 —— 引擎结构不出适配层（防方案抄袭）。
-_TOP_FILES = {config.PARSE_JSON, config.BOXES_NAME,
+_TOP_FILES = {config.PARSE_JSON,
               config.PARSE_REPORT_NAME, 'index.html'}
 _IMAGE_SRCS = {'source' + e for e in config.IMAGE_EXTS}
 _CSV_PATTERNS = ('table_*.csv', 'stitched_*.csv', 'p*_table_*.csv')
@@ -165,7 +165,8 @@ def _files_guard(rel):
         if check.startswith('raw/') or check == 'result.json':
             return 403
     ok = (check in _TOP_FILES
-          or (check.startswith('pages/') and check.endswith('.png'))
+          or (check.startswith('pages/')
+              and check.endswith(('.png', '.webp')))
           or check in _IMAGE_SRCS
           or (check.endswith('.md') and '/' not in check)
           or any(fnmatch(check, p) for p in _CSV_PATTERNS))

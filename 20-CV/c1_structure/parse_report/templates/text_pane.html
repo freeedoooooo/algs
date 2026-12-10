@@ -5,8 +5,6 @@
         <button type="button" class="auxbtn" data-aux="{{ plain.aid }}" data-title="纯文本原文（{{ plain.n }} 字符）">
             文本原文
         </button>
-        {% endif %}{% if boxes %}
-        <a class="btn ghost" href="{{ boxes }}" target="_blank" onclick="event.stopPropagation()">带框图</a>
         {% endif %}
     </summary>
     <div class="panel-body">{% if rows %}

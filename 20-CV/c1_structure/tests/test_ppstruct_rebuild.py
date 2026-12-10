@@ -80,31 +80,6 @@ class OCRRebuildTest(unittest.TestCase):
         self.assertEqual('ppstruct', page['table_route'])
 
 
-class BoxesBaseImageTests(unittest.TestCase):
-    def test_rectified_space_uses_rectified_image_as_boxes_base(self):
-        with tempfile.TemporaryDirectory() as case_abs:
-            pages = os.path.join(case_abs, 'pages')
-            os.makedirs(pages)
-            src = os.path.join(pages, 'p1.png')
-            rect = os.path.join(pages, 'p1_rectified.png')
-            with open(src, 'wb') as fh:
-                fh.write(b'source')
-            with open(rect, 'wb') as fh:
-                fh.write(b'rectified')
-            page = {'source': 'pages/p1.png',
-                    'rectified': 'pages/p1_rectified.png',
-                    'text_space': 'rectified'}
-            self.assertEqual(os.path.normpath(rect),
-                             runner._boxes_base_image(page, case_abs))
-            page['text_space'] = 'source'
-            self.assertEqual(os.path.normpath(src),
-                             runner._boxes_base_image(page, case_abs))
-            page['text_space'] = 'rectified'
-            page['rectified'] = 'pages/missing.png'
-            self.assertEqual(os.path.normpath(src),
-                             runner._boxes_base_image(page, case_abs))
-
-
 class RectifiedImageTests(unittest.TestCase):
     def test_extract_saves_rectified_image_without_any_table(self):
         # 无表格页面（如营业执照）开启矫正时也必须落盘矫正图，

@@ -7,10 +7,15 @@ find_tables()（而非 extract_tables()）同时给文本和每格 bbox，
 """
 import os
 
+import io
+
 import pdfplumber
 import pymupdf
+from PIL import Image
 
 from .. import config
+
+WEBP_QUALITY = 80
 
 
 def page_count(pdf_path):
@@ -22,9 +27,13 @@ def page_count(pdf_path):
         doc.close()
 
 
-def render_first_page(pdf_path, out_png, page_no=1, dpi=None):
-    """渲染指定页（页码 1 起）；dpi / page_no 来自页面调试参数。"""
-    os.makedirs(os.path.dirname(out_png), exist_ok=True)
+def render_first_page(pdf_path, out_path, page_no=1, dpi=None):
+    """渲染指定页（页码 1 起）；dpi / page_no 来自页面调试参数。
+
+    格式由输出扩展名决定：.webp 走 PIL 有损压缩（体积约 PNG 的 1/4，
+    像素尺寸不变故 OCR/表格坐标不受影响），其余扩展名保持 pymupdf 直存。
+    """
+    os.makedirs(os.path.dirname(out_path), exist_ok=True)
     doc = pymupdf.open(pdf_path)
     try:
         if len(doc) == 0:
@@ -36,9 +45,14 @@ def render_first_page(pdf_path, out_png, page_no=1, dpi=None):
         if limited:
             page.set_cropbox(page.mediabox)
         zoom = (dpi or config.PDF_DPI) / 72
-        page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom),
-                        alpha=False).save(out_png)
-        return out_png, len(doc), limited
+        pixmap = page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom),
+                                 alpha=False)
+        if os.path.splitext(out_path)[1].lower() == '.webp':
+            Image.open(io.BytesIO(pixmap.tobytes('png'))).save(
+                out_path, 'WEBP', quality=WEBP_QUALITY, method=6)
+        else:
+            pixmap.save(out_path)
+        return out_path, len(doc), limited
     finally:
         doc.close()
 

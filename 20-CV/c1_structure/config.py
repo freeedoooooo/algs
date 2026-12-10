@@ -138,8 +138,7 @@ TEXT_ENCODINGS = ('utf-8-sig', 'gbk', 'latin-1')
 # 实测与原先 103 的人工抽取规则逐字一致。特殊版式在上传页用 column_lines 参数临时覆盖即可。
 
 # ---- 产物文件名（数据分层：raw/ 引擎原样 → parse.json 自有标准 → records DB 三表）----
-RECTIFIED_NAME = 'rectified.png'
-BOXES_NAME = 'boxes.png'
+RECTIFIED_NAME = 'rectified.webp'
 RAW_DIR = 'raw'
 PARSE_JSON = 'parse.json'
 RECORDS_JSON = 'records.json'

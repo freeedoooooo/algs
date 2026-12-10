@@ -24,7 +24,6 @@ from PIL import Image
 
 from .. import adapter
 from .. import config
-from . import ocr as ocr_mod
 from . import pdf as pdf_mod
 from . import plain as plain_mod
 from . import ppstruct as pp_mod
@@ -35,23 +34,13 @@ from . import structure as struct_mod
 def _blank_page(pno=1):
     return {
         'page': pno, 'source': None, 'rectified': None,
-        'image_size': None, 'rectified_size': None, 'boxes_png': None,
+        'image_size': None, 'rectified_size': None,
         'text_layer': False, 'cropbox_limited': False, 'plain_text': '',
         'texts': [], 'scores': [], 'boxes': [], 'lines': 0,
         'avg_score': 0.0, 'low_score_lines': 0, 'elapsed': 0.0,
         'parsing': None, 'layout': [], 'text_space': 'source',
         'structured_tables': [], 'table_route': 'skipped', 'notes': [],
     }
-
-
-def _boxes_base_image(pg, case_abs):
-    """带框图底图：矫正空间必须配矫正图，否则旧产物仍退化到原图。"""
-    base = pg.get('source')
-    if pg.get('text_space') == 'rectified' and pg.get('rectified'):
-        candidate = os.path.normpath(os.path.join(case_abs, pg['rectified']))
-        if os.path.isfile(candidate):
-            return candidate
-    return os.path.normpath(os.path.join(case_abs, base)) if base else None
 
 
 def _maybe_resplit(raw, img_path, params, use_unwarp, log):
@@ -131,10 +120,10 @@ def _parse_page_pdf(src_path, case_abs, pno, npages, params, dpi,
                       use_unwarp, log, emit, multi):
     page = _blank_page(pno)
     if multi:
-        img_rel = 'pages/p{}.png'.format(pno)
-        rect_name = 'p{}_rectified.png'.format(pno)
+        img_rel = 'pages/p{}.webp'.format(pno)
+        rect_name = 'p{}_rectified.webp'.format(pno)
     else:
-        img_rel = 'source.png'
+        img_rel = 'source.webp'
         rect_name = config.RECTIFIED_NAME
     img_path = os.path.join(case_abs, img_rel)
     os.makedirs(os.path.dirname(img_path), exist_ok=True)
@@ -297,19 +286,10 @@ def parse_one(src_path, case_abs, params=None, emit=None):
                 t['csv_file'] = 'p{}_{}'.format(pg['page'], t['csv_file'])
 
     # 派生视图提取期一次算好（ppstruct 从官方 parsing；文本层/CSV 投影已存储）。
-    # 带框图 / 跨页拼接都消费这份内部投影；落盘时 adapter 翻译成 c1-structure。
+    # 跨页拼接消费这份内部投影；落盘时 adapter 翻译成 c1-structure。
     adapter.hydrate(file_rec)
 
-    # 每页带框 PNG（投影已在 hydrate 后就绪）
-    multi_pdf = file_rec['kind'] == 'pdf' and len(pages) > 1
     for pg in pages:
-        img_path = _boxes_base_image(pg, case_abs)
-        if not img_path or not os.path.isfile(img_path) or not pg.get('boxes'):
-            continue
-        boxes_rel = ('pages/p{}_boxes.png'.format(pg['page'])
-                     if multi_pdf else config.BOXES_NAME)
-        ocr_mod.draw_boxes_png(img_path, pg, os.path.join(case_abs, boxes_rel))
-        pg['boxes_png'] = boxes_rel
         if pg['table_route'] == 'ppstruct':
             log('ok', 'ocr', '第 {} 页单次推理投影 {} 行，平均置信度 {}，低置信 {} 行'
                 .format(pg['page'], pg['lines'], pg['avg_score'],

@@ -305,9 +305,12 @@ IDE 高亮、改结构 / 样式不必碰 Python 逻辑。迁移经「重构前�
 
 | 输入 | 路线 | 主要产物 |
 |---|---|---|
-| png / jpg / bmp / webp / tif | PPStructureV3 单次推理（无预筛门槛） | `source.<ext>`、`boxes.png`、`pages/rectified.png`、`table_N.csv` |
-| PDF 有文本层 | 逐页渲染 + OCR + pdfplumber 直读表格 | 单页 `source.png`/`pages/p1.png`；多页 `pages/p{n}.*`；表格带单元格 bbox |
+| png / jpg / bmp / webp / tif | PPStructureV3 单次推理（无预筛门槛） | `source.<ext>`、`pages/rectified.webp`、`table_N.csv` |
+| PDF 有文本层 | 逐页渲染 + OCR + pdfplumber 直读表格 | 单页 `source.webp`/`pages/p1.webp`；多页 `pages/p{n}.*`；表格带单元格 bbox |
 | PDF 无文本层 | 同图片路线（逐页单次推理） | 同上 |
+
+PDF 渲染页与矫正图存 WebP（q80，像素尺寸不变故 OCR / 表格坐标不受影响）；
+上传的原图 `source.<ext>` 保留用户原始格式，不转码。
 | CSV / TXT / MD | 纯文本直读，不跑 OCR | `source.<ext>`、`table_N.csv`（CSV） |
 
 每条资料固定有一份 `parse.json` 附件（**紧凑 JSON**），统一为**文件信封**：
@@ -316,7 +319,7 @@ IDE 高亮、改结构 / 样式不必碰 Python 逻辑。迁移经「重构前�
 文字投影 `texts/scores/boxes`、版面 `layout`、行数/均值**不落盘**，由 `adapter.base.hydrate()` 在渲染期**逐页**从 `parsing` 现算（官方 JSON 为唯一事实源，派生视图不重复存储）；raw 表中间态已删。
 文本层 PDF / CSV 路线无 `parsing`，其 OCR 投影是唯一文字记录，直接存储。
 跨页续表合并进 `stitched_tables`（每格带 `page/space`，供报告页感知回溯）。
-`rectified.png` 只在真正抽到表的图片 / 扫描件里生成（多页为 `p{n}_rectified.png`）。
+`rectified.webp` 只在真正抽到表的图片 / 扫描件里生成（多页为 `p{n}_rectified.webp`）。
 
 ## 「横线端点自动还原」是怎么做到的（有文本层 PDF）
 
@@ -367,7 +370,7 @@ IDE 高亮、改结构 / 样式不必碰 Python 逻辑。迁移经「重构前�
 - **完整 JSON**：折叠查看、下载 `parse.json`、一键复制。单页卡片 JSON tab 展示**文件信封存储形态**（含 pages/stitched_tables，ppstruct 页含 parsing、不含派生投影）；多页给「本页 JSON」tab 展示该页 `pageRec`、另给独立「整份 JSON」tab 展示文件信封（不再塞跨页 tab 底部）；**整份信封以紧凑 JSON 嵌在 filecard 的 `<script type="application/json">` 里（全报告仅一份），首次打开 tab 时才解析美化**——不逐页卡片内联（避免多页大文件报告平方级膨胀），也不 fetch（`file://` 直开时浏览器禁止 fetch 本地文件）；美化结果按 filecard 缓存、多页卡片共享；复制按钮按所在面板取 `jsonpre`，多份不串。BLOB 紧凑存储，tab 渲染时再 `indent=2` 美化。
 
 三套坐标来源严格互斥，用 `coord.space` 区分：文本层 bbox 与 OCR 框基于 `source.<ext>`；
-表格模型**开矫正**时单元格框基于 `pages/rectified.png`（转正 + 去扭曲，1:1 无需逆变换）；
+表格模型**开矫正**时单元格框基于 `pages/rectified.webp`（转正 + 去扭曲，1:1 无需逆变换）；
 表格模型**关矫正**时 `output_img` 与原图逐像素一致，框直接叠 `source.<ext>`。
 纯文本标注「无图像载体」。报告里的「坐标宿主」标签会写明本次用的是哪种。
 
@@ -434,7 +437,7 @@ JSON 修复、静态校验、干跑、样例对拍、ReAct 工具调用、重试
 UVDoc 开启后无条件执行，对它会做无谓的非线性形变：实测单元格框被撑到
 x=0.1~910（贴满整页），而真实表格只到 x≈882；`<td>` 还多出 25 个空格子。
 关掉矫正后 `angle=-1`、矫正图与原图**逐像素差 0**、框范围 x=23.5~882 贴合真实表格，
-于是 `coord.space='source'`、不再生成 `rectified.png`、报告无需视图切换。
+于是 `coord.space='source'`、不再生成 `rectified.webp`、报告无需视图切换。
 
 > 注意与 week-02 那条「不要为拿坐标关 UVDoc」不矛盾：那条针对 **107 旋转扫描件**
 > （关掉后 50 格有 12 格文字退化、且需要方向分类转正）。**按载体选**：

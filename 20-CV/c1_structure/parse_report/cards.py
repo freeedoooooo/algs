@@ -165,13 +165,12 @@ def text_pane(rec, card_no):
     if plain:
         pctx = {'aid': 'aux-plain-{}'.format(card_no), 'n': len(plain),
                 'text': plain[:20000]}
-    # 页头瘦身：可疑行数 / 带框图 原在页头，现整合进文字 tab 头
+    # 页头瘦身：可疑行数 原在页头，现整合进文字 tab 头
     stats = rec.get('stats') or {}
     n_low = stats.get('low_score_lines') or sum(1 for r in rows if r['low'])
-    boxes = file_url(rec['boxes_image']) if rec.get('boxes_image') else None
     return render('text_pane.html', card=card_no, n=len(texts), rows=rows,
                   tspace=rec.get('space') or 'source', plain=pctx,
-                  n_low=n_low, boxes=boxes)
+                  n_low=n_low)
 
 
 _SOURCE_LABELS = {'model': '表格模型', 'text_layer': '文本层', 'csv': '纯文本'}

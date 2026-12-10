@@ -5,7 +5,7 @@ c1-structure/1 契约（parse.json）：
   信封  schema / case / file{name,kind,encoding,page_count} / params /
         pages:[page…] / stitched_tables:[跨页合并表…]
   page  index(1起) / size[w,h] / rectified_size / image / rectified_image /
-        boxes_image / space(source|rectified，文字坐标空间) /
+        space(source|rectified，文字坐标空间) /
         route(model|text_layer|skipped) / text_layer / cropbox_limited /
         plain_text / elapsed / notes / texts:[{text,score,box}] /
         blocks:[{role,bbox,text}] / tables:[表…] /
@@ -63,7 +63,7 @@ def block_role(label):
 def hydrate(rec):
     """就地补全 ppstruct 页的派生投影（原 viewmodel.hydrate，迁移后唯一实现）。
 
-    runner 在画带框图 / 拼接之前调用；adapt() 假定投影已就绪。幂等。
+    runner 在拼接之前调用；adapt() 假定投影已就绪。幂等。
     """
     from . import paddle
     for pg in rec.get('pages') or []:
@@ -79,7 +79,6 @@ def _page_shell(pg):
         'rectified_size': pg.get('rectified_size'),
         'image': pg.get('source'),
         'rectified_image': pg.get('rectified'),
-        'boxes_image': pg.get('boxes_png'),
         'space': pg.get('text_space') or 'source',
         'route': _ROUTE_MAP.get(pg.get('table_route'), pg.get('table_route')),
         'text_layer': bool(pg.get('text_layer')),

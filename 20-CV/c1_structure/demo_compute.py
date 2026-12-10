@@ -397,7 +397,6 @@ def ensure_rich_mapping(datasource, table):
 
 def _save_rich_preview(file_id, spec, preview, size, cells, record_ids):
     artifact.save(file_id, 'source.png', preview, 'image/png', 'image')
-    artifact.save(file_id, 'boxes.png', preview, 'image/png', 'image')
     lines = [spec['title'], '演示数据，仅用于流程展示',
              '序号\t借方发生额\t余额']
     lines.extend('{}\t{}\t{}'.format(i, debit, balance)
@@ -410,7 +409,7 @@ def _save_rich_preview(file_id, spec, preview, size, cells, record_ids):
         'pages': [{
             'index': 1, 'size': size, 'rectified_size': None,
             'image': 'source.png', 'rectified_image': None,
-            'boxes_image': 'boxes.png', 'space': 'source',
+            'space': 'source',
             'route': 'demo', 'text_layer': False, 'cropbox_limited': False,
             'plain_text': '\n'.join(lines), 'elapsed': 0,
             'notes': ['计算演示 PDF：字段框与暂存记录一一对应'],

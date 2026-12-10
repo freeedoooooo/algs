@@ -354,7 +354,10 @@ def _save_rectified(res, case_abs, rect_name):
         im = Image.fromarray(out[:, :, ::-1])             # BGR → RGB
         path = os.path.join(case_abs, 'pages', rect_name)
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        im.save(path)
+        if os.path.splitext(rect_name)[1].lower() == '.webp':
+            im.save(path, 'WEBP', quality=80, method=6)
+        else:
+            im.save(path)
         return [im.size[0], im.size[1]]
     except Exception:
         return None

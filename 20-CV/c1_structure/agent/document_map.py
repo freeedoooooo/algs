@@ -11,6 +11,8 @@ _VOLATILE_KEYS = {
     'elapsed', 'stats', 'notes', 'image', 'rectified_image', 'boxes_image',
     'csv_file', 'score', 'scores', 'low_score', 'low_score_lines',
 }
+# boxes_image 已从新产物移除，但保留在此：历史 parse.json 仍带该字段，
+# 忽略它才能维持旧文档的解析指纹不变（gate 证据校验依赖指纹稳定）。
 
 
 def _bbox(box):
