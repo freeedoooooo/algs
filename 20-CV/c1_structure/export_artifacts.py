@@ -3,7 +3,7 @@ c1_structure/export_artifacts.py — 从 DB 按需导出完整磁盘树
 （file:// 直开 / 审计 / 迁移出口）。
 
 用法（从 20-CV 目录）：
-    D:/miniforge3/envs/paddle/python.exe c1_structure/export_artifacts.py --out D:/tmp/c1_export
+    D:/miniforge3/envs/paddle-cpu/python.exe c1_structure/export_artifacts.py --out D:/tmp/c1_export
     可选 --file <id> 只导一条资料（一次运行）。
 
 模型：一条资料 = 一次运行（file_id 为键）。

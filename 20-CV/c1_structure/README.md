@@ -30,7 +30,7 @@
 ## 启动
 
 ```bash
-D:\miniforge3\envs\paddle\python.exe c1_structure/app.py
+D:\miniforge3\envs\paddle-cpu\python.exe c1_structure/app.py
 # 浏览器打开 http://127.0.0.1:8765
 ```
 
@@ -270,13 +270,13 @@ c1_structure/
 - **依据链**：`GET /api/{scope}/value/{id}/lineage` 返回参与计算的定义元数据链（框架→规则→指标，逐层展开配置），用于回答"这个结论用了哪些配置"。
 - **结果复核**：`GET /api/{scope}/value/{id}/replay` 用当前定义重算并比对结果值；可发现配置或数据变化，不提供历史口径复现与防篡改证据。
 - **接口**：`/api/index|rule|frame` 的定义 CRUD、`/{id}/run`、`/{id}/values`、`/value/{id}/lineage|replay`；引擎在 `compute/`，repo 在 `store/{index,rule,frame}_repo.py`。
-- **建表与迁移**：空库依次执行 `store/migrations/001_file_baseline.sql`、`002_index_rule_frame.sql`、`003_simplify_value.sql`、`004_result_value_only.sql`、`005_compute_graph_layout.sql`、`006_index_value_single.sql`，最后执行 `D:/miniforge3/envs/paddle/python.exe -m c1_structure.store.migrations.008_rename_calc_tables --confirm`（从 `20-CV` 目录运行）。存量库直接执行最后的 008 迁移器；默认只读预演，确认模式先全库备份，再用 `RENAME TABLE` 保留全部定义、结果与布局数据。迁移后重启服务。
+- **建表与迁移**：空库依次执行 `store/migrations/001_file_baseline.sql`、`002_index_rule_frame.sql`、`003_simplify_value.sql`、`004_result_value_only.sql`、`005_compute_graph_layout.sql`、`006_index_value_single.sql`，最后执行 `D:/miniforge3/envs/paddle-cpu/python.exe -m c1_structure.store.migrations.008_rename_calc_tables --confirm`（从 `20-CV` 目录运行）。存量库直接执行最后的 008 迁移器；默认只读预演，确认模式先全库备份，再用 `RENAME TABLE` 保留全部定义、结果与布局数据。迁移后重启服务。
 - 演示脚本见 [docs/demo-script-index-rule-frame.md](./docs/demo-script-index-rule-frame.md)；设计稿见 [docs/design-index-rule-frame.md](./docs/design-index-rule-frame.md)。
 
 **按需导出**（file:// 直开 / 审计 / 迁移出口）：
 
 ```bash
-D:\miniforge3\envs\paddle\python.exe c1_structure/export_artifacts.py --out D:/tmp/c1_export
+D:\miniforge3\envs\paddle-cpu\python.exe c1_structure/export_artifacts.py --out D:/tmp/c1_export
 # 可选 --file <id> 只导一条资料
 ```
 
@@ -491,8 +491,8 @@ VS Code: Reload Window）即可 —— 代码里已经没有任何顶层绝对�
 
 ```bash
 # 从 20-CV/，两套脚本严禁并行（共用临时端口 8799/8797）
-D:\miniforge3\envs\paddle\python.exe -u c1_structure/accept_records_db.py
-D:\miniforge3\envs\paddle\python.exe -u c1_structure/accept_artifacts_db.py
+D:\miniforge3\envs\paddle-cpu\python.exe -u c1_structure/accept_records_db.py
+D:\miniforge3\envs\paddle-cpu\python.exe -u c1_structure/accept_artifacts_db.py
 ```
 
 records 七项：连接零副作用+投影往返 / 重跑级联 / patch / 跨资料查询 /

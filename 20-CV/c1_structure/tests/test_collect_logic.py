@@ -1,7 +1,7 @@
 """C2 单测：取值/变换算子、锚点传播、kv 三方向与双锚点。
 
 运行：
-    D:/miniforge3/envs/paddle/python.exe -m unittest discover -s c1_structure/tests -v
+    D:/miniforge3/envs/paddle-cpu/python.exe -m unittest discover -s c1_structure/tests -v
 """
 import os
 import sys

@@ -44,7 +44,7 @@
 
 ## 环境事实
 
-- Python：`D:/miniforge3/envs/paddle/python.exe`；FastAPI＋uvicorn；`c1_structure` 是包，
+- Python：`D:/miniforge3/envs/paddle-cpu/python.exe`；FastAPI＋uvicorn；`c1_structure` 是包，
   脚本从 `20-CV/` 跑（入口自举 `PKG=os.path.basename(ROOT)`，改目录名也能跑）。
 - 平台库 DSN：环境变量 `C1_STRUCTURE_DB` 优先，默认值内置
   `config.PLATFORM_DB`（10.0.6.161:3306/c1_structure_dev；secrets.json 引用制已退役）。

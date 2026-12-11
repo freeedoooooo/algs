@@ -182,7 +182,7 @@ p1 的表头含 `归属于母公司所有者权益 专项储备`。"公司所有
 ### 7.3 复现命令（只读，不写库、不启停服务）
 
 ```bash
-cd "D:/PROJECT/Project_HU/freeedoooooo/algs/20-CV" && "D:/miniforge3/envs/paddle/python.exe" -c "
+cd "D:/PROJECT/Project_HU/freeedoooooo/algs/20-CV" && "D:/miniforge3/envs/paddle-cpu/python.exe" -c "
 import sys
 sys.path.insert(0, '.')
 from c1_structure.store import content

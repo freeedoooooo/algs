@@ -37,7 +37,7 @@
 | 数据源/映射/列元数据 API 齐备 | `app.py:525-612`（`/api/load/datasources|tables|columns|rows`） | 指标配置页的「选库 → 选表 → 选列」直接消费现有接口 |
 | 抽取规则有版本快照机制 | `c1_extract_rule_version` 三段 JSON 不可变；`app.py:464-518` | 指标/规则/框架的版本快照沿用同一范式，审计口径一致 |
 | 入库回执幂等唯一键 | `c1_load_log` `uk_load_receipt` | 计算结果表同样用「定义版本 + 输入哈希」做幂等键 |
-| 平台运行必须 Python 3.10 | `D:/miniforge3/envs/paddle/python.exe` | 施工验证沿用该解释器；8765 常服不动 |
+| 平台运行必须 Python 3.10 | `D:/miniforge3/envs/paddle-cpu/python.exe` | 施工验证沿用该解释器；8765 常服不动 |
 
 ---
 
@@ -287,7 +287,7 @@ CREATE TABLE IF NOT EXISTS `c1_framework_result` (
 | P3 | 前端 `/compute` 三 Tab + 追溯抽屉 + 导航入口 | `web/compute.*` + 8 个 HTML nav | `node --check`；8799 冒烟全页面 200；追溯点击链路通 |
 | P4 | demo 演示数据 + 文档收尾 | `docs/demo-script-mrf.md`（新）、`README.md` 增量 | 按 §10 脚本完整走通一遍并录屏/截图 |
 
-施工边界：8765 常服不启停；临时验证一律 8799，验完即停；所有 Python 用 `D:/miniforge3/envs/paddle/python.exe`。
+施工边界：8765 常服不启停；临时验证一律 8799，验完即停；所有 Python 用 `D:/miniforge3/envs/paddle-cpu/python.exe`。
 
 ---
 

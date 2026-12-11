@@ -12,7 +12,7 @@
   * 入库 API 以 extract_result_id 为键，确认绑定与执行入库分两步。
 
 用法（从 20-CV）：
-  D:/miniforge3/envs/paddle/python.exe -u c1_structure/accept_records_db.py
+  D:/miniforge3/envs/paddle-cpu/python.exe -u c1_structure/accept_records_db.py
 
 这不是数据库验收；需要功能验收时应使用当前 API，并另行取得写库授权。
 """

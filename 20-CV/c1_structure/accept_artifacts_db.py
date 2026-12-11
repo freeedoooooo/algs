@@ -4,7 +4,7 @@ DB 唯一事实源，产物键＝file_id，无外键）。
 
 模型：一条资料 = 一次运行（file_id）；无 task 概念。
 前置：C1_STRUCTURE_DB 已配置。用法（从 20-CV）：
-    D:/miniforge3/envs/paddle/python.exe -u c1_structure/accept_artifacts_db.py
+    D:/miniforge3/envs/paddle-cpu/python.exe -u c1_structure/accept_artifacts_db.py
 
 1 连接零副作用+读回 sha 自洽 · 2 真链路无持久磁盘+BLOB · 3 /files 路由/ETag/raw403 ·
 4 资料 API/报告/暂存全查库 · 5 导出字节一致 · 6 断库显式 503。
