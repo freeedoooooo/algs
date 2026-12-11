@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>资料 · 数据预览 · 结构化工具</title>
+<link rel="stylesheet" href="/static/shell.css">
+<link rel="stylesheet" href="/static/stage.css">
+<link rel="stylesheet" href="/static/preview.css">
+<link rel="stylesheet" href="/static/wizard.css">
+<link rel="stylesheet" href="/static/hint.css">
+</head>
+<body>
+<nav class="topnav" aria-label="全局导航"></nav>
+<div class="pagebody wide">
+  <div class="pagehead">
+    <h1 id="previewTitle">数据预览</h1>
+    <span class="hint" tabindex="0" data-tip="双击单元格修改；✓ 确认、✗ 拒绝。单击或悬停查看血缘，双击原图放大。">?</span>
+    <span class="mono" id="filetag"></span>
+    <span id="tplbadge"></span>
+    <span class="spacer"></span>
+    <select id="exrule" class="tin" style="width:auto" hidden></select>
+    <button type="button" class="btn mini" id="exbtn" hidden>执行 / 重新抽取</button>
+    <button type="button" class="btn ghost mini" id="rerunbtn" hidden>按快照重跑</button>
+    <button type="button" class="btn ghost mini" id="delbtn" hidden>删除结果</button>
+    <span id="filelinks"></span>
+    <button type="button" class="btn mini" id="loadbtn" hidden>入库</button>
+    <button type="button" class="btn ghost mini" id="rcbtn" hidden>回执 / 隔离</button>
+    <a class="btn ghost mini" id="filelink" href="/sources">返回</a>
+  </div>
+  <div class="banner info" id="modebanner" hidden></div>
+  <div class="banner err" id="err" hidden></div>
+  <div class="filetabs" id="filetabs" hidden></div>
+  <div class="reviewbar" id="reviewbar" hidden>
+    <div class="chips" id="chips"></div>
+    <span class="spacer"></span>
+    <button type="button" class="btn mini" id="bulk-confirm">确认全部待审 (0)</button>
+  </div>
+  <div class="stgwrap">
+    <div class="panel stgmain">
+      <table class="list" id="rectable">
+        <thead id="rechead"></thead>
+        <tbody id="recrows"></tbody>
+      </table>
+      <div class="empty" id="empty" hidden><b>暂无记录</b></div>
+    </div>
+    <div class="pane-resize" id="paneResize" role="separator" aria-label="调整数据与源文件宽度" aria-orientation="vertical" aria-valuemin="25" aria-valuemax="75" aria-valuenow="50" title="拖动调整宽度；双击恢复等宽"></div>
+    <aside class="panel lineage" id="lineage" hidden>
+      <div class="lhead">
+        <b id="ltitle">血缘追溯</b>
+        <span class="lsub" id="lsub"></span>
+        <button type="button" class="btn ghost mini" id="lzoom" title="放大当前原图">放大原图</button>
+        <button type="button" class="btn ghost mini ltoggle" id="ltoggle"
+                aria-expanded="true" title="收起血缘追溯">›</button>
+      </div>
+      <div class="stage" id="lstage">
+        <div class="pager" id="lpager" data-pages="" hidden>
+          <button type="button" class="pg-btn" data-pg="first" title="第一页">«</button>
+          <button type="button" class="pg-btn" data-pg="prev" title="上一页">‹</button>
+          <span class="pg-nums"></span>
+          <button type="button" class="pg-btn" data-pg="next" title="下一页">›</button>
+          <button type="button" class="pg-btn" data-pg="last" title="最后一页">»</button>
+          <span class="pg-count"><input class="pg-jump" type="text" inputmode="numeric"
+            value="1" title="输入页码，回车跳转"><i>/</i><b id="pgtotal">1</b></span>
+        </div>
+        <div class="viewbar" id="viewbar"></div>
+        <div class="views" id="views"></div>
+        <div class="lhint" id="lhint" hidden></div>
+      </div>
+    </aside>
+  </div>
+  <details id="executionSummary" hidden style="margin-top:10px">
+    <summary>本次抽取的路由、计划与证据门禁</summary>
+    <div id="executionSummaryBody" class="msg" style="padding:8px 0;line-height:1.8;white-space:pre-line"></div>
+  </details>
+  <div class="msg" id="summary" style="margin-top:10px"></div>
+</div>
+<div class="lightbox" id="lightbox" hidden>
+  <div class="lb-bar">
+    <span class="lb-title" id="lbTitle">图片查看</span>
+    <button type="button" data-lb="out">− 缩小</button>
+    <span class="lb-scale" id="lbScale">100%</span>
+    <button type="button" data-lb="in">＋ 放大</button>
+    <button type="button" data-lb="fit">适应窗口</button>
+    <button type="button" data-lb="one">1:1 原始像素</button>
+    <button type="button" data-lb="boxes" id="lbBoxes">显示叠加框</button>
+    <a id="lbOpen" href="#" target="_blank">新窗口打开原图</a>
+    <button type="button" data-lb="close">关闭 (Esc)</button>
+  </div>
+  <div class="lb-stage" id="lbStage"><div class="lb-content" id="lbContent"></div></div>
+  <div class="lb-hint">滚轮缩放 · 按住拖拽平移 · Esc 关闭<br>双击切换 1:1 / 适应窗口 · 单击回溯框定位记录</div>
+</div>
+<div class="drawer" id="receipt" hidden>
+  <div class="dpanel">
+    <div class="dhead">
+      <h2 id="rctitle">入库回执</h2>
+      <span class="spacer"></span>
+      <button type="button" class="dclose" id="rcclose">关闭 (Esc)</button>
+    </div>
+    <div class="dbody" id="rcbody"></div>
+  </div>
+</div>
+<script src="/static/shell.js"></script>
+<script src="/static/hint.js"></script>
+<script src="/static/wizard.js"></script>
+<script src="/static/stage.js"></script>
+<script src="/static/pane-split.js"></script>
+<script src="/static/preview.js"></script>
+</body>
+</html>

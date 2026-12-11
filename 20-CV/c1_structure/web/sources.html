@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>资料文件 · 结构化工具</title>
+<link rel="stylesheet" href="/static/shell.css">
+<link rel="stylesheet" href="/static/hint.css">
+<link rel="stylesheet" href="/static/sources.css">
+</head>
+<body>
+<nav class="topnav" aria-label="全局导航"></nav>
+<div class="pagebody">
+  <div class="pagehead">
+    <h1>资料文件</h1>
+    <span class="spacer"></span>
+    <div class="toolbar">
+      <input type="search" id="q" placeholder="搜索文件名…">
+      <select id="kind" aria-label="文件类型">
+        <option value="">全部类型</option>
+        <option value="image">图片</option>
+        <option value="pdf">PDF</option>
+        <option value="text">文本</option>
+      </select>
+      <select id="fstate" aria-label="处理状态">
+        <option value="">全部状态</option>
+        <option value="pending">待解析</option>
+        <option value="parsing">解析中</option>
+        <option value="to_extract">待抽取</option>
+        <option value="to_review">待校验</option>
+        <option value="to_load">待入库</option>
+        <option value="awaiting_load_confirmation">待确认入库</option>
+        <option value="loading">入库中</option>
+        <option value="loaded">已入库</option>
+        <option value="failed">失败</option>
+      </select>
+      <button type="button" class="btn" id="upbtn" disabled title="请先在左侧选择项目">上传登记</button>
+      <input type="file" id="picker" hidden
+        accept=".png,.jpg,.jpeg,.bmp,.webp,.tif,.tiff,.pdf,.csv,.txt,.md">
+    </div>
+  </div>
+  <div class="banner warn" id="degraded" hidden>
+    平台库未连接，资料目录暂不可用。解析页上传的文件仍会自动留档，连接恢复后可重新上传完成登记。
+  </div>
+  <div class="banner info" id="upmsg" hidden></div>
+  <div class="sources-layout">
+    <aside class="panel project-sidebar" aria-label="项目导航">
+      <div class="project-side-head">
+        <div><b>项目</b></div>
+        <button type="button" class="project-add" id="projectAdd" aria-label="新建项目" title="新建项目">＋</button>
+      </div>
+      <form class="project-create" id="projectCreate" hidden>
+        <label for="projectName" id="projectFormLabel">新项目名称</label>
+        <input id="projectName" type="text" maxlength="60" placeholder="例如：设备巡检" autocomplete="off">
+        <div class="project-create-actions">
+          <button type="submit" class="btn mini" id="projectFormSubmit">创建</button>
+          <button type="button" class="btn ghost mini" id="projectCreateCancel">取消</button>
+        </div>
+        <span class="project-create-error" id="projectCreateError" role="alert"></span>
+      </form>
+      <div class="project-tools">
+        <input id="projectSearch" type="search" placeholder="搜索项目" aria-label="搜索项目">
+        <button type="button" class="project-sort-toggle" id="projectSortToggle" aria-pressed="false">排序</button>
+      </div>
+      <button type="button" class="project-all" id="projectAll" aria-pressed="true">
+        <span class="project-glyph all" aria-hidden="true">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 6h6l1.5 2H17v8H3Z"/><path d="M3 4h6l1.5 2H17"/></svg>
+        </span>
+        <span class="project-name">全部资料</span><small id="projectAllCount">0</small>
+      </button>
+      <div class="project-list" id="projectList"></div>
+      <div class="project-sort-bar" id="projectSortBar" hidden><span>使用箭头调整显示顺序</span><button type="button" class="btn ghost mini" id="projectSortDone">完成</button></div>
+    </aside>
+    <section class="panel sources-main">
+      <div class="sources-main-head">
+        <h2 id="projectTitle">全部资料</h2>
+        <span id="projectSummary"></span>
+      </div>
+      <div class="tblscroll">
+    <table class="list">
+      <thead><tr>
+        <th class="seq">序号</th><th>资料ID</th><th>文件名</th><th>所属项目</th><th>类型</th><th>大小</th>
+        <th>状态</th><th>上传时间</th><th class="col-act">操作</th>
+      </tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+    </div>
+    <div class="empty" id="empty" hidden>
+      <b>暂无资料</b>
+    </div>
+    <div class="pager" id="pager" hidden>
+      <span class="pginfo"></span>
+      <button type="button" class="pgprev">上一页</button>
+      <button type="button" class="pgnext">下一页</button>
+    </div>
+    </section>
+  </div>
+</div>
+<div class="lightbox" id="lb" hidden>
+  <button type="button" class="lbclose">关闭 (Esc)</button>
+  <img alt="预览">
+</div>
+<div class="drawer drawer-anim" id="pipe" hidden>
+  <div class="dpanel pipe-panel">
+    <div class="dhead">
+      <div class="drawer-title-block">
+        <span>资料链路</span>
+        <h2 id="pipeTitle">查看资料</h2>
+      </div>
+      <span class="spacer"></span>
+      <button type="button" class="btn mini" id="pipeProcess">处理流程</button>
+      <button type="button" class="dclose" id="pipeClose" aria-label="关闭">关闭</button>
+    </div>
+    <div class="dbody" id="pipeBody"></div>
+  </div>
+</div>
+<script src="/static/shell.js"></script>
+<script src="/static/hint.js"></script>
+<script src="/static/sources.js"></script>
+</body>
+</html>

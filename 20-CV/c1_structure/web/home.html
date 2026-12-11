@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>工作台 · 结构化工具</title>
+<link rel="stylesheet" href="/static/shell.css">
+<link rel="stylesheet" href="/static/home.css">
+</head>
+<body>
+<nav class="topnav" aria-label="全局导航"></nav>
+<div class="pagebody">
+
+  <div class="pagehead">
+    <h1>工作台</h1>
+  </div>
+
+  <section class="panel quick">
+    <div class="qhead">
+      <b>快速开始</b>
+
+      <span class="spacer"></span>
+      <label for="hproject">项目</label>
+      <select id="hproject" disabled><option value="">加载项目中…</option></select>
+      <span class="qmsg" id="hmsg">未选择文件</span>
+      <button type="button" class="btn mini" id="hgo" disabled>开始解析</button>
+    </div>
+    <div id="hdrop">
+      <b>点击或拖拽文件到此处</b>
+      <span class="sub">支持 pdf / csv / png / jpg / bmp / webp / txt / md，单个文件不超过 20MB。</span>
+    </div>
+    <input type="file" id="hpick" hidden
+           accept=".png,.jpg,.jpeg,.bmp,.webp,.tif,.tiff,.pdf,.csv,.txt,.md">
+    <ul class="picked" id="hlist" hidden></ul>
+  </section>
+
+  <section class="cards">
+    <div class="card" id="card1">
+      <div class="ctitle">① 解析</div>
+      <div class="cnum" id="n1">—</div>
+      <a class="clink" href="/parse">前往解析 →</a>
+    </div>
+    <div class="card" id="card2">
+      <div class="ctitle">② 抽取</div>
+      <div class="cnum" id="n2">—</div>
+      <a class="clink" href="/sources?state=to_extract">前往抽取 →</a>
+    </div>
+    <div class="card" id="card3">
+      <div class="ctitle">③ 校验</div>
+      <div class="cnum" id="n3">—</div>
+      <a class="clink" href="/sources?state=to_review">前往校验 →</a>
+    </div>
+    <div class="card" id="card4">
+      <div class="ctitle">④ 入库</div>
+      <div class="cnum" id="n4">—</div>
+      <a class="clink" href="/sources?state=to_load" id="l4">前往入库 →</a>
+    </div>
+  </section>
+
+  <section class="panel" id="todo">
+    <div class="section-head"><b>需要处理的事</b><span class="spacer"></span>
+      <a class="clink" href="/sources">全部资料 →</a></div>
+    <table class="list" id="todotable" hidden>
+      <thead><tr><th class="seq">序号</th><th>资料ID</th><th class="filename">文件名</th>
+        <th>事项</th><th>操作</th></tr></thead>
+      <tbody id="todorows"></tbody>
+    </table>
+    <div class="pager" id="todopg" hidden>
+      <span class="pginfo"></span>
+      <button type="button" class="pgprev">上一页</button>
+      <button type="button" class="pgnext">下一页</button>
+    </div>
+    <div class="empty" id="todoempty" hidden>
+      <b>暂无待办事项</b>可在上方快速解析，或到 <a href="/sources">资料</a> 页查看原件。
+    </div>
+  </section>
+
+</div>
+<div class="drawer" id="receipt" hidden>
+  <div class="dpanel">
+    <div class="dhead">
+      <h2 id="rctitle">入库回执</h2>
+      <span class="spacer"></span>
+      <button type="button" class="dclose" id="rcclose">关闭 (Esc)</button>
+    </div>
+    <div class="dbody" id="rcbody"></div>
+  </div>
+</div>
+<script src="/static/shell.js"></script>
+<script src="/static/home.js"></script>
+</body>
+</html>

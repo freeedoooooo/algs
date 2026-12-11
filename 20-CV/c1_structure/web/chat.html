@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>小文 · 智能文档助理</title>
+<link rel="stylesheet" href="/static/shell.css">
+<link rel="stylesheet" href="/static/chat.css">
+</head>
+<body class="chat-page">
+<nav class="topnav" aria-label="全局导航"></nav>
+<main class="chat-layout" id="chatLayout">
+  <aside class="chat-side" id="chatSide" aria-label="会话侧栏">
+    <div class="side-panel">
+      <div class="side-brand">
+        <div class="assistant-profile">
+          <div class="assistant-mark"><img src="/static/assets/xiaowen-avatar-corporate-classic-v9.png" alt="小文头像" width="44" height="44"></div>
+          <div><b>小文</b><span><i></i> 智能文档助理</span></div>
+        </div>
+        <button type="button" class="iconbtn side-collapse" id="sidebarCollapse" title="收起会话栏" aria-label="收起会话栏">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 9l-3 3 3 3"/></svg>
+        </button>
+      </div>
+      <button type="button" class="btn new-task" id="newChat">
+        <span aria-hidden="true">＋</span> 新对话
+      </button>
+      <div class="side-section">
+        <div class="side-section-title"><b>会话历史</b><div class="history-tools"><a href="/sources">查看全部</a><button type="button" class="linkbtn" id="chatProjectAdd">新建项目</button></div></div>
+        <input class="history-search" id="historySearch" type="search" placeholder="搜索资料名称或编号" aria-label="搜索会话历史">
+        <div class="recent-list" id="recentTasks" aria-label="按项目分组的会话历史"><div class="side-empty">正在读取会话历史…</div></div>
+        <button type="button" class="btn ghost mini history-more" id="showMoreHistory" hidden>显示更多</button>
+      </div>
+      <div class="side-section scene-section">
+        <div class="side-section-title"><b>从场景开始</b></div>
+        <button type="button" class="scene-card" data-example="提取设备巡检表中的设备名称、巡检日期和异常描述，目标表为 inspection_record。">
+          <span class="scene-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5h6M10 3h4v4h-4zM6 8h12v12H6z"/><path d="m9 14 1.5 1.5L14 12"/></svg>
+          </span>
+          <span><b>设备巡检表</b><small>提取异常记录并入库</small></span>
+        </button>
+        <button type="button" class="scene-card" data-example="提取发票中的购买方、税号、价税合计，先推荐合适的现有表，不要自动入库。">
+          <span class="scene-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2Z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg>
+          </span>
+          <span><b>发票信息提取</b><small>识别关键字段并推荐业务表</small></span>
+        </button>
+      </div>
+    </div>
+    <div class="side-rail" aria-label="会话栏快捷操作">
+      <button type="button" class="iconbtn rail-button" id="sidebarExpand" title="展开会话栏" aria-label="展开会话栏">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 9l3 3-3 3"/></svg>
+      </button>
+      <button type="button" class="iconbtn rail-button" id="railNewChat" title="新对话" aria-label="新对话">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+      </button>
+      <button type="button" class="iconbtn rail-button" id="railHistory" title="会话历史" aria-label="展开并搜索会话历史">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg>
+      </button>
+      <a class="iconbtn rail-button" href="/sources" title="资料" aria-label="资料">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h8l4 4v14H6Z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>
+      </a>
+    </div>
+  </aside>
+  <div class="side-resize" id="sideResize" role="separator" aria-label="调整会话栏宽度" aria-orientation="vertical" aria-valuemin="220" aria-valuemax="380" aria-valuenow="264" title="拖动调整宽度；双击重置"></div>
+  <section class="chat-main">
+    <header class="chat-head">
+      <div class="head-task">
+        <h1 id="headTaskName">新对话</h1>
+        <p id="headTaskMeta">先交流需求，或添加文档开始处理</p>
+      </div>
+      <div class="chat-head-actions">
+        <span class="badge blue" id="chatState">准备就绪</span>
+      </div>
+    </header>
+    <nav class="idp-flow" id="idpFlow" aria-label="文档处理进度">
+      <div class="flow-step" data-flow="upload"><span>1</span><b>上传文档</b><small>提交资料</small></div>
+      <i aria-hidden="true"></i>
+      <div class="flow-step" data-flow="parse"><span>2</span><b>解析</b><small>文字与表格</small></div>
+      <i aria-hidden="true"></i>
+      <div class="flow-step" data-flow="extract"><span>3</span><b>抽取</b><small>结构化字段</small></div>
+      <i aria-hidden="true"></i>
+      <div class="flow-step" data-flow="mapping"><span>4</span><b>字段映射</b><small>选择业务表</small></div>
+      <i aria-hidden="true"></i>
+      <div class="flow-step" data-flow="load"><span>5</span><b>确认入库</b><small>写入业务数据</small></div>
+    </nav>
+    <div class="chat-scroll" id="messages" aria-live="polite">
+      <div class="welcome" id="welcome">
+        <section class="welcome-card" aria-labelledby="welcomeTitle">
+          <div class="welcome-main">
+            <div class="welcome-icon"><img src="/static/assets/xiaowen-avatar-corporate-classic-v9.png" alt="" width="56" height="56"></div>
+            <h2 id="welcomeTitle">需要处理什么文档？</h2>
+            <p>上传文档，或直接描述需要抽取的数据。</p>
+            <div class="welcome-actions">
+              <button type="button" class="btn welcome-upload" id="welcomeUpload">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4m-4 4 4-4 4 4M5 15v4h14v-4"/></svg>
+                上传文档
+              </button>
+            </div>
+          </div>
+          <div class="welcome-project" id="newChatProject">
+            <label for="chatProject">项目</label>
+            <select id="chatProject" required aria-label="所属项目">
+              <option value="">请选择项目</option>
+            </select>
+          </div>
+        </section>
+      </div>
+    </div>
+    <div class="composer-wrap" id="composerWrap">
+      <div class="task-context" id="taskContext" hidden>
+        <span class="task-doc-icon" id="taskDocIcon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h8l4 4v14H6Z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>
+        </span>
+        <div class="task-context-copy" id="taskContextCopy"><b id="taskName">当前资料</b><span id="taskMeta">等待发送</span></div>
+        <button type="button" class="task-remove" id="removeFile" hidden>
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"/></svg>
+          <span>移除</span>
+        </button>
+        <div class="doc-switch-control" id="docSwitchControl" hidden>
+          <button type="button" class="doc-switch-trigger" id="docSwitcher" aria-label="上传或切换资料" aria-haspopup="menu" aria-expanded="false" aria-controls="docSwitcherMenu">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>
+            <span id="docSwitcherLabel">添加资料</span>
+            <svg class="doc-switch-chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
+          </button>
+          <div class="doc-switch-menu" id="docSwitcherMenu" role="menu" aria-label="资料操作" hidden></div>
+          <input type="file" id="fileInput" hidden accept=".png,.jpg,.jpeg,.bmp,.webp,.tif,.tiff,.pdf,.csv,.txt,.md">
+        </div>
+        <button type="button" class="linkbtn" id="taskLink" hidden>查看资料 →</button>
+      </div>
+      <div class="command-suggestions" id="commandSuggestions" hidden aria-label="常用操作">
+        <span>可以直接说</span>
+        <button type="button" data-command="查看抽取结果">查看结果</button>
+        <button type="button" data-command="重新解析当前资料">重新解析</button>
+        <button type="button" data-command="预览当前结果入库">预览入库</button>
+      </div>
+      <div class="composer" id="dropZone">
+        <button type="button" class="composer-expand" id="expandComposer" aria-label="展开编辑输入框" aria-expanded="false" aria-controls="composerWrap" title="展开编辑">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-7 7"/><path d="M10 20H4v-6M4 20l7-7"/></svg>
+        </button>
+        <textarea id="prompt" rows="4" aria-label="描述处理需求" placeholder="描述你的需求，或通过上方资料栏添加文档"></textarea>
+        <div class="composer-actions">
+          <button type="button" class="btn" id="send" disabled>发送</button>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+<div class="drawer chat-link-drawer" id="chatLinkDrawer" hidden>
+  <div class="dpanel" role="dialog" aria-modal="true" aria-labelledby="chatLinkTitle">
+    <div class="dhead">
+      <h2 id="chatLinkTitle">详情</h2>
+      <span class="spacer"></span>
+      <a class="linkbtn" id="chatLinkOpen" target="_blank" rel="noopener" hidden>新窗口打开</a>
+      <button type="button" class="dclose" id="chatLinkClose">关闭 (Esc)</button>
+    </div>
+    <div class="dbody chat-link-body">
+      <div class="drawer-loading" id="chatLinkLoading">正在加载…</div>
+      <iframe id="chatLinkFrame" title="聊天详情"></iframe>
+    </div>
+  </div>
+</div>
+<div class="drawer" id="receipt" hidden>
+  <div class="dpanel">
+    <div class="dhead">
+      <h2 id="rctitle">入库回执</h2>
+      <span class="spacer"></span>
+      <button type="button" class="dclose" id="rcclose">关闭 (Esc)</button>
+    </div>
+    <div class="dbody" id="rcbody"></div>
+  </div>
+</div>
+<div class="modal-backdrop" id="renameDialog" hidden>
+  <form class="modal-card" id="renameForm" role="dialog" aria-modal="true" aria-labelledby="renameTitle">
+    <h2 id="renameTitle">重命名</h2>
+    <label for="renameInput">名称</label>
+    <input id="renameInput" type="text" maxlength="100" required autocomplete="off">
+    <p class="modal-error" id="renameError" role="alert"></p>
+    <div class="modal-actions"><button type="button" class="btn ghost mini" id="renameCancel">取消</button><button type="submit" class="btn mini">保存</button></div>
+  </form>
+</div>
+<div class="modal-backdrop" id="docPicker" hidden>
+  <section class="modal-card doc-picker" role="dialog" aria-modal="true" aria-labelledby="docPickerTitle">
+    <div class="modal-head"><h2 id="docPickerTitle">选择已传资料</h2><button type="button" class="iconbtn" id="docPickerClose" aria-label="关闭">×</button></div>
+    <p class="muted">仅显示当前项目中尚未加入此会话的资料。</p>
+    <div class="doc-picker-list" id="docPickerList"></div>
+  </section>
+</div>
+<script src="/static/shell.js"></script>
+<script src="/static/chat.js"></script>
+</body>
+</html>

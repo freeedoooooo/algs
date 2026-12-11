@@ -1,0 +1,42 @@
+/* web/rules.css — 结果入库工作台与目标配置。 */
+.workpanel{margin-bottom:var(--c1-space-4);overflow:auto}
+.targetpanel>summary{cursor:pointer;padding:12px 14px;font-size:var(--c1-font-size-secondary)}
+.targetpanel>summary b{margin-right:12px;color:var(--c1-text-strong)}
+.targetpanel>.loadwrap{padding:12px;border-top:1px solid var(--c1-border)}
+#worktable{width:100%;min-width:1080px}
+#worktable th:nth-child(1){width:48px}
+#worktable th:nth-child(4){width:76px}
+#worktable th:nth-child(5){width:72px}
+#worktable th:nth-child(7){width:104px}
+#worktable th:nth-child(8){width:104px}
+#worktable th:nth-child(9){width:132px}
+#worktable .work-rule{max-width:260px}
+#worktable .work-doc{max-width:250px}
+#worktable .work-target{max-width:220px}
+#worktable .work-rule a,#worktable .work-doc a{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0;text-align:left}
+#workcount{font-size:var(--c1-font-size-meta);color:var(--c1-text-faint)}
+.loadwrap{display:grid;grid-template-columns:280px minmax(0,1fr);gap:var(--c1-space-3);align-items:start;min-width:0}
+.dspanel{min-width:0}
+.mapwrap{min-width:0}
+.dshead{display:flex;align-items:center;gap:var(--c1-space-2);min-height:42px;padding:6px 10px;
+  border-bottom:1px solid var(--c1-border);background:var(--c1-surface-subtle)}
+.dshead .spacer{flex:1}
+.dsitem{padding:8px 10px;border-bottom:1px solid var(--c1-border-subtle);cursor:pointer}
+.dsitem:last-child{border-bottom:none}
+.dsitem:hover{background:var(--c1-surface-subtle)}
+.dsitem.active{background:var(--c1-primary-soft);box-shadow:inset 3px 0 0 var(--c1-primary)}
+.dsmain{display:flex;align-items:center;gap:6px;min-width:0}
+.dsmain b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dsmeta{font-size:11px;color:var(--c1-text-muted);margin-top:2px;overflow-wrap:anywhere}
+.dsops{margin-top:4px;display:flex;gap:2px}
+#mptpl,#mptable,#mpmode{width:100%}
+#mprows .frow .fname{background:var(--c1-surface-subtle);color:var(--c1-text-strong)}
+#mprows .frow .fcol{width:240px}
+@media(max-width:760px){
+  .loadwrap{grid-template-columns:minmax(0,1fr)}
+  .dspanel{max-height:320px;overflow:auto}
+}
+@media(max-width:520px){
+  #mprows .frow{flex-wrap:wrap}
+  #mprows .frow .fcol{flex:1 1 160px;width:auto;min-width:0}
+}

@@ -1,0 +1,197 @@
+/* web/report.css — 解析报告页面特有样式（生成时内联，stage.css 在前）。
+   舞台公共规则（框/视图切换/翻页胶囊/全屏浮层/光标提示/单元格高亮）在 stage.css。 */
+:root{--line:#e2e7f0;--accent:#2563eb;--muted:#6b7688}
+*{box-sizing:border-box}
+body{margin:0;background:#f4f6fa;color:#1f2738;
+  font:14px/1.6 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif}
+header{background:#fff;border-bottom:1px solid #e2e7f0;padding:12px 18px}
+header h1{font-size:18px;font-weight:500;margin:0 0 3px}
+header .sub{color:#6b7688;font-size:12px;display:flex;align-items:center;gap:6px}
+.wrap{max-width:none;padding:14px}
+.card{background:#fff;border:1px solid #c9d4e4;border-radius:12px;
+  margin:0 0 26px;overflow:hidden;box-shadow:0 1px 3px rgba(20,30,60,.06)}
+/* 单行页头：左=标题+类型/页数标签；右=保留信息（路线/行数/表格/可疑+链接），
+   诊断类（置信度/耗时）不进页头。多页右侧为 .pagehead-slot，切页由 JS 注入。
+   页头做成「色带 + 左侧accent竖条 + 2px 下边线」；上边线由所在 .card / .filecard
+   的外框提供（上下都有线），与白色内容区、相邻文件头一眼可分。 */
+.card-head{display:flex;align-items:center;gap:10px;
+  padding:8px 14px;background:linear-gradient(180deg,#f4f8fd,#e8eef7);
+  border-bottom:2px solid #c9d4e4;border-left:3px solid var(--accent)}
+.card-head h2{font-size:15px;font-weight:600;color:#16233c;margin:0;min-width:0;flex:0 1 auto;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fh-left{display:flex;align-items:center;gap:8px;min-width:0;flex:0 1 auto}
+.fh-left .tag{flex:none;margin-right:0}
+.fh-right{margin-left:auto;display:flex;align-items:center;gap:10px;
+  flex:none;flex-wrap:wrap;justify-content:flex-end}
+.fh-right .tag{margin-right:0}
+/* 可疑行数整合进文字 tab 头（页头已瘦身） */
+.panel-head .warn{color:#a85a12;font-size:12px}
+.panel-head .warn b{color:#a85a12;font-weight:600}
+.tag{display:inline-block;background:#eef2f8;color:#5a6a85;border-radius:5px;
+  padding:1px 8px;font-size:12px;margin-right:6px}
+.grid{display:grid;grid-template-columns:minmax(300px,44%) minmax(0,1fr);
+  align-items:start}
+/* 舞台基础规则在 stage.css；报告只覆盖定位（.grid 左栏吸顶） */
+.stage{position:sticky;top:12px}
+/* 整表网格开关与叠加框同款「有底色」胶囊，不再白底描边 */
+.allcells{background:rgba(15,23,38,.55);color:#fff;border-color:transparent}
+.allcells:hover{background:rgba(15,23,38,.78)}
+.allcells.on{background:#2563eb;border-color:#2563eb;color:#fff}
+/* 右栏：文字行 / 表格 / JSON 切 tab；图在左栏吸顶，切到表格悬停单元格即时可见高亮 */
+.contentcol{min-width:0;padding:10px 14px}
+.ctabs{display:flex;gap:6px;flex-wrap:wrap;position:sticky;top:0;z-index:3;
+  background:#fff;padding:0 0 8px;margin-bottom:5px;border-bottom:1px solid #edf0f6}
+.ctab{font:inherit;font-size:13px;cursor:pointer;padding:5px 14px;border-radius:7px;
+  border:1px solid #d8e0ed;background:#fff;color:#1f2738}
+.ctab.on{background:#2563eb;border-color:#2563eb;color:#fff}
+.tabpanel[hidden]{display:none}
+.stage:not(.noboxes) .box{pointer-events:none}
+/* 统一页签面板：可收起 details + 对齐标题栏 + 滚动盒；辅助内容走弹窗不占版面 */
+.tabpanel>.panel{margin:0}
+.panel{border:1px solid #e2e7f0;border-radius:8px;background:#fff}
+.panel-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;
+  padding:8px 12px;cursor:pointer;list-style:none;font-size:13px;
+  border-bottom:1px solid #edf0f6}
+.panel-head::-webkit-details-marker{display:none}
+.panel-head::before{content:'\25BE';font-size:10px;color:#8a94a6}
+.panel:not([open])>.panel-head::before{content:'\25B8'}
+.panel:not([open])>.panel-head{border-bottom:0}
+.panel-title{font-size:13px;font-weight:500;color:#25324a}
+.meta{font-size:12px;color:#6b7688;margin:0}
+.panel-body{padding:10px 12px}
+.scrollbox{max-height:420px;overflow:auto}
+.auxbtn{font:inherit;font-size:12px;cursor:pointer;padding:4px 12px;
+  border-radius:7px;border:1px solid #2563eb;background:#fff;color:#2563eb}
+.auxbtn:hover{background:#e7f0ff}
+.aux-src[hidden]{display:none}
+.panel-body ul{margin:0;padding-left:18px;font-size:12px;color:#6b7688;line-height:1.7}
+/* 辅助内容弹窗：文本原文 / 解析诊断 */
+#auxmodal{position:fixed;inset:0;z-index:10001;background:rgba(15,23,38,.55);
+  display:flex;align-items:center;justify-content:center;padding:24px}
+#auxmodal[hidden]{display:none}
+.aux-card{width:min(720px,100%);max-height:82vh;background:#fff;border-radius:12px;
+  display:flex;flex-direction:column;box-shadow:0 8px 40px rgba(0,0,0,.35)}
+.aux-head{display:flex;align-items:center;gap:10px;padding:12px 16px;
+  border-bottom:1px solid #e2e7f0}
+.aux-title{flex:1;font-size:14px;font-weight:500;color:#25324a}
+.aux-close{font:inherit;font-size:12px;cursor:pointer;padding:5px 12px;
+  border-radius:7px;border:1px solid #cbd5e1;background:#fff;color:#2563eb}
+.aux-close:hover{border-color:#2563eb}
+.aux-body{padding:14px 16px;overflow:auto}
+.aux-body pre{max-height:none;margin:0}
+.aux-body ul{margin:0;padding-left:18px;font-size:13px;color:#4a5568;line-height:1.8}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th{text-align:left;color:#6b7688;font-weight:500;border-bottom:1px solid #e2e7f0;
+  padding:6px;position:sticky;top:0;background:#fff}
+td{border-bottom:1px solid #f0f2f6;padding:7px 6px;vertical-align:middle}
+tr[data-idx].hl,tr[data-idx]:hover{background:#eef4ff}
+tr[data-idx].pin{background:#fff0d9}
+tr.low td.txt{color:#de5c28}
+.num{width:34px;color:#8a94a6}
+.txt{word-break:break-all}
+.score{width:110px;white-space:nowrap;font-size:12px;color:#6b7688}
+.bar{display:inline-block;width:56px;height:7px;background:#e9edf3;border-radius:5px;
+  overflow:hidden;vertical-align:middle;margin-right:5px}
+.bar i{display:block;height:100%;background:#22965a}
+tr.low .bar i{background:#de5c28}
+.cnt{background:#2563eb;color:#fff;border-radius:20px;padding:1px 9px;font-size:12px}
+.spacer{flex:1}
+.note{font-size:12px;color:#6b7688;margin:0 0 8px;line-height:1.6}
+.tbltabs{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 12px}
+.tbltab{font:inherit;font-size:12px;cursor:pointer;padding:4px 11px;border-radius:7px;
+  border:1px solid #d8e0ed;background:#fff;color:#1f2738}
+.tbltab.on{background:#2563eb;border-color:#2563eb;color:#fff}
+.tblpane[hidden]{display:none}
+/* 文档视图：md 风格文档流；文字行/单元格高亮复用 data-idx / data-cell 既有通路 */
+.mdview{max-height:560px;padding:2px}
+.mdline{margin:0 0 4px;padding:2px 6px;border-radius:5px;word-break:break-all}
+.mdline:hover,.mdline.hl{background:#eef4ff}
+.mdline.pin{background:#fff0d9;outline:1px solid #d8610a}
+.mdline.low{color:#de5c28}
+.mdhead{font-weight:600;font-size:15px;color:#25324a;margin:12px 0 6px}
+.mdtbl{margin:10px 0}
+.mdtbl .tablewrap{max-height:300px;overflow:auto}
+.mdtbl-title{margin:0 0 6px;font-weight:500;color:#25324a}
+.tbl-bar{display:flex;align-items:center;flex-wrap:wrap;gap:9px;margin:12px 0 7px;font-size:12px}
+.tbl-bar .meta{color:#6b7688}
+.btn{display:inline-block;padding:4px 12px;border-radius:7px;background:#2563eb;
+  color:#fff;text-decoration:none;font-size:12px;border:1px solid #2563eb}
+.btn.ghost{background:#fff;color:#2563eb}
+.tablewrap{overflow:auto;border:1px solid #e2e7f0;border-radius:8px}
+.tablewrap table{font-size:12px;width:auto;min-width:100%}
+.tablewrap th,.tablewrap td{border:1px solid #e2e7f0;padding:5px 9px;
+  white-space:nowrap;position:static;background:none;color:#1f2738;font-weight:400}
+.tablewrap thead th{background:#eef3fb;font-weight:500;color:#25324a;
+  position:sticky;top:0;z-index:1}
+.tablewrap tbody tr:nth-child(even) td{background:#fafbfd}
+summary{cursor:pointer;color:#2563eb;font-size:13px}
+pre{white-space:pre-wrap;word-break:break-all;font:12px/1.6 Consolas,Monaco,monospace;
+  background:#0f1726;color:#c8d4e8;padding:14px;border-radius:8px;
+  max-height:420px;overflow:auto}
+.empty{color:#8a94a6;padding:20px;font-size:13px}
+a{color:#2563eb}
+@media(max-width:640px){.grid{grid-template-columns:1fr}
+  .stage{position:static;border-right:0;border-bottom:1px solid #e2e7f0}
+  .ctabs{position:static}
+  .card-head{flex-wrap:wrap}
+  .fh-right{margin-left:0;justify-content:flex-start}
+  .card-head h2{white-space:normal;word-break:break-all}
+  .stage .pager{position:static;transform:none;flex-wrap:wrap;justify-content:center;
+    margin:0 0 8px;background:#f7f9fd;border-color:#d8e0ed;
+    backdrop-filter:none;box-shadow:none}
+  .pg-btn,.pg-num{color:#33507f}
+  .pg-btn{color:#5a6b85}
+  .pg-btn:hover:not(:disabled),.pg-num:hover{background:#e4ebf7}
+  .pg-num.on{background:#2563eb;color:#fff}
+  .pg-gap{color:#8a94a6}
+  .pg-count{color:#5a6b85}
+  .pg-count b{color:#25324a}
+  .pg-jump{background:#fff;border-color:#d8e0ed;color:#25324a}
+  .pg-jump:focus{border-color:#2563eb;background:#fff}}
+/* 参数快照：收进页头统计行内的小胶囊，不独立占行；
+   展开时表格悬浮下拉（absolute），不推挤下方内容，点外部收起（report.js） */
+.paramsnap{position:relative;font-size:12px}
+.paramsnap summary{cursor:pointer;list-style:none;user-select:none;
+  color:var(--accent);padding:1px 9px;border-radius:999px;
+  border:1px solid #d8e0ed;background:#f7f9fd;white-space:nowrap}
+.paramsnap summary::-webkit-details-marker{display:none}
+.paramsnap summary:hover{border-color:var(--accent);background:#eef4ff}
+.paramsnap[open] summary{background:#e7f0ff;border-color:var(--accent)}
+.psnap-pop{position:absolute;top:calc(100% + 6px);left:0;z-index:40;
+  width:440px;max-width:82vw;max-height:64vh;overflow:auto;
+  background:#fff;border:1px solid var(--line);border-radius:8px;
+  box-shadow:0 6px 24px rgba(20,30,60,.16);padding:4px 10px 8px}
+.paramsnap table{border-collapse:collapse;width:100%}
+.paramsnap th,.paramsnap td{border-bottom:1px solid var(--line);padding:5px 8px;
+  text-align:left;vertical-align:top}
+.paramsnap th{color:var(--muted);font-weight:500;background:#f7f9fc;
+  position:sticky;top:0}
+.paramsnap code{background:#eef4ff;color:var(--accent);padding:1px 6px;
+  border-radius:4px;white-space:nowrap}
+.paramsnap .ph{color:var(--muted)}
+/* 多页文件：filecard 容器 + 单一整合页头 + 逐页卡片（只显示激活页）。
+   页签悬浮在「看源文件」stage 右缘（不是整个报告页右侧）；跨页合并表收进各页卡片 tab。
+   filecard 自带外框（上/侧/下都有线）+ 圆角 + 投影，文件区域边界一眼可分；
+   内部逐页 .card 去掉自身边框/圆角/投影，避免与外框双线。 */
+.filecard{position:relative;margin:0 0 34px;border:1px solid #c9d4e4;
+  border-radius:12px;background:#fff;overflow:hidden;
+  box-shadow:0 1px 3px rgba(20,30,60,.06)}
+.filecard>.card{margin:0;border:0;border-radius:0;box-shadow:none}
+.filecard>.card[hidden]{display:none}
+/* 多页页头右侧动态片段 = .fh-right.pagehead-slot：布局走 .fh-right（右对齐单行），
+   切页时由 JS 注入当前页的 第N页 标签（路线/统计/链接已整合进右侧 tab）。空时隐藏。 */
+.pagehead-slot:empty{display:none}
+/* 翻页胶囊公共规则在 stage.css；空舞台（无图）时 pager 落回布局流 */
+.stage.empty .pager{position:static;transform:none;margin:0 auto 8px}
+/* 跨页合并 tab 用琥珀色（与钉住/合并语义一致），区别于逐页蓝色 tab */
+.ctab.stitch{border-color:#e7c39a;color:#a85a12}
+.ctab.stitch.on{background:#d8610a;border-color:#d8610a;color:#fff}
+.tag.merge{background:#fdeede;color:#a85a12}
+.stitchpane[hidden]{display:none}
+.scell{cursor:crosshair}
+.scell:hover,.scell.hv{background:#e3f7ee!important}
+.scell.pin{background:#fff0d9!important;outline:2px solid #d8610a;outline-offset:-2px}
+.stitchbox{display:none;fill:rgba(15,157,110,.10);stroke:#0f9d6e;stroke-width:3;
+  vector-effect:non-scaling-stroke}
+.stitchbox.hv{display:block;fill:rgba(15,157,110,.30);stroke-width:5}
+.stitchbox.pin{display:block;fill:rgba(216,97,10,.26);stroke:#d8610a;stroke-width:5}

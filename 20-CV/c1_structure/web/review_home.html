@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>校验 · 结构化工具</title>
+<link rel="stylesheet" href="/static/shell.css">
+<link rel="stylesheet" href="/static/review.css">
+<link rel="stylesheet" href="/static/hint.css">
+</head>
+<body data-result-kind="review">
+<nav class="topnav" aria-label="全局导航"></nav>
+<div class="pagebody">
+  <div class="stage-tabs" data-stage-tabs role="tablist" aria-label="校验">
+    <button type="button" data-stage-tab="rules" role="tab" aria-controls="reviewRulesPanel" aria-selected="true">校验规则</button>
+    <button type="button" data-stage-tab="results" role="tab" aria-controls="reviewResultsPanel" aria-selected="false">校验结果</button>
+  </div>
+  <section class="panel" id="reviewRulesPanel" data-stage-panel="rules" role="tabpanel">
+    <div class="section-head"><b>记录校验规则</b><span class="muted">逐条复核当前抽取结果</span></div>
+    <table class="list">
+      <thead><tr><th>状态</th><th class="left">规则</th><th class="left">处理方式</th></tr></thead>
+      <tbody>
+        <tr><td><span class="wstatus pending">待校验</span></td><td class="left">记录尚未确认，不满足入库门禁</td><td class="left">在「校验结果」打开数据并逐条确认</td></tr>
+        <tr><td><span class="wstatus pending">已修改</span></td><td class="left">人工调整取值后需要重新确认</td><td class="left">核对修改值后确认或拒绝</td></tr>
+        <tr><td><span class="wstatus ready">已确认</span></td><td class="left">当前结果可进入入库预检</td><td class="left">全部确认且无拒绝后执行入库</td></tr>
+        <tr><td><span class="wstatus failed">已拒绝</span></td><td class="left">当前结果不满足入库门禁</td><td class="left">在数据校验中恢复或修正记录</td></tr>
+      </tbody>
+    </table>
+  </section>
+  <section class="panel" id="reviewResultsPanel" data-stage-panel="results" role="tabpanel" hidden>
+    <div class="section-head"><span class="spacer"></span>
+      <button type="button" class="btn mini ghost" id="resultRefresh">刷新</button></div>
+    <table class="list" id="resultTable" hidden>
+      <thead><tr><th class="seq">序号</th><th>所属资料</th><th>抽取规则</th><th>抽取结果</th><th>记录</th><th>校验状态</th><th>操作</th></tr></thead>
+      <tbody id="resultRows"></tbody>
+    </table>
+    <div class="empty" id="resultEmpty" hidden><b>暂无结果</b></div>
+    <div class="pager" id="resultPager" hidden><span class="pginfo"></span>
+      <button type="button" class="pgprev">上一页</button><button type="button" class="pgnext">下一页</button></div>
+  </section>
+</div>
+<script src="/static/shell.js"></script>
+<script src="/static/hint.js"></script>
+<script src="/static/stage-tabs.js"></script>
+<script src="/static/result-list.js"></script>
+</body>
+</html>

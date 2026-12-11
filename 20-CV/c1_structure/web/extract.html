@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>抽取规则 · 结构化工具</title>
+<link rel="stylesheet" href="/static/shell.css">
+<link rel="stylesheet" href="/static/extract.css">
+<link rel="stylesheet" href="/static/hint.css">
+</head>
+<body data-result-kind="extract">
+<nav class="topnav" aria-label="全局导航"></nav>
+<div class="pagebody">
+  <div class="stage-tabs" data-stage-tabs role="tablist" aria-label="抽取">
+    <button type="button" data-stage-tab="rules" role="tab" aria-controls="extractRulesPanel" aria-selected="true">抽取规则<span class="hint" tabindex="0" data-tip="定义文档读取方式与中文逻辑字段，不关联业务表。">?</span></button>
+    <button type="button" data-stage-tab="results" role="tab" aria-controls="extractResultsPanel" aria-selected="false">抽取结果</button>
+  </div>
+  <div class="banner err" id="err" hidden></div>
+  <div class="banner info" id="ok" hidden></div>
+  <section class="panel" id="extractRulesPanel" data-stage-panel="rules" role="tabpanel">
+    <div class="section-head"><span class="spacer"></span><div class="toolbar">
+      <input type="search" id="q" placeholder="搜索规则名 / 说明 / 执行流程…">
+      <button type="button" class="btn" id="newbtn">新建规则</button>
+    </div></div>
+    <table class="list" id="rulesTable">
+      <thead><tr>
+        <th class="seq">序号</th><th>规则ID</th><th>规则名</th><th>说明</th>
+        <th>执行流程解释</th><th>字段数</th><th>更新时间</th><th class="col-act">操作</th>
+      </tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <div class="empty" id="ruleEmpty" hidden><b>暂无规则</b></div>
+    <div class="pager" id="pager" hidden>
+      <span class="pginfo"></span>
+      <button type="button" class="pgprev">上一页</button>
+      <button type="button" class="pgnext">下一页</button>
+    </div>
+  </section>
+  <section class="panel" id="extractResultsPanel" data-stage-panel="results" role="tabpanel" hidden>
+    <div class="section-head"><span class="spacer"></span>
+      <button type="button" class="btn mini ghost" id="resultRefresh">刷新</button></div>
+    <table class="list" id="resultTable" hidden>
+      <thead><tr><th class="seq">序号</th><th>所属资料</th><th>抽取规则</th><th>抽取结果</th><th>记录</th><th>状态</th><th>操作</th></tr></thead>
+      <tbody id="resultRows"></tbody>
+    </table>
+    <div class="empty" id="resultEmpty" hidden><b>暂无结果</b></div>
+    <div class="pager" id="resultPager" hidden><span class="pginfo"></span>
+      <button type="button" class="pgprev">上一页</button><button type="button" class="pgnext">下一页</button></div>
+  </section>
+</div>
+<div class="drawer wide" id="edit" hidden>
+  <div class="dpanel">
+    <div class="dhead">
+      <h2 id="etitle">新建规则</h2>
+      <span id="everbadge"></span>
+      <span class="spacer"></span>
+      <button type="button" class="dclose" id="eclose">关闭 (Esc)</button>
+    </div>
+    <div class="dbody">
+      <div class="fsec">
+        <label class="flab" for="ename">规则名</label>
+        <input type="text" class="tin" id="ename" placeholder="如：银行流水 · 明细字段">
+      </div>
+      <div class="fsec">
+        <label class="flab" for="edesc">说明</label>
+        <input type="text" class="tin" id="edesc" placeholder="用途 / 适用文件…">
+      </div>
+      <div class="fsec">
+        <label class="flab" for="refsel">参考文件
+          <span class="hint" tabindex="0" data-tip="可多选已解析资料，作为 AI 生成规则的参考；首份为主要参考文件。">?</span>
+        </label>
+        <select class="tin" id="refsel" multiple size="4">
+        </select>
+        <div class="ai-help">按住 Ctrl / Command 可多选；首份作为主要参考文件。</div>
+      </div>
+      <div class="fsec ai-block" id="aiSec">
+        <div class="ai-title-row">
+          <label class="flab">AI 生成规则
+            <span class="hint" tabindex="0" data-tip="描述需求：AI 判断中文字段与抽取方式。&#10;指定字段：直接填写中文逻辑字段，AI 只生成抽取算子。&#10;只生成草稿，不自动保存。">?</span>
+          </label>
+          <span class="ai-tag">辅助配置</span>
+        </div>
+        <div class="ai-switch" id="aiModeTabs" role="tablist" aria-label="AI 生成方式">
+          <button type="button" class="ai-mode on" id="aiModeNatural" role="tab" aria-selected="true">描述需求</button>
+          <button type="button" class="ai-mode" id="aiModePrecise" role="tab" aria-selected="false">指定字段</button>
+        </div>
+        <div class="ai-input" id="aiPromptSec">
+          <label class="flab" for="aiPrompt">提取需求</label>
+          <textarea class="tin" id="aiPrompt" spellcheck="false" placeholder="例如：提取交易日期、借方金额和余额，每行一条记录。"></textarea>
+          <div class="ai-help">AI 自动判断中文逻辑字段与抽取方式；生成草稿后可继续编辑。</div>
+        </div>
+        <div class="ai-input" id="aiPreciseSec" hidden>
+          <div class="ai-label-row">
+            <label class="flab">中文逻辑字段</label>
+            <span class="ai-help">手动填写中文逻辑字段</span>
+          </div>
+          <div id="aiFieldRows"></div>
+          <button type="button" class="btn mini ghost" id="aiFieldAdd">＋添加字段</button>
+        </div>
+        <div class="ai-actions">
+          <button type="button" class="btn mini" id="aiGenBtn">生成草稿</button>
+          <span class="ai-help">生成后可继续编辑</span>
+        </div>
+        <div class="aigen" id="aigen" hidden>
+          <div class="aigen-sec">
+            <div class="aigen-h" id="aiInputTitle">① 输入</div>
+            <div class="aigen-fields" id="aiFields"></div>
+          </div>
+          <div class="aigen-sec">
+            <div class="aigen-h">② 生成结果</div>
+            <div class="aigen-log" id="aiLog">等待生成…</div>
+          </div>
+          <div class="aigen-sec">
+            <div class="aigen-h">③ 样本校验</div>
+            <div class="aigen-metrics" id="aiMetrics"></div>
+            <div class="aigen-diff" id="aiDiff"></div>
+          </div>
+          <div class="aigen-sec">
+            <div class="aigen-h">④ 保存</div>
+            <div class="aigen-note">草稿已填入下方抽取定义，审阅后保存。</div>
+          </div>
+        </div>
+      </div>
+      <div class="fsec" id="jsonsec">
+        <label class="flab" for="tplKind">场景模板
+          <span class="hint" tabindex="0" data-tip="选择常见场景，填写业务参数后点“生成配置”。也可直接编辑抽取定义。&#10;规则只有一行定义；保存原地更新，已有抽取结果继续使用自己的快照。">?</span>
+        </label>
+        <select class="tin" id="tplKind">
+          <option value="">自定义</option>
+          <option value="table">表格明细抽取</option>
+          <option value="kv">证照键值抽取</option>
+        </select>
+        <div id="tplForm" class="tplform"></div>
+        <span><button type="button" class="btn mini" id="genJson">生成配置</button>
+          <span class="hint" tabindex="0" data-tip="生成配置会覆盖下方抽取定义；生成后仍可手动微调。&#10;保存直接更新规则，已有结果不受影响。&#10;此处不做算子级校验，写错算子会在抽取时报错。">?</span></span>
+        <div class="flab" style="margin-top:10px">抽取定义</div>
+        <textarea class="tin jsonarea" id="jsonspec" spellcheck="false" placeholder='{"tables":[],"records":{"strategy":"row"},"fields":[]}'></textarea>
+        <div style="margin-top:6px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <button type="button" class="btn mini ghost" id="generalizeBtn"
+                  title="把 tables 的物理地址 p1:t1 改成语义匹配条件，便于同一规则用于同类文档">泛化为通用规则</button>
+          <span class="hint" tabindex="0" data-tip="需要一份样本文档来提取表名：填该文档的 ID（资料页地址里的数字）。&#10;转换只修改上方 JSON，不立即保存；确认无误后再点保存。&#10;原规则不受影响，已有抽取结果继续使用自己的快照。">?</span>
+        </div>
+      </div>
+      <div class="fsec" id="versec" hidden>
+        <label class="flab">规则说明</label>
+        <div class="sthint">规则单行保存、无版本历史；修改不会改变已生成的抽取结果快照。重抽后使用最新定义。</div>
+        <label class="flab" for="eflow">执行流程解释</label>
+        <textarea class="tin mono" id="eflow" rows="9" spellcheck="false"
+          placeholder="按抽取配置自动生成的中文执行步骤；可在此人工修订，保存后覆盖。"></textarea>
+        <div class="sthint">自动生成，便于不读配置也能理解规则。人工修订后再次保存配置不会覆盖；留空则保存时按当前配置重新生成。</div>
+      </div>
+    </div>
+    <div class="dfoot">
+      <span class="msg" id="emsg"></span>
+      <span class="spacer"></span>
+      <button type="button" class="btn danger" id="delbtn" hidden>删除规则</button>
+      <button type="button" class="btn" id="savebtn">保存规则</button>
+    </div>
+  </div>
+</div>
+<script src="/static/shell.js"></script>
+<script src="/static/hint.js"></script>
+<script src="/static/stage-tabs.js"></script>
+<script src="/static/extract.js"></script>
+<script src="/static/result-list.js"></script>
+</body>
+</html>
