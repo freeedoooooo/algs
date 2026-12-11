@@ -61,7 +61,7 @@ def _load_qoder_sdk():
     except ImportError as exc:
         raise LLMUnconfigured(
             '未安装 {}，请在项目环境执行 '
-            'python -m pip install -r requirements.txt'.format(module)) from exc
+            'python -m pip install -r requirements-cpu.txt（或 requirements-gpu.txt）'.format(module)) from exc
 
 
 def _sdk_failure(exc):

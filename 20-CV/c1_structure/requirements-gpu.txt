@@ -1,12 +1,13 @@
-# CV 提取 MVP — 独立部署依赖清单
-# 实测通过：Python 3.10.9 / Windows / miniforge(paddle 环境)
+# CV 提取 MVP — 独立部署依赖清单（GPU 版）
+# 实测通过：Python 3.10 / Windows / miniforge(paddle-gpu 环境)
 #
-# 安装： python -m pip install -r requirements.txt
-#       （Paddle GPU 版需追加官方源，见下方 paddlepaddle-gpu 行；pip 会依次尝试两源）
+# 安装： python -m pip install -r requirements-gpu.txt
+#       （paddlepaddle-gpu 需追加官方源，见下方说明；pip 会依次尝试两源）
 # 自检： python check_env.py
 #
 # 说明：下面是「直接 import 用到的」包；传递依赖（pydantic / starlette / anyio /
 #       pypdfium2 / PyYAML / requests / prettytable 等）由 pip 自动解析，不必手列。
+# 与 requirements-cpu.txt 的唯一差异：paddlepaddle-gpu（CUDA 12.6）vs paddlepaddle（CPU）。
 
 # ---- Web 服务 ----
 fastapi==0.139.0

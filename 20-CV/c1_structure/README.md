@@ -58,7 +58,9 @@ uvicorn c1_structure.app:app --host 0.0.0.0 --port 8765 --workers 1
 # 1) Python 3.10（3.9~3.12 均可），建议独立虚拟环境
 python -m venv .venv && .venv\Scripts\activate     # Linux: source .venv/bin/activate
 python -m pip install -U pip
-python -m pip install -r requirements.txt
+# 按机器选其中一份（两份唯一差异是 paddlepaddle 的 CPU / GPU 版）：
+python -m pip install -r requirements-cpu.txt      # 无 GPU / 只跑 CPU
+python -m pip install -r requirements-gpu.txt      # 有 NVIDIA GPU（CUDA 12.6）
 
 # 2) 配置平台库（二选一）
 #    改 config.PLATFORM_DB 默认值，或 环境变量 C1_STRUCTURE_DB=mysql://...
@@ -76,9 +78,9 @@ python app.py                                     # http://127.0.0.1:8765
 uvicorn c1_structure.app:app --host 0.0.0.0 --port 8765 --workers 1    # 生产式（从上级目录）
 ```
 
-`requirements.txt` 锁的是本机实测版本，几个容易踩的点：
+`requirements-cpu.txt` / `requirements-gpu.txt` 锁的是本机实测版本，两份唯一差异是 `paddlepaddle==3.2.0`（CPU）与 `paddlepaddle-gpu==3.2.0`（CUDA 12.6），其余包完全一致。几个容易踩的点：
 
-- `paddleocr 3.7.0` **不声明 paddlepaddle**，必须单独安装；GPU 机器把 `paddlepaddle==3.2.0` 换成对应 CUDA 版 `paddlepaddle-gpu`。
+- `paddleocr 3.7.0` **不声明 paddlepaddle**，必须单独安装；两份 requirements 已分别带上正确的 CPU/GPU 版，别混装。
 - `cv2` 来自 `opencv-contrib-python==4.10.0.84`（paddlex 的 `ocr` extra 指定），**不是** `opencv-python`，两个都装会冲突。
 - `paddlex[ocr]`（不是 `[ocr-core]`）：图片/扫描件路线的 PP-StructureV3 依赖门禁要完整 ocr extra；ocr-core 只够 PDF 文本层路线的 OCR 文字识别。
 - 上传走 base64 JSON，所以不需要 `python-multipart`；Starlette 1.x 的静态文件也不需要 `aiofiles`。
@@ -151,7 +153,8 @@ Qoder PAT 用于规则生成，不会自动成为 `smart_extract` / v3 的 OpenA
 
 ```
 c1_structure/
-├── requirements.txt           独立部署依赖（实测版本锁定）
+├── requirements-cpu.txt       部署依赖·CPU 版（paddlepaddle 3.2.0）
+├── requirements-gpu.txt       部署依赖·GPU 版（paddlepaddle-gpu 3.2.0 / CUDA 12.6）
 ├── check_env.py               部署自检：缺包 / 目录 / 模型缓存 / 平台库
 ├── config.py                  唯一配置源：模型 / DPI / 阈值 / 路径 / 环境变量
 ├── params.py                  调试参数 schema（顺序=优先级）+ 校验 + 快照

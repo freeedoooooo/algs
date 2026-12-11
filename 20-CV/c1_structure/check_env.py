@@ -5,7 +5,7 @@ c1_structure/check_env.py — 独立部署自检（只读，不加载任何模�
     cd c1_structure && python check_env.py
 
 检查四件事：
-    1) requirements.txt 里的包能否 import、装的是哪个版本
+    1) requirements-cpu.txt / requirements-gpu.txt 里的包能否 import、装的是哪个版本
     2) logs/ data/ tmp/ 是否存在且可写（业务数据全在 DB，无持久 input/output）
     3) PaddleX 官方模型缓存是否就绪（没有→首次处理会联网下载）
     4) 平台库（MySQL）连通性 —— 必选项（DB 唯一事实源），连不上即 FAIL
