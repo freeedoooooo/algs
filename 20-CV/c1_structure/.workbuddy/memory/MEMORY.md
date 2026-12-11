@@ -7,6 +7,6 @@
 
 ## 环境与红线
 - 8765 是用户自起常服：不启停、不动。8799 临时服务验完即停，8797 断库模拟。
-- 本项目必须用 `D:/miniforge3/envs/paddle/python.exe`（3.10.9）运行；系统 `python`（3.13）没有项目依赖。
+- 本项目依赖环境在 `C:/ProgramData/miniforge3/envs/paddle-gpu/python.exe`（paddle 3.2 + CUDA 可用 + pdfplumber/pymupdf/pymysql 齐全）；`envs/paddle` 与 `envs/paddle_doc` 缺 pdfplumber，系统 `python`（3.13）无项目依赖。历史记录里的 `D:/miniforge3/...` 路径已失效（2026-12-11 核实）。
 - 抽取 A 期：三段 JSON 零迁移、`spec_version=2` 分流、老规则 golden 逐字段相等、records 信封不变、校验只写 review.reason、8765 不动。
 - 用户明确偏好（2026-12-03）：修历史数据/契约断裂要"根治"，不要在产品代码里加运行时兼容兜底/脏分支；历史数据修复走一次性迁移/回填脚本，接口契约一次性改对。

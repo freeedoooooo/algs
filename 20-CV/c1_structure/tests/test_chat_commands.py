@@ -172,7 +172,8 @@ class ChatCommandApiTests(unittest.TestCase):
             result = asyncio.run(app.api_chat_execute(_Request({
                 'file_id': 27, 'action': {'action': 'extract_natural',
                                           'prompt': prompt}})))
-        automatic.launch_existing.assert_called_once_with(27, {'description': prompt})
+        automatic.launch_existing.assert_called_once_with(
+            27, {'description': prompt}, chat_thread_id=None)
         service.reparse.assert_not_called()
         self.assertTrue(result['background'])
 
@@ -186,7 +187,7 @@ class ChatCommandApiTests(unittest.TestCase):
             list_extract_results=mock.Mock(
                 side_effect=lambda doc_id: current['results']))
 
-        def _launch(file_id, intent):
+        def _launch(file_id, intent, chat_thread_id=None):
             current['results'] = []
             return {'ok': True}
 
@@ -205,7 +206,7 @@ class ChatCommandApiTests(unittest.TestCase):
                 'action': {'action': 'extract_natural', 'prompt': prompt}})))
         self.assertTrue(result['background'])
         automatic.launch_existing.assert_called_once_with(
-            27, {'description': prompt})
+            27, {'description': prompt}, chat_thread_id=9)
         self.assertEqual((9, 27, None), chat_store.update_thread.call_args.args)
 
     def test_execute_keeps_valid_selected_result(self):

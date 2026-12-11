@@ -38,7 +38,8 @@ def launch(paths, params, warns, ctx, intent, *, rule_generator=None):
             params={k: v for k, v in params.items() if not k.startswith('_')},
             warnings=warns, logs=[], progress=0, stage='auto',
             rule=None, file_id=doc_id,
-            task_id=doc_id, test_mode=False, extract_results=[], clarification=None)
+            task_id=doc_id, test_mode=False, extract_results=[], clarification=None,
+            chat_thread_id=None)
     log.stage('auto', '资料 {} · 自动处理开始（需求：{}）'.format(
         doc_id, description[:80]),
               event='auto_start', file_id=doc_id, files=len(paths),
@@ -53,7 +54,7 @@ def launch(paths, params, warns, ctx, intent, *, rule_generator=None):
             'task_id': doc_id, 'warnings': warns}
 
 
-def launch_existing(file_id, intent):
+def launch_existing(file_id, intent, *, chat_thread_id=None):
     """复用已有解析产物，按自然语言需求生成规则并抽取。"""
     intent = load_planner.normalize_intent(intent)
     description = str(intent.get('description') or intent.get('prompt') or '').strip()
@@ -81,7 +82,8 @@ def launch_existing(file_id, intent):
             running=True, ready=False, error=None, steps=[], cases=[],
             started=time.time(), elapsed=0, params={}, warnings=[], logs=[],
             progress=5, stage='extract', rule=None, file_id=doc_id,
-            task_id=doc_id, test_mode=False, extract_results=[], clarification=None)
+            task_id=doc_id, test_mode=False, extract_results=[], clarification=None,
+            chat_thread_id=chat_thread_id)
     # TaskLog 的回调 service._on_log 会再次获取 service.LOCK（普通 Lock 不可重入），
     # 因此所有日志发射必须在锁外，否则第二次抽取清旧结果时请求线程会死锁。
     try:
@@ -105,7 +107,7 @@ def launch_existing(file_id, intent):
         # 状态已在锁内置为 running，启动失败必须复位，避免页面永远卡在“处理中”。
         with service.LOCK:
             service.STATE.update(running=False, ready=False, stage='error',
-                                 error=str(exc))
+                                 error=str(exc), chat_thread_id=None)
         logger.exception('event=existing_extract_launch_failed file_id=%s', doc_id)
         raise
     return {'ok': True, 'count': 1, 'file_id': doc_id,
@@ -503,12 +505,46 @@ def _finish(stage, error, message):
                                            - (service.STATE['started']
                                               or time.time()), 1),
                              progress=100, stage=stage)
+        # 终态快照：回写会话要读 chat_thread_id，必须在锁内取样，避免并发任务覆盖。
+        terminal = {
+            'chat_thread_id': service.STATE.get('chat_thread_id'),
+            'file_id': service.STATE.get('file_id'),
+        }
     if message:
         service.step(message, level='info' if error is None else 'error',
                      stage=stage)
     level = logging.INFO if error is None else logging.ERROR
     logger.log(level,
                'event=auto_finish file_id=%s stage=%s elapsed_ms=%d error_type=%s',
-               service.STATE.get('file_id'), stage,
+               terminal['file_id'], stage,
                int((time.time() - (service.STATE.get('started') or time.time())) * 1000),
                type(error).__name__ if isinstance(error, Exception) else '-')
+    # 聊天触发的抽取：把「没有结果 / 失败 / 需澄清」的终态显式写回会话，
+    # 否则聊天里只有一句“正在生成规则并抽取”，前端轮询结束也不弹提示 → 看起来像卡住。
+    if terminal['chat_thread_id'] and stage in _TERMINAL_CHAT_STAGES:
+        _post_terminal_chat(terminal['chat_thread_id'], terminal['file_id'],
+                            stage, error, message)
+
+
+# 这些终态对用户而言都是「没拿到数据」，需要在会话里给出明确回执；
+# ready / results_ready 已有结果卡片，不重复刷消息。
+_TERMINAL_CHAT_STAGES = ('rule_empty', 'error', 'clarification')
+
+
+def _post_terminal_chat(thread_id, doc_id, stage, error, message):
+    """把后台抽取终态写成一条助手消息；失败不影响主流程。"""
+    text = {
+        'rule_empty': '本次抽取未能产出数据：规则生成为空，请检查需求描述或改用 live 模式后重试。',
+        'error': '本次抽取失败：{}'.format(message or error or '未知错误'),
+        'clarification': message or '需要您确认抽取目标后再继续。',
+    }.get(stage, message or '抽取已完成，但没有可展示的结果。')
+    try:
+        catalog.chat.add_message(
+            thread_id, 'assistant', text, 'result',
+            {'stage': stage, 'file_id': doc_id}, doc_id=doc_id)
+        logger.info('event=chat_terminal_posted thread_id=%s file_id=%s stage=%s',
+                    thread_id, doc_id, stage)
+    except Exception as exc:
+        # 会话回执是体验增强，不能反过来让后台抽取报失败。
+        logger.warning('event=chat_terminal_post_failed thread_id=%s stage=%s '
+                       'error_type=%s', thread_id, stage, type(exc).__name__)

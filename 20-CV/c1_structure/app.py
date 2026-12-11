@@ -1063,7 +1063,7 @@ def _chat_plan(file_id, result_id, action):
         result_id, datasource_code=intent.get('datasource_code'), table_intent=intent)
 
 
-def _execute_chat_action(action, context, confirmed):
+def _execute_chat_action(action, context, confirmed, chat_thread_id=None):
     name = action['action']
     file_id = context['file_id']
     result_id = action.get('result_id') or context.get('selected_result_id')
@@ -1077,7 +1077,7 @@ def _execute_chat_action(action, context, confirmed):
         if not prompt:
             raise store_errors.BadRequest('请描述需要抽取的内容')
         data = _load('auto_service').launch_existing(
-            file_id, {'description': prompt})
+            file_id, {'description': prompt}, chat_thread_id=chat_thread_id)
         return {'ok': True, 'action': action, 'data': data, 'background': True,
                 'message': '已复用当前资料的解析产物，正在生成规则并抽取。'}
     if name == 'show_results':
@@ -1209,7 +1209,8 @@ async def api_chat_execute(request: Request):
     context = await run_in_threadpool(
         _chat_context, file_id, action.get('result_id') or body.get('selected_result_id'))
     result = await run_in_threadpool(
-        _execute_chat_action, action, context, body.get('confirmed') is True)
+        _execute_chat_action, action, context, body.get('confirmed') is True,
+        thread['id'] if thread else None)
     logger.info('event=chat_execute file_id=%s result_id=%s action=%s confirmed=%s elapsed_ms=%d',
                 file_id, action.get('result_id'), action.get('action'),
                 body.get('confirmed') is True,

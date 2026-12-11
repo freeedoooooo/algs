@@ -645,6 +645,13 @@
         selectResult(latest);
         openChatDrawer(previewUrl,previewTitle);
       }else{
+        // 后台任务失败/空结果时 error 可能为空（如 rule_empty），必须显式回执，
+        // 否则对话里只剩“正在生成方案并抽取”，用户以为一直卡在处理中。
+        var terminalStages=['rule_empty','clarification'];
+        if(terminalStages.indexOf(status.stage)>=0){
+          var reason=(status.steps||[]).slice(-1)[0]||'本次处理没有产出结果';
+          addMessage('assistant','<div class="result-box err">'+escHtml(reason)+'</div>');
+        }
         stateBadge(list.length?'抽取完成，请选择结果':'抽取完成，无结果',list.length?'green':'yellow');
         setBusy(false);scrollBottom();
       }

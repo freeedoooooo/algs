@@ -67,9 +67,9 @@ class LoggingTests(unittest.TestCase):
                     if h.name == logging_config._HANDLER_NAME]
         self.assertIs(logger, again)
         self.assertEqual(1, len(handlers))
-        self.assertEqual(logging_config._FORMAT,
+        self.assertEqual(logging_config._CONSOLE_FORMAT,
                          handlers[0].formatter._fmt)
-        self.assertIn('%(request_id)s', logging_config._FORMAT)
+        self.assertIn('%(request_id)', logging_config._CONSOLE_FORMAT)
         self.assertEqual([], logging.getLogger('uvicorn.access').handlers)
         # 三级累积分流：info/warn/error 各一个按天滚动 handler
         by_name = {h.name: h for h in logger.handlers}

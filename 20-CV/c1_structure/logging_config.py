@@ -17,8 +17,13 @@ from logging.handlers import TimedRotatingFileHandler
 
 from . import config
 
+# 文件 handler 沿用历史 | 分隔格式，保证既有日志分析口径不变。
 _FORMAT = ('%(asctime)s | %(levelname)-8s | %(request_id)s | '
            '%(name)s | %(message)s')
+# 控制台走 Spring Boot 风格定宽列：毫秒时间 + 右对齐 5 位级别 + --- +
+# 截断的 request_id + 截断的 logger + ' : ' + 正文，靠定宽对齐消息起点。
+_CONSOLE_FORMAT = ('%(asctime)s.%(msecs)03d %(levelname)5s --- '
+                   '[%(request_id)-12.12s] %(name)-42.42s : %(message)s')
 _DATEFMT = '%Y-%m-%d %H:%M:%S'
 _HANDLER_NAME = 'c1-structure-console'
 # 控制台彩色输出；C1_LOG_COLOR=0 可关闭（日志分流文件始终不带颜色码）。
@@ -32,53 +37,62 @@ _LEVEL_FILES = (
 )
 _FILE_HANDLER_NAME = _LEVEL_FILES[0][2]  # 兼容历史引用：默认文件 handler = info
 _UVICORN_LOGGERS = ('uvicorn', 'uvicorn.error')
+
+
 class ConsoleFormatter(logging.Formatter):
-    """Spring Boot 风格控制台着色：时间/来源淡色，级别与消息按级别着色。"""
+    """Spring Boot 风格控制台：定宽列对齐，只有级别/标签 token 着色，正文默认色。"""
 
     _DIM = '\033[90m'
     _RESET = '\033[0m'
-    # Spring Boot 默认配色：DEBUG 蓝 / INFO 绿 / WARN 黄 / ERROR 红。
+    # Spring Boot 默认配色：DEBUG 蓝 / INFO 绿 / WARN 黄 / ERROR 红 / CRITICAL 紫。
     _LEVEL_COLORS = {
         'DEBUG': '\033[34m', 'INFO': '\033[32m', 'WARNING': '\033[33m',
         'ERROR': '\033[31m', 'CRITICAL': '\033[35m',
     }
-    # 任务日志的自定义级别标签：OK 绿 / STAGE 紫 / WARN 黄 / ERROR 亮红。
+    # 任务日志的自定义级别 token：OK 绿 / STAGE 紫 / INFO 青 / WARN 黄 / ERROR 亮红。
     _TASK_COLORS = {
         'DEBUG': '\033[90m', 'INFO': '\033[36m', 'OK': '\033[32m',
         'STAGE': '\033[35m', 'WARN': '\033[33m', 'ERROR': '\033[91m',
         'CRITICAL': '\033[95m',
     }
-    _LEVEL_RE = re.compile(r'\| (DEBUG|INFO|WARNING|ERROR|CRITICAL)(\s*)\|')
+    # Spring 用 WARN/FATAL 而非 Python 的 WARNING/CRITICAL，保证 5 列定宽。
+    _LEVEL_ABBR = {'WARNING': 'WARN', 'CRITICAL': 'FATAL'}
+    # 消息起点：定宽 logger 后的 ' : '；级别右对齐到 5 列。
+    _MESSAGE_SEP = ' : '
+    _LEVEL_WIDTH = 5
+    _RID_WIDTH = 12
+    _NAME_WIDTH = 42
 
     @staticmethod
     def _paint(text, color):
         return '{}{}{}'.format(color, text, ConsoleFormatter._RESET) if color else text
 
     def format(self, record):
-        text = super().format(record)  # 文件 handler 不受影响，无 ANSI 码
-        match = _TAG_RE.search(text)
-        tag = match.group(1).strip() if match else None
-        level_color = self._LEVEL_COLORS.get(record.levelname, '')
-        if tag in ('WARN', 'ERROR', 'CRITICAL'):
-            level_color = self._TASK_COLORS[tag]
-        text = re.sub(
-            r'^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}',
-            lambda m: self._paint(m.group(0), self._DIM), text, count=1)
-        text = self._LEVEL_RE.sub(
-            lambda m: '| ' + self._paint(m.group(1), level_color)
-            + m.group(2) + ' |', text, count=1)
-        text = re.sub(
-            r'\| ([A-Za-z_][\w.]*) \|',
-            lambda m: '| ' + self._paint(m.group(1), self._DIM) + ' |',
-            text, count=1)
-        if tag:
-            # 前面的替换改变了偏移，消息起点需重新定位。
-            found = _TAG_RE.search(text)
-            if found:
-                text = (text[:found.start()]
-                        + self._paint(text[found.start():],
-                                      self._TASK_COLORS.get(tag, '')))
-        return text
+        # 直接按字段拼定宽列，不用正则在已格式化文本上替换（避免偏移漂移）。
+        timestamp = '{}.{:03d}'.format(
+            self.formatTime(record, _DATEFMT), int(record.msecs))
+        level = self._LEVEL_ABBR.get(
+            record.levelname, record.levelname).rjust(self._LEVEL_WIDTH)
+        rid = str(getattr(record, 'request_id', None) or '-')[:self._RID_WIDTH]
+        name = record.name[-self._NAME_WIDTH:]
+        colored_head = ' '.join([
+            self._paint(timestamp, self._DIM),
+            self._paint(level, self._LEVEL_COLORS.get(record.levelname, '')),
+            self._paint('---', self._DIM),
+            self._paint('[{}]'.format(rid.ljust(self._RID_WIDTH)), self._DIM),
+            self._paint(name.ljust(self._NAME_WIDTH), self._DIM),
+        ])
+        message = record.getMessage()
+        if record.exc_info:
+            message += '\n' + self.formatException(record.exc_info)
+        if record.stack_info:
+            message += '\n' + self.formatStack(record.stack_info)
+        # 只给消息里的业务标签 token 上色，正文和后续字段保持默认色。
+        colored_message = _TAG_RE.sub(
+            lambda m: self._paint(m.group(0),
+                                  self._TASK_COLORS.get(m.group(1).strip(), '')),
+            message)
+        return colored_head + self._MESSAGE_SEP + colored_message
 
 
 _request_id = ContextVar('c1_structure_request_id', default='-')
@@ -149,8 +163,9 @@ def configure_logging():
     if not any(h.name == _HANDLER_NAME for h in logger.handlers):
         handler = logging.StreamHandler()
         handler.name = _HANDLER_NAME
-        handler.setFormatter(ConsoleFormatter(_FORMAT, _DATEFMT)
-                             if _COLOR_ON else logging.Formatter(_FORMAT, _DATEFMT))
+        handler.setFormatter(ConsoleFormatter(_CONSOLE_FORMAT, _DATEFMT)
+                             if _COLOR_ON
+                             else logging.Formatter(_CONSOLE_FORMAT, _DATEFMT))
         _attach_context_filter(handler)
         logger.addHandler(handler)
     file_handlers = []
@@ -200,7 +215,7 @@ def uvicorn_log_config():
         'formatters': {
             'standard': {'format': _FORMAT, 'datefmt': _DATEFMT},
             'console': {'()': __name__ + '.ConsoleFormatter',
-                        'format': _FORMAT, 'datefmt': _DATEFMT},
+                        'format': _CONSOLE_FORMAT, 'datefmt': _DATEFMT},
         },
         'filters': {
             'request_context': {

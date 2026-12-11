@@ -1,5 +1,6 @@
 """P1：两阶段生成（plan → build）——规划先行、注入阶段2、失败可降级。"""
 import logging
+import re
 import unittest
 from unittest import mock
 
@@ -352,16 +353,44 @@ class LogLevelAndColorTest(unittest.TestCase):
         for name in ('file_info', 'file_warn', 'file_error'):
             self.assertEqual('standard', cfg['handlers'][name]['formatter'])
 
-    def test_console_formatter_colors_by_task_tag(self):
+    def test_console_formatter_colors_only_level_and_task_tag(self):
         formatter = logging_config.ConsoleFormatter(
-            '%(asctime)s | %(levelname)-8s | %(name)s | %(message)s')
+            logging_config._CONSOLE_FORMAT, logging_config._DATEFMT)
         record = logging.LogRecord(
-            'x', logging.INFO, __file__, 1,
+            'c1_structure.tasklog', logging.INFO, __file__, 1,
             '[doc_41] [WARN ] [rule] 最终选表 s2', (), None)
         text = formatter.format(record)
-        self.assertIn('\033[90m', text)  # 时间戳淡色
-        self.assertIn('\033[33m', text)  # WARN 消息黄色
-        self.assertTrue(text.endswith('\033[0m'))
+        self.assertIn('\033[90m', text)  # 时间戳/来源淡色
+        self.assertIn('\033[32m INFO\033[0m', text)  # 级别 token 绿色
+        self.assertIn('\033[33m[WARN ]\033[0m', text)  # 只有标签 token 黄色
+        self.assertTrue(text.endswith('[WARN ]\033[0m [rule] 最终选表 s2'))
+
+    def test_console_formatter_aligns_message_start(self):
+        formatter = logging_config.ConsoleFormatter(
+            logging_config._CONSOLE_FORMAT, logging_config._DATEFMT)
+        rec = logging.LogRecord(
+            'c1_structure.app', logging.WARNING, __file__, 1, '第一条', (), None)
+        rec.request_id = 'a' * 24
+        long_line = formatter.format(rec)
+        rec.request_id = '-'
+        rec.name = 'c1_structure.a.very.long.logger.name.that.exceeds.width.limit'
+        short_line = formatter.format(rec)
+        for line in (long_line, short_line):
+            plain = re.sub(r'\033\[[0-9;]*m', '', line)
+            self.assertIn('WARN --- ', plain)
+            self.assertIn(' : ', plain)
+        # 消息起点都落在同一个 ' : ' 分隔处（定宽列长度一致）。
+        self.assertEqual(long_line.index(' : '), short_line.index(' : '))
+
+    def test_console_formatter_abbreviates_warning_and_critical(self):
+        formatter = logging_config.ConsoleFormatter(
+            logging_config._CONSOLE_FORMAT, logging_config._DATEFMT)
+        for level, abbr in ((logging.WARNING, 'WARN'),
+                            (logging.CRITICAL, 'FATAL')):
+            rec = logging.LogRecord('x', level, __file__, 1, 'm', (), None)
+            plain = re.sub(r'\033\[[0-9;]*m', '', formatter.format(rec))
+            self.assertIn(' {} --- '.format(abbr), plain)
+            self.assertNotIn(' {} --- '.format(logging.getLevelName(level)), plain)
 
 
 class TaskLogWrapTest(unittest.TestCase):

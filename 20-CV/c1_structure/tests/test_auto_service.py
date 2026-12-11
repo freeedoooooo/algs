@@ -609,5 +609,51 @@ class SingleRulePerExtractionTest(unittest.TestCase):
              'targets': [{'name': 'A'}, {'name': 'B'}]}))
 
 
+class TerminalChatReceiptTests(unittest.TestCase):
+    """后台抽取的失败/空结果终态要显式回写会话，避免聊天端看起来卡住。"""
+
+    def setUp(self):
+        self.state = patch.dict(auto_service.service.STATE, {
+            'running': True, 'started': 1, 'file_id': 42,
+            'chat_thread_id': 18, 'extract_results': []})
+        self.state.start()
+        self.addCleanup(self.state.stop)
+
+    def test_rule_empty_posts_assistant_message(self):
+        with patch.object(auto_service.catalog.chat, 'add_message') as add:
+            auto_service._finish('rule_empty', None,
+                                 '规则生成为空占位；自动处理需要 live 模式或有效规则')
+        add.assert_called_once()
+        args, kwargs = add.call_args
+        self.assertEqual((18, 'assistant'), args[:2])
+        self.assertIn('未能产出数据', args[2])
+        self.assertEqual('rule_empty', args[4]['stage'])
+        self.assertEqual(42, kwargs['doc_id'])
+
+    def test_error_posts_failure_reason(self):
+        with patch.object(auto_service.catalog.chat, 'add_message') as add:
+            auto_service._finish('error', RuntimeError('boom'), '抽取失败：boom')
+        add.assert_called_once()
+        self.assertIn('抽取失败', add.call_args[0][2])
+
+    def test_ready_stage_does_not_post_duplicate(self):
+        with patch.object(auto_service.catalog.chat, 'add_message') as add:
+            auto_service._finish('ready', None, '已生成1个抽取结果')
+        add.assert_not_called()
+
+    def test_non_chat_launch_does_not_post(self):
+        with patch.dict(auto_service.service.STATE, {'chat_thread_id': None}):
+            with patch.object(auto_service.catalog.chat, 'add_message') as add:
+                auto_service._finish('rule_empty', None, '占位')
+        add.assert_not_called()
+
+    def test_chat_write_failure_does_not_break_finish(self):
+        with patch.object(auto_service.catalog.chat, 'add_message',
+                          side_effect=RuntimeError('db down')):
+            auto_service._finish('rule_empty', None, '占位')
+        self.assertFalse(auto_service.service.STATE['running'])
+        self.assertEqual('rule_empty', auto_service.service.STATE['stage'])
+
+
 if __name__ == '__main__':
     unittest.main()

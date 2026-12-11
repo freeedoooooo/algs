@@ -37,7 +37,7 @@ STATE = {
     'params': {}, 'warnings': [],
     'logs': [], 'progress': 0, 'stage': '',
     'rule': None, 'file_id': None, 'task_id': None,
-    'extract_results': [],
+    'extract_results': [], 'chat_thread_id': None,
 }
 LOCK = threading.Lock()
 
