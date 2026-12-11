@@ -32,7 +32,7 @@ def _default_model_tier():
     det = (config.DET_MODEL or '').lower()
     ver = 'v5' if 'v5' in det else 'v4'
     size = 'server' if 'server' in det else 'mobile'
-    tier = 'PP-{}-{}'.format(ver, size)
+    tier = 'PP-OCR{}-{}'.format(ver, size)
     return tier if tier in MODEL_OPTIONS else MODEL_OPTIONS[0]
 
 
@@ -42,7 +42,7 @@ SCHEMA = [
          default=_default_model_tier(), options=MODEL_OPTIONS,
          order=0, group='⓪ 模型', hidden=True,
          help='记录本次使用的识别模型档位到报告参数快照，便于追溯。\n'
-              '默认档位跟随服务当前配置（PP-OCRv4-mobile）。\n'
+              '默认档位跟随服务当前配置。\n'
               '注意：实际识别引擎使用服务配置的模型，切换档位不会改变引擎行为。'),
     dict(key='page', label='PDF 页码', type='str', default='',
          order=1, group='① 页面范围',

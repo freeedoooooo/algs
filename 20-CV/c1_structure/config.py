@@ -66,10 +66,13 @@ MAX_FILE_MB = int(os.getenv('C1_STRUCTURE_MAX_FILE_MB', '20'))
 WARMUP_ON_START = os.getenv('C1_STRUCTURE_WARMUP', '1') == '1'
 
 # ---- 模型与识别 ----
-# OCR 识别模型档位：GPU 环境用 v5 server（精度更高，缓存已预置）。
-# CPU/端侧部署可改回 PP-OCRv4_mobile_det / PP-OCRv4_mobile_rec。
-DET_MODEL = 'PP-OCRv5_server_det'
-REC_MODEL = 'PP-OCRv5_server_rec'
+# OCR 识别模型档位：当前用最新 mobile（v5 mobile，速度优先）。
+# 手动切回 GPU 高精度 server：注释下面两行 mobile，取消再下面两行 server 注释。
+# 注意：v5 mobile 首次运行会按需联网下载到 ~/.paddlex/official_models。
+DET_MODEL = 'PP-OCRv5_mobile_det'
+REC_MODEL = 'PP-OCRv5_mobile_rec'
+# DET_MODEL = 'PP-OCRv5_server_det'
+# REC_MODEL = 'PP-OCRv5_server_rec'
 PDF_DPI = 110
 # 多页 PDF 逐页并行解析的线程数（仅多页 PDF 生效，单页/图片/CSV 不受影响）。
 # 每页渲染+pdfplumber 是 CPU 密集且彼此无共享状态；模型页由 ppstruct 内部锁串行。
