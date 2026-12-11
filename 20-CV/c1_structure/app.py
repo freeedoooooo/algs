@@ -37,6 +37,7 @@ import os
 import re
 import sys
 import tempfile
+import threading
 import time
 import uuid
 from contextlib import asynccontextmanager
@@ -78,13 +79,52 @@ from fastapi.responses import (HTMLResponse, JSONResponse, FileResponse,
 from fastapi.staticfiles import StaticFiles
 
 
+def _do_warmup(engines, log=None):
+    """按清单预热模型并逐项打点；逐项独立，单项失败不影响其余槽位。"""
+    log = log if log is not None else logger
+    # 清单驱动：真实模型名取自 config，改档位后日志自动跟随，不会漂移。
+    models = '{}+{}'.format(config.DET_MODEL, config.REC_MODEL)
+    items = (
+        # (可读名, 用途, 构造函数)
+        ('OCR', '文字检测与识别', lambda: engines.ocr()),
+        ('PPStructureV3_unwarp_on',
+         '版面/表格/文字+方向分类+UVDoc矫正', lambda: engines.structure(True)),
+        ('PPStructureV3_unwarp_off',
+         '版面/表格/文字+无预处理', lambda: engines.structure(False)),
+    )
+    log.info('event=model_warmup_start count=%d', len(items))
+    for idx, (name, role, _) in enumerate(items, 1):
+        log.info('event=model_warmup_plan index=%d name=%s models=%s role=%s',
+                 idx, name, models, role)
+    total_started = time.perf_counter()
+    failed = 0
+    for name, _role, build in items:
+        started = time.perf_counter()
+        try:
+            build()
+        except Exception as exc:
+            failed += 1
+            log.warning('event=model_warmup_item name=%s status=failed '
+                        'error_type=%s elapsed_ms=%d',
+                        name, type(exc).__name__,
+                        int((time.perf_counter() - started) * 1000))
+        else:
+            # 耗时行用 warning，方便在 info.log 里一眼看到。
+            log.warning('event=model_warmup_item name=%s status=ok elapsed_ms=%d',
+                        name, int((time.perf_counter() - started) * 1000))
+    log.warning('event=model_warmup_complete total_ms=%d items=%d failed=%d',
+                int((time.perf_counter() - total_started) * 1000), len(items), failed)
+
+
 @asynccontextmanager
 async def lifespan(_app):
     """
-    默认在 lifespan 里同步预热模型（OCR + structure 两个 use_unwarp 槽位），
-    避免第一个请求等 20~40s；代价是启动慢约 1 分钟、内存常驻。
-    设 C1_STRUCTURE_WARMUP=0 可关闭，恢复懒加载（启动约 0.5s）。
-    预热期间服务不接收请求（uvicorn 等 lifespan 结束才 listen），无并发冲突。
+    默认后台预热模型（OCR + structure 两个 use_unwarp 槽位），避免首个
+    模型请求等 20~40s。预热放进独立守护线程，lifespan 立即 yield →
+    uvicorn 立刻 listen，首页 /healthz /上传页不等模型即可访问；
+    预热未完成时到来的模型请求会阻塞在 engines 的锁上，等预热好的单例，
+    不会重复构造（无并发冲突、无 OOM）。
+    设 C1_STRUCTURE_WARMUP=0 可关闭，恢复纯懒加载（首次模型构造慢）。
     两种启动方式（app.py / uvicorn app:app）都生效。
     """
     try:
@@ -96,12 +136,11 @@ async def lifespan(_app):
         logger.info('event=startup_default_datasource_ready')
     if config.WARMUP_ON_START:
         engines = _load('pipeline.engines')
-        engines.ocr()
-        # 两个槽位都要预热：engines._STRUCT 按 use_unwarp(bool) 分开缓存，
-        # 只预热默认 True 时，doc_unwarp=off 的首个扫描页仍会付 20~40s 构造。
-        engines.structure(True)
-        engines.structure(False)
-        logger.info('event=model_warmup_complete')
+
+        # daemon=True：进程退出不等待预热，避免 shutdown 卡住；
+        # engines 的锁保证线程安全，预热失败也不影响后续请求按需重试构造。
+        threading.Thread(target=_do_warmup, args=(engines,),
+                         name='model-warmup', daemon=True).start()
     logger.info('event=app_startup warmup=%s', config.WARMUP_ON_START)
     yield
     logger.info('event=app_shutdown')

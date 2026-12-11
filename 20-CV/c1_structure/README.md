@@ -129,19 +129,21 @@ Qoder PAT 用于规则生成，不会自动成为 `smart_extract` / v3 的 OpenA
 
 容器化时把 `official_models` 缓存打进镜像，`CMD python app.py`、`HEALTHCHECK curl -f http://127.0.0.1:8765/healthz`，并保持 `--workers 1`。
 
-## 模型加载时机（默认启动预热，可关闭）
+## 模型加载时机（web 先 listen，模型后台预热，可关闭）
 
 | 阶段 | 发生了什么 | 耗时 |
 |---|---|---|
 | 服务启动 `import app` | 只有 FastAPI + config，**连 paddleocr 库都不 import**（实测 0.53s） | ~0.5s |
-| lifespan 预热（默认） | `engines.ocr()` + `engines.structure(True)` + `engines.structure(False)`，各构造并跑一次推理；预热期间服务不接收请求 | ~60~70s |
+| lifespan 启动（默认） | 立即 `yield` → uvicorn 开始 listen；首页 / `/healthz` / 上传页随即可用 | 瞬时 |
+| 后台线程预热（默认） | `engines.ocr()` + `engines.structure(True)` + `engines.structure(False)` 各构造并跑一次推理；与 web 服务并行，不阻塞 listen | ~60~70s |
 | 首次上传 → 后台线程动态加载 `pipeline` 包 | 才 import cv2 / pdfplumber / pymupdf / PIL，模型权重已在内存 | 1~3s |
-| 首次 OCR `engines.ocr()` | 命中预热好的单例（关闭预热时才在这里构造 PaddleOCR：20~40s） | 0s |
-| 首次表格 `engines.structure()` | 命中预热好的单例（关闭预热时才在这里构造 PPStructureV3：20~40s） | 0s |
+| 首次 OCR `engines.ocr()` | 命中预热好的单例；若预热未完，阻塞在 `engines` 的锁上等它完成（不重复构造） | 0s / 最多等预热 |
+| 首次表格 `engines.structure()` | 同上，两个 `use_unwarp` 槽位各命中各自单例 | 0s / 最多等预热 |
 | 后续文件 | `_OCR` / `_STRUCT` 模块级单例复用 | 每张几秒 |
 
-- 默认在 FastAPI lifespan 里同步预热，`python app.py` 与 `uvicorn c1_structure.app:app` 都生效；预热期间请求在 TCP 层排队，不报错、无并发冲突。
-- 设 `C1_STRUCTURE_WARMUP=0` 恢复懒加载：包级 import 在后台线程，权重只在第一次真正用到时实例化；解析页、`/healthz`、`/parse-report` 都不会触发模型。
+- 默认预热放进独立守护线程，lifespan 立即 `yield`，`python app.py` 与 `uvicorn c1_structure.app:app` 都生效；重启后 web 立刻可访问，不用再等约 1 分钟。
+- 预热未完成时到来的模型请求会阻塞在 `engines` 的 double-check 锁上，等预热好的单例后直接复用——不会重复构造、不会显存翻倍/OOM；`C1_STRUCTURE_WARMUP=0` 恢复纯懒加载（首次模型构造慢）。
+- 解析页、`/healthz`、`/parse-report` 等不碰模型的接口从 listen 起就可用，无需等模型。
 - **CSV / 有文本层 PDF 完全不加载表格结构模型**（直读 / pdfplumber）；图片 / 扫描件一律单次 PPStructureV3 推理（无网格预筛门槛）。
 - 单例按**进程**缓存，重启会重新加载；`--workers 1` 保证只有一份。
 
