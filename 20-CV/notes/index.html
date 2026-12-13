@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CV 学习笔记 · P0/P1 阶段</title>
+<style>
+:root{--bg:#f7f8fa;--card:#fff;--ink:#1f2430;--ink2:#5b6474;--line:#e3e7ee;--accent:#2563eb;--accent-bg:#eaf1ff;--ok:#0f9d58;--ok-bg:#e6f6ed;--warn:#c77700;--warn-bg:#fff3e0;--code:#f2f4f8;--shadow:0 1px 3px rgba(16,24,40,.06),0 6px 20px rgba(16,24,40,.04)}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1218;--card:#181d26;--ink:#e6eaf2;--ink2:#9aa6b8;--line:#2b3340;--accent:#6ea8fe;--accent-bg:#1b2b45;--ok:#5bd6a0;--ok-bg:#14362a;--warn:#f0b35a;--warn-bg:#3a2c14;--code:#111620;--shadow:0 1px 2px rgba(0,0,0,.4)}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.75 -apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif}
+.wrap{max-width:940px;margin:0 auto;padding:0 20px 80px}
+header{padding:48px 0 26px;border-bottom:1px solid var(--line);margin-bottom:30px}
+.kicker{color:var(--accent);font-weight:600;font-size:13px;letter-spacing:.06em}h1{font-size:32px;margin:8px 0 6px}.sub{color:var(--ink2);font-size:16px;max-width:640px}
+h2{font-size:20px;margin:38px 0 14px}
+.card{display:block;text-decoration:none;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px 22px;margin:14px 0;box-shadow:var(--shadow);transition:border-color .15s,transform .15s}
+.card:hover{border-color:var(--accent);transform:translateY(-2px)}
+.card .top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.card h3{margin:0;font-size:19px}.card .wk{color:var(--accent);font-weight:700;font-size:13px}
+.card p{color:var(--ink2);margin:8px 0 12px}
+.tags{display:flex;flex-wrap:wrap;gap:7px}.tag{font-size:12px;padding:3px 10px;border-radius:16px;background:var(--code);color:var(--ink2)}
+.tag.ok{background:var(--ok-bg);color:var(--ok)}.tag.warn{background:var(--warn-bg);color:var(--warn)}
+.path{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px 22px;margin:18px 0}
+.path svg{width:100%;height:auto;display:block}.cap{color:var(--ink2);font-size:13px;text-align:center;margin-top:8px}
+.note{border-left:3px solid var(--accent);background:var(--accent-bg);border-radius:0 10px 10px 0;padding:12px 18px;margin:14px 0}
+code{font-family:'SFMono-Regular',Consolas,monospace;font-size:.9em;background:var(--code);padding:2px 6px;border-radius:5px}
+.foot{color:var(--ink2);font-size:13px;margin-top:36px;border-top:1px solid var(--line);padding-top:18px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div class="kicker">CV 学习路线 · 阅读视图（派生）</div>
+  <h1>从 OCR 工具到神经网络地基</h1>
+  <div class="sub">这是从 weekly/ 的 MD 笔记派生的网页阅读视图：完整呈现每周内容，难懂处配流程图、可拖动曲线等交互。每周一个自包含 HTML，双击即可离线打开。<b>知识以 MD 为准</b>。</div>
+</header>
+
+<div class="path">
+<svg viewBox="0 0 680 130" role="img" aria-label="学习路径进度">
+  <title>P0 → P1 学习路径</title>
+  <defs><marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5"/></marker></defs>
+  <rect x="30" y="30" width="150" height="54" rx="10" fill="var(--ok-bg)" stroke="var(--ok)"/>
+  <text x="105" y="52" fill="var(--ink)" font-size="14" font-weight="600" text-anchor="middle">P0 · week 1-2</text>
+  <text x="105" y="71" fill="var(--ink2)" font-size="12" text-anchor="middle">OCR 交付起步 · 完成</text>
+  <line x1="180" y1="57" x2="230" y2="57" stroke="var(--ink2)" marker-end="url(#ar)"/>
+  <rect x="232" y="30" width="150" height="54" rx="10" fill="var(--accent-bg)" stroke="var(--accent)" stroke-width="1.5"/>
+  <text x="307" y="52" fill="var(--ink)" font-size="14" font-weight="600" text-anchor="middle">P1 · week 3-4</text>
+  <text x="307" y="71" fill="var(--ink2)" font-size="12" text-anchor="middle">DL 地基 · 进行中</text>
+  <line x1="382" y1="57" x2="432" y2="57" stroke="var(--ink2)" marker-end="url(#ar)"/>
+  <rect x="434" y="30" width="216" height="54" rx="10" fill="var(--code)" stroke="var(--line)"/>
+  <text x="542" y="52" fill="var(--ink2)" font-size="14" text-anchor="middle">P2 · week 10-16</text>
+  <text x="542" y="71" fill="var(--ink2)" font-size="12" text-anchor="middle">复杂 OCR 载具 · 未开始</text>
+  <text x="340" y="115" fill="var(--ink2)" font-size="12" text-anchor="middle">当前位置：week-03 收尾（九题判卷）→ 下一步 week-04 手写两层神经网络</text>
+</svg>
+<div class="cap">当前进度：P0 已完成，P1 地基进行中</div>
+</div>
+
+<h2>按周阅读</h2>
+<a class="card" href="week-01/index.html">
+  <div class="top"><h3>第 1 周 · 环境 + PaddleOCR 跑通</h3><span class="wk">P0</span></div>
+  <p>三层架构、OCR=检测+识别、包管理三规矩、PDF 文本层分流决策树、CropBox 陷阱、表格分层兜底、输出隔离与页码规范。</p>
+  <div class="tags"><span class="tag ok">已跑通</span><span class="tag">流程图 2 张</span><span class="tag">对比表 5 张</span></div>
+</a>
+<a class="card" href="week-02/index.html">
+  <div class="top"><h3>第 2 周 · 批量压测 + bad case 库</h3><span class="wk">P0 收尾</span></div>
+  <p>压测矩阵（它怕什么/不怕什么）、三个关键观察、case_naming 命名规则、表格提取范围两次纠正的来龙去脉、单元格坐标回溯、表格专项 case 20~28。</p>
+  <div class="tags"><span class="tag ok">25 case</span><span class="tag warn">两次纠正</span><span class="tag">时间线</span></div>
+</a>
+<a class="card" href="week-03/index.html">
+  <div class="top"><h3>第 3 周 · 从线性回归到 softmax 回归</h3><span class="wk">P1-A</span></div>
+  <p>五站图全局地图、one-hot × softmax 配对翻译器（可交互）、softmax 四步算术（可改分数）、−log 罚分曲线（可拖动）、dZ 正负号、实测数据、九题自测、通向 week-04。</p>
+  <div class="tags"><span class="tag ok">环境就绪</span><span class="tag ok">9/9 概念</span><span class="tag warn">判卷待完成</span><span class="tag">交互 4 处</span></div>
+</a>
+
+<div class="note"><b>真相源在 MD</b>　所有知识点、公式、结论都在 <code>weekly/week-0X/notes.md</code> 记录和维护（单一可维护版本）。本目录的 HTML 是由 AI 从 MD <b>派生</b>的阅读/练习视图，不手工维护两份；MD 变更后按 <a href="README.md" style="color:var(--accent)">notes/README.md</a> 规则重新生成。一句话：<b>HTML 是更好的练习载体，Markdown 是更好的知识载体</b>——记录一次，导出两种视图。</div>
+
+<div class="foot">CV 学习笔记 · 每周一个自包含 HTML（无外部依赖，可离线打开、可单独拷走）· 主题随系统深浅色自动切换</div>
+</div>
+</body>
+</html>

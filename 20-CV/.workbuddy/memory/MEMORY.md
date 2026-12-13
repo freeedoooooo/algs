@@ -2,12 +2,13 @@
 
 ## 协作与环境
 - 审阅方式：用户**不要**自绘 diff/UI 组件，也不要大段纯文本 diff；改动直接落工作区，用户用 IDE 的 git diff 看。助手只需简述改了哪些文件、做什么、验证结果。
-- 环境：`paddle`（`D:\miniforge3\envs\paddle`，Python 3.10.9）；实跑用该环境 python.exe。用户偏好自己执行安装/运行命令，助手只做轻量验证；**例外**：用户明确说「重跑一下」时代跑完整流水线。
+- 环境：原 `D:\miniforge3\envs\paddle` 已不存在；现用 `D:\miniforge3\envs\paddle-cpu`（Python 3.10.9，torch 2.14.1+cpu / torchvision 0.29.2 / numpy 2.2.6 / matplotlib 3.10.9，paddlepaddle 已装）。week-03 及之后的学习脚本实跑用此环境 python.exe。用户偏好自己执行安装/运行命令，助手只做轻量验证；**例外**：用户明确说「重跑一下」时代跑完整流水线。
 - 输入统一 `input/`，产物统一 `output/`；脚本配置区放文件顶部。
 - 输出隔离：`output/<脚本名>/<输入名去后缀>/` 两层；中间页图放 `pages/`、`_tmp_pages/` 子目录，跑完保留供核对，重跑该 case 先清旧图再生成。每个 case 目录自包含（留 `source.<ext>` 副本）。
 - 批量脚本一次跑完 `input/` 全部 case，不让用户改输入路径。
 - 页码基准 **1 起**，与 PDF 阅读器一致：`enumerate(...,1)`，禁止 `i+1` 换算；重跑先清旧编号文件。
 - 周笔记收敛单文件 `notes.md`，清理原文前确认已被 git 跟踪、主笔记自包含、全仓无其它引用。
+- **MD→HTML 派生流水线（12-12 建站、12-13 按用户原则重定位）**：`notes/` 与 `weekly/` 平级，`notes/index.html` 总入口 + `notes/week-01|02|03/index.html` 每周一个**单文件自包含 HTML**（内联 CSS/JS、SVG、无外部依赖、离线可开、深浅主题自适应）。**用户拍板的定位**：MD 是真相源（所有知识/公式/结论只在 `weekly/week-0X/notes.md` 维护），HTML 是 AI 从 MD 派生的完整阅读/练习视图——**HTML 可以完整**，但不当第二份手工维护，MD 变更即按 `notes/README.md` 规则重新生成，避免双份漂移。交互只加在"需反复练"的主题（week-03 的 one-hot×softmax 配对、softmax 四步算术、−log 罚分曲线拖动、dZ 正负、九题自测）；week-01/02 以流程图+表格辅助阅读。原话：「HTML 是更好的练习载体，Markdown 是更好的知识载体；杠杆是记录一次导出两种视图，不是全面改用 HTML」。三份 MD 顶部已加指向派生视图的相对链接并标明真相源地位。新增周照此结构扩展。
 
 ## week-02 case / 表格规则
 - 命名唯一真相源 `case_naming.py`（`case_sort_key()` 等），禁止别处写死 case 名或靠 `name[:2].isdigit()` 猜分组。合成样本 `01~18`+`20~28`（编号<101），真实 case 从 101 起 `101_real_xxx`；真实组恒排最后，必须 MD5 去重。
