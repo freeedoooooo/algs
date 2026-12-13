@@ -79,7 +79,7 @@ def cross_entropy(probs, Y_oh):
 
 
 # ---- TODO 5: 训练（含反向传播）----
-def train(X, y, W, b, lr, epochs=5, batch_size=128):
+def train(X, y, W, b, lr, epochs=5, batch_size=128, verbose=True):
     # 【为什么先 one_hot】loss 和梯度都要拿「真实分布」与 probs (N,10) 逐元素运算，
     #   整数标签 7 没法直接减——翻译成 [0,...,1,...,0] 才同形状（详解见 data_utils.one_hot）。
     #   在循环外只做一次：标签不变，没必要每个 batch 重复翻译。
@@ -135,11 +135,12 @@ def train(X, y, W, b, lr, epochs=5, batch_size=128):
         probs = forward(X, W, b)
         loss = cross_entropy(probs, Y_oh)
         # 【为什么 argmax 就是预测】10 个概率里挑最大的那类 = 模型的最终答案；
-        #   与真实标签逐行比对得 True/False，.mean() = 答对比例 = accuracy。
+        #  与真实标签逐行比对得 True/False，.mean() = 答对比例 = accuracy。
         acc = (probs.argmax(axis=1) == y).mean()  # argmax 取概率最大的类别 = 预测标签
         losses.append(loss)
         accs.append(acc)
-        print(f'epoch {ep}  loss={loss:.4f}  acc={acc:.3f}')
+        if verbose:
+            print(f'epoch {ep}  loss={loss:.4f}  acc={acc:.3f}')
     return losses, accs, W, b
 
 
@@ -153,9 +154,26 @@ def evaluate(X, y, W, b):
 
 
 if __name__ == '__main__':
+    # 【为什么先存初始旋钮】train 会原地改 W、b。规模对比必须让各规模从"同一份干净初始点"出发，
+    #   否则起点不同、准确率差异无法归因于"数据量"。在任何训练之前先 copy 一份存好。
+    # 【为什么用 .copy()】numpy 里 `W2 = W` 是同一个对象（引用），改 W2 就是改 W；.copy() 才是独立副本。
+    W0, b0 = W.copy(), b.copy()
+
     # 【为什么先取 5000 张】小数据一轮几十步就完，快速验证「代码对不对、loss 降不降」；
     #   确认跑通后再换全量 X_train（把 [:5000] 去掉）冲更高准确率——先跑通再上量。
     losses, accs, W, b = train(X_train[:5000], y_train[:5000], W, b, lr)
     # 【为什么用 X_test 评估】见 evaluate 注释：密封考卷，达标线以它为准。
-    print('测试集准确率：', evaluate(X_test, y_test, W, b))
+    print('测试集准确率（5000 张训练）：', evaluate(X_test, y_test, W, b))
     plot_curves(losses, accs, save='output/softmax_curve.png')
+
+    # ---- 附加实验：训练数据量 5000→50000，看测试集准确率怎么变 ----
+    # 每个规模都从 W0/b0（同一初始点）copy 一份独立旋钮，只训练该规模的数据、只改这份副本。
+    # 唯一变量 = 训练数据多少 → 准确率差异可干净地归因于数据量。
+    sizes = [5000, 10000, 20000, 30000, 50000]
+    print('\n训练数据量 → 测试集准确率（各规模从同一初始旋钮出发，训练 5 轮、lr=0.1）：')
+    for n in sizes:
+        Wr, br = W0.copy(), b0.copy()             # 独立副本，互不污染
+        train(X_train[:n], y_train[:n], Wr, br, lr, verbose=False)  # 静默：不刷每轮日志
+        acc = evaluate(X_test, y_test, Wr, br)
+        print(f'  训练 {n:>5} 张 → 测试集准确率 {acc:.4f}')
+    print('规律预期：数据越多，见过的写法越全、模板越准 → 准确率上升；线性模型容量有限，涨到一定程度趋平。')
