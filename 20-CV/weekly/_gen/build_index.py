@@ -1,10 +1,13 @@
 # -*- coding: utf-8 -*-
-"""从各周 notes.md 真相源生成 notes/index.html 总入口（全 36 周，按阶段分组）。"""
+"""从各周 notes.md 真相源生成 weekly-notes/index.html 总入口（全 36 周，按阶段分组，带侧边目录）。"""
 import os, re, importlib
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 WEEKLY = os.path.join(ROOT, 'weekly')
-NOTES = os.path.join(ROOT, 'notes')
+NOTES = os.path.join(ROOT, 'weekly-notes')
+
+def esc(s):
+    return (s or '').replace('&','&amp;').replace('<','&lt;').replace('>','&gt;')
 
 # 阶段分组与配色标注
 GROUPS = [
@@ -102,14 +105,24 @@ def build():
 <text x="340" y="100" fill="var(--ink2)" font-size="12" text-anchor="middle">当前位置：week-03 收官 → 可开始 week-04（week-04~36 全部材料已提前备好）</text>
 </svg>'''
 
-    sections='\n'.join(
-        f'<h2>{gname} <span style="font-size:13px;color:var(--ink2);font-weight:400">· {gsub}</span></h2>\n'
-        + '\n'.join(card(n, tone) for n in nums)
-        for gname,gsub,nums,tone in GROUPS
-    )
+    # 为每个阶段生成锚点 id，供侧边目录跳转
+    def anchor(gname, i):
+        return f'g{i}'
+    toc_items=[]
+    section_parts=[]
+    for i,(gname,gsub,nums,tone) in enumerate(GROUPS):
+        aid=anchor(gname,i)
+        short=gname.split('·')[-1].strip()  # 目录里显示短名
+        toc_items.append(f'<a href="#{aid}">{esc(short)} <small>W{min(nums)}-{max(nums)}</small></a>')
+        section_parts.append(
+            f'<h2 id="{aid}">{gname} <span style="font-size:13px;color:var(--ink2);font-weight:400">· {gsub}</span></h2>\n'
+            + '\n'.join(card(n, tone) for n in nums)
+        )
+    toc_items.append('<a href="#gextra">衍生可视化 <small>MNIST</small></a>')
+    sections='\n'.join(section_parts)
     # mnist-viz 作为衍生加到最后
     sections += '''
-<h2>衍生 · 真实数据可视化</h2>
+<h2 id="gextra">衍生 · 真实数据可视化</h2>
 <a class="card" href="mnist-viz/index.html">
   <div class="top"><h3>MNIST 训练 · 五个可视化视角</h3><span class="wk">P1-A 衍生</span></div>
   <p>本地 MNIST 真实训练 softmax 回归：输入样本、权重模板（W 每列 reshape 28×28）、单图概率演化、loss/acc 曲线、混淆矩阵。</p>
@@ -122,10 +135,19 @@ def build():
 :root{{--bg:#f7f8fa;--card:#fff;--ink:#1f2430;--ink2:#5b6474;--line:#e3e7ee;--accent:#2563eb;--accent-bg:#eaf1ff;--ok:#0f9d58;--ok-bg:#e6f6ed;--warn:#c77700;--warn-bg:#fff3e0;--code:#f2f4f8;--shadow:0 1px 3px rgba(16,24,40,.06),0 6px 20px rgba(16,24,40,.04)}}
 @media(prefers-color-scheme:dark){{:root{{--bg:#0f1218;--card:#181d26;--ink:#e6eaf2;--ink2:#9aa6b8;--line:#2b3340;--accent:#6ea8fe;--accent-bg:#1b2b45;--ok:#5bd6a0;--ok-bg:#14362a;--warn:#f0b35a;--warn-bg:#3a2c14;--code:#111620;--shadow:0 1px 2px rgba(0,0,0,.4)}}}}
 *{{box-sizing:border-box}}body{{margin:0;background:var(--bg);color:var(--ink);font:15px/1.75 -apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif}}
-.wrap{{max-width:940px;margin:0 auto;padding:0 20px 80px}}
-header{{padding:48px 0 26px;border-bottom:1px solid var(--line);margin-bottom:30px}}
+.wrap{{max-width:1120px;margin:0 auto;padding:0 24px 80px;display:grid;grid-template-columns:200px minmax(0,1fr);gap:36px;align-items:start}}
+header{{grid-column:1/-1;padding:44px 0 26px;border-bottom:1px solid var(--line);margin-bottom:30px}}
+@media(max-width:860px){{.wrap{{display:block;padding:0 20px 60px}}header{{margin-bottom:20px}}}}
 .kicker{{color:var(--accent);font-weight:600;font-size:13px;letter-spacing:.06em}}h1{{font-size:32px;margin:8px 0 6px}}.sub{{color:var(--ink2);font-size:16px;max-width:640px}}
-h2{{font-size:20px;margin:38px 0 14px}}
+.toc{{position:sticky;top:24px;border:1px solid var(--line);border-radius:14px;background:var(--card);padding:14px 10px;box-shadow:var(--shadow)}}
+.toc .cap{{font-size:12px;color:var(--ink2);padding:0 10px 8px;margin:0;border-bottom:1px solid var(--line);text-align:left}}
+.toc nav{{display:flex;flex-direction:column;gap:2px;margin-top:8px;max-height:calc(100vh - 140px);overflow-y:auto}}
+.toc nav a{{display:flex;justify-content:space-between;gap:8px;color:var(--ink2);text-decoration:none;font-size:13px;padding:7px 10px;border-radius:8px;line-height:1.4}}
+.toc nav a:hover{{background:var(--code);color:var(--accent)}}
+.toc nav a small{{font-size:11px;color:var(--muted-foreground);white-space:nowrap}}
+.main{{min-width:0}}
+@media(max-width:860px){{.toc{{position:static;margin-bottom:24px}}.toc nav{{flex-direction:row;flex-wrap:wrap;max-height:none}}.toc nav a{{white-space:nowrap}}}}
+h2{{font-size:20px;margin:38px 0 14px;scroll-margin-top:20px}}
 .card{{display:block;text-decoration:none;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 20px;margin:12px 0;box-shadow:var(--shadow);transition:border-color .15s,transform .15s}}
 .card:hover{{border-color:var(--accent);transform:translateY(-2px)}}
 .card .top{{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}}
@@ -144,14 +166,17 @@ code{{font-family:'SFMono-Regular',Consolas,monospace;font-size:.9em;background:
   <h1>从 OCR 工具到完整 OCR 系统</h1>
   <div class="sub">全 36 周学习材料的网页阅读/练习视图，按阶段分组。每周一个自包含 HTML，双击离线可开。<b>知识以 MD 真相源为准</b>；week-03 为已实跑回填的完整笔记，week-04~36 为提前备好的预习视图（知识完整、实测留占位、演示数字 JS 实时算）。</div>
 </header>
+<aside class="toc"><div class="cap">阶段目录</div><nav>{''.join(toc_items)}</nav></aside>
+<main class="main">
 <div class="path">{svg}</div>
 {sections}
-<div class="note"><b>真相源在 MD</b>　所有知识点、公式、结论都在 <code>weekly/week-NN/notes.md</code> 维护（单一可维护版本）。本目录 HTML 由 AI 从 MD <b>派生</b>，不手工维护两份；MD 变更后按 <a href="README.md" style="color:var(--accent)">notes/README.md</a> 规则重新生成。一句话：<b>HTML 是更好的练习载体，Markdown 是更好的知识载体</b>。</div>
+<div class="note"><b>真相源在 MD</b>　所有知识点、公式、结论都在 <code>weekly/week-NN/notes.md</code> 维护（单一可维护版本）。本目录 HTML 由 AI 从 MD <b>派生</b>，不手工维护两份；MD 变更后按 <a href="README.md" style="color:var(--accent)">weekly-notes/README.md</a> 规则重新生成。一句话：<b>HTML 是更好的练习载体，Markdown 是更好的知识载体</b>。</div>
 <div class="foot">CV 学习笔记 · 36 周全自包含 HTML（无外部依赖、可离线打开、可单独拷走）· 主题随系统深浅色自动切换 · 由 weekly/_gen/build_index.py 从真相源生成</div>
+</main>
 </div></body></html>'''
     out=os.path.join(NOTES,'index.html')
     open(out,'w',encoding='utf-8').write(html)
-    print('built notes/index.html with 36 weeks in', len(GROUPS),'groups')
+    print('built weekly-notes/index.html with 36 weeks in', len(GROUPS),'groups + sidebar TOC')
 
 if __name__=='__main__':
     build()

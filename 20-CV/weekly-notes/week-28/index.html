@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>第28周 · SVTR 与注意力解码 · CV 学习笔记</title><style>
+:root{
+  --bg:#f7f8fa;--card:#fff;--ink:#1f2430;--ink2:#5b6474;--line:#e3e7ee;
+  --accent:#2563eb;--accent-bg:#eaf1ff;--ok:#0f9d58;--ok-bg:#e6f6ed;--warn:#c77700;--warn-bg:#fff3e0;--err:#d93025;--err-bg:#fdecea;
+  --code:#f2f4f8;--shadow:0 1px 3px rgba(16,24,40,.06),0 6px 20px rgba(16,24,40,.04);
+  --border:#dde2ea;--muted:#eceff4;--muted-foreground:#6b7484;--viz-series-1:#3b82f6;--viz-series-7:#16a34a;--viz-series-8:#ef4444;
+  --mono:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;
+}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1218;--card:#181d26;--ink:#e6eaf2;--ink2:#9aa6b8;--line:#2b3340;
+  --accent:#6ea8fe;--accent-bg:#1b2b45;--ok:#5bd6a0;--ok-bg:#14362a;--warn:#f0b35a;--warn-bg:#3a2c14;--err:#ff8a80;--err-bg:#3d1f1c;--code:#111620;--shadow:0 1px 2px rgba(0,0,0,.4);
+  --border:#2b3340;--muted:#232a35;--muted-foreground:#9aa6b8;--viz-series-1:#6ea8fe;--viz-series-7:#5bd6a0;--viz-series-8:#ff8a80}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.75 -apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif}
+.wrap{max-width:1080px;margin:0 auto;padding:0 24px 80px;display:grid;grid-template-columns:190px minmax(0,1fr);gap:36px;align-items:start}
+header{grid-column:1/-1;padding:44px 0 26px;border-bottom:1px solid var(--line);margin-bottom:30px}
+@media(max-width:820px){.wrap{display:block;padding:0 20px 60px}header{margin-bottom:20px}}
+.kicker{color:var(--accent);font-weight:600;font-size:13px;letter-spacing:.06em}
+h1{font-size:30px;margin:8px 0 6px;line-height:1.3}.sub{color:var(--ink2);font-size:16px}
+.chips{margin-top:16px;display:flex;flex-wrap:wrap;gap:8px}
+.chip{font-size:12px;padding:4px 11px;border-radius:20px;background:var(--code);border:1px solid var(--line);color:var(--ink2)}
+.chip.ok{background:var(--ok-bg);color:var(--ok);border-color:transparent}.chip.warn{background:var(--warn-bg);color:var(--warn);border-color:transparent}
+.toc{position:sticky;top:24px;border:1px solid var(--line);border-radius:14px;background:var(--card);padding:14px 10px;box-shadow:var(--shadow)}
+.toc .cap{font-size:12px;color:var(--ink2);padding:0 10px 8px;margin:0;border-bottom:1px solid var(--line)}
+nav{display:flex;flex-direction:column;gap:2px;margin-top:8px;max-height:calc(100vh - 140px);overflow-y:auto}
+nav a{display:block;color:var(--ink2);text-decoration:none;font-size:13px;padding:8px 11px;border-radius:8px;line-height:1.45}
+nav a:hover{background:var(--code);color:var(--accent)}
+.main{min-width:0}@media(max-width:820px){.toc{position:static;margin-bottom:24px}nav{flex-direction:row;flex-wrap:wrap;max-height:none}nav a{white-space:nowrap}}
+h2{font-size:22px;margin:44px 0 4px;padding-top:8px;scroll-margin-top:60px}h2 .num{color:var(--accent);font-weight:700;margin-right:10px}
+h3{font-size:17px;margin:26px 0 8px}.lead{color:var(--ink2);margin:6px 0 18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px 22px;margin:16px 0;box-shadow:var(--shadow)}
+.note{border-left:3px solid var(--accent);background:var(--accent-bg);border-radius:0 10px 10px 0;padding:12px 18px;margin:14px 0}
+.note.ok{border-color:var(--ok);background:var(--ok-bg)}.note.warn{border-color:var(--warn);background:var(--warn-bg)}.note.err{border-color:var(--err);background:var(--err-bg)}
+code{font-family:var(--mono);font-size:.9em;background:var(--code);padding:2px 6px;border-radius:5px}
+pre{background:var(--code);border:1px solid var(--line);border-radius:10px;padding:16px 18px;overflow:auto;font:13px/1.6 var(--mono);margin:12px 0}
+table{border-collapse:collapse;width:100%;margin:14px 0;font-size:14px}th,td{border:1px solid var(--line);padding:8px 11px;text-align:left}th{background:var(--code);font-weight:600}
+.figure{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin:18px 0;overflow:auto}.figure svg{display:block;width:100%;height:auto}
+.cap{color:var(--ink2);font-size:13px;text-align:center;margin-top:10px}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}button{font:inherit;font-size:13px;padding:7px 14px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:9px;cursor:pointer}
+button:hover{border-color:var(--accent);color:var(--accent)}button.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+input[type=range]{width:100%;accent-color:var(--accent)}
+.readout{background:var(--code);border-radius:10px;padding:12px 16px;font-size:14px;line-height:1.9;margin-top:14px}
+details{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 18px;margin:12px 0}summary{cursor:pointer;font-weight:600;color:var(--accent)}
+.back{display:inline-block;margin-top:40px;color:var(--accent);text-decoration:none;font-size:14px}
+.slider-row{display:flex;align-items:center;gap:14px;margin:12px 0}.slider-row span{min-width:130px;font-variant-numeric:tabular-nums}
+.ck{list-style:none;padding:0}.ck li{padding:6px 0 6px 28px;position:relative}.ck li:before{content:'\2610';position:absolute;left:0;color:var(--ink2)}
+.stepdot{display:inline-flex;width:24px;height:24px;border-radius:50%;background:var(--accent);color:#fff;align-items:center;justify-content:center;font-size:13px;font-weight:700;margin-right:8px}
+</style></head><body>
+<div class="wrap"><header>
+<div class="kicker">CV 学习笔记 · P4 · 文字识别（下）</div>
+<h1>第 28 周 · SVTR 与注意力解码</h1>
+<div class="sub">现代识别器方向：用 Transformer/ViT 替代 RNN（SVTR），或用注意力解码。了解 SOTA，知道与 CRNN 的区别。</div>
+<div class="chips"><span class="chip ok">真相源 weekly/week-28/notes.md</span><span class="chip ok">P4 · 文字识别（下）</span><span class="chip warn">预习视图 · 实测待回填</span></div>
+<div class="note" style="margin-bottom:0"><b>派生视图</b>　源自 <code>../../weekly/week-28/notes.md</code>，由本 MD 派生、2026-12-13 生成。<b>知识以 MD 为准</b>；随演示变化的数字由 JS 实时算，不在正文写死。 规则见 <a href="../README.md" style="color:var(--accent)">weekly-notes/README.md</a>。</div>
+</header>
+<aside class="toc"><div class="cap">目录</div><nav><a href="#map">识别器演进</a><a href="#compare">SVTR vs CRNN</a><a href="#quiz">自测题</a><a href="#next">通向 week-29</a></nav></aside>
+<main class="main"><h2 id="map"><span class="num">01</span>识别器演进</h2><div class="figure"><svg viewBox="0 0 680 430" role="img" aria-label="本周流程图"><defs><marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5"/></marker></defs><g><rect x="70" y="20" width="540" height="56" rx="10" fill="var(--card)" stroke="var(--line)" stroke-width="1.2"/><text x="92" y="44" fill="var(--ink)" font-size="14" font-weight="600">CRNN (CNN+RNN+CTC)</text><text x="92" y="64" fill="var(--ink2)" font-size="12">经典 baseline，简单稳</text></g><line x1="340" y1="76" x2="340" y2="94" stroke="var(--ink2)" stroke-width="1.5" marker-end="url(#ar)"/><g><rect x="70" y="98" width="540" height="56" rx="10" fill="var(--accent-bg)" stroke="var(--accent)" stroke-width="1.2"/><text x="92" y="122" fill="var(--ink)" font-size="14" font-weight="600">SVTR (ViT 思路)</text><text x="92" y="142" fill="var(--ink2)" font-size="12">切 patch + Transformer，全局更强</text></g><line x1="340" y1="154" x2="340" y2="172" stroke="var(--ink2)" stroke-width="1.5" marker-end="url(#ar)"/><g><rect x="70" y="176" width="540" height="56" rx="10" fill="var(--ok-bg)" stroke="var(--ok)" stroke-width="1.2"/><text x="92" y="200" fill="var(--ink)" font-size="14" font-weight="600">注意力解码</text><text x="92" y="220" fill="var(--ink2)" font-size="12">不依赖 CTC，逐步聚焦生成</text></g><line x1="340" y1="232" x2="340" y2="250" stroke="var(--ink2)" stroke-width="1.5" marker-end="url(#ar)"/><g><rect x="70" y="254" width="540" height="56" rx="10" fill="var(--warn-bg)" stroke="var(--warn)" stroke-width="1.2"/><text x="92" y="278" fill="var(--ink)" font-size="14" font-weight="600">对比与选择</text><text x="92" y="298" fill="var(--ink2)" font-size="12">按任务够用即可（护栏）</text></g><line x1="340" y1="310" x2="340" y2="328" stroke="var(--ink2)" stroke-width="1.5" marker-end="url(#ar)"/><g><rect x="70" y="332" width="540" height="56" rx="10" fill="var(--accent-bg)" stroke="var(--accent)" stroke-width="1.2"/><text x="92" y="356" fill="var(--ink)" font-size="14" font-weight="600">识别 bad case 归因</text><text x="92" y="376" fill="var(--ink2)" font-size="12">字形/顺序/重复/弯曲 → 对应环节</text></g></svg><div class="cap">图 1 · 识别器演进与选择</div></div><h2 id="compare"><span class="num">02</span>SVTR vs CRNN</h2><div class="card"><details><summary>SVTR 和 CRNN 的核心区别？</summary><div class="mdesc" style="line-height:1.85">CRNN 用 RNN 建模序列；SVTR 用 Transformer（ViT 切 patch）建模，全局感受野更强。</div></details><details><summary>注意力解码和 CTC 的区别？</summary><div class="mdesc" style="line-height:1.85">CTC 假设单调对齐、解码简单；注意力解码逐步聚焦特征生成字符，更灵活但更复杂。</div></details><details><summary>什么时候需要 SVTR？</summary><div class="mdesc" style="line-height:1.85">弯曲/艺术字/手写等 CRNN 搞不定时；规则印刷体 CRNN 通常够，别盲目追 SOTA。</div></details></div><h2 id="quiz"><span class="num">03</span>自测题</h2><div class="card"><details><summary>1. SVTR 的核心思路？</summary><div class="mdesc" style="line-height:1.85">把文字行切 patch 当序列，用 Transformer 建模（ViT 思路）替代 RNN。</div></details><details><summary>2. 注意力解码 vs CTC？</summary><div class="mdesc" style="line-height:1.85">CTC 单调对齐、解码简单；注意力解码逐步聚焦、更灵活复杂。</div></details><details><summary>3. 识别 bad case 按什么归因？</summary><div class="mdesc" style="line-height:1.85">字形→CNN/数据，顺序→RNN，重复→CTC blank，弯曲/艺术字→可能需 SVTR。</div></details><details><summary>4. 该不该总追 SOTA 识别器？</summary><div class="mdesc" style="line-height:1.85">不该。按任务够用即可，规则印刷体 CRNN 够，精力放数据质量（护栏）。</div></details></div><h2 id="next"><span class="num">04</span>通向 week-29</h2><div class="note ok">识别段完成（CRNN/CTC/SVTR）。P4 最后两周：把检测+识别拼成端到端 OCR，并攻低质量鲁棒性——回看 P0 的 bad case 库，做系统归因。</div>
+<a class="back" href="../index.html">← 返回笔记总入口</a>
+</main></div></body></html>

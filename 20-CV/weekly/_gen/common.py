@@ -136,7 +136,7 @@ def build_html(w):
 <h1>第 {num} 周 · {esc(title)}</h1>
 <div class="sub">{esc(w['sub'])}</div>
 <div class="chips"><span class="chip ok">真相源 weekly/week-{num:02d}/notes.md</span><span class="chip ok">{esc(stage)}</span><span class="chip warn">预习视图 · 实测待回填</span></div>
-<div class="note" style="margin-bottom:0"><b>派生视图</b>　源自 <code>../weekly/week-{num:02d}/notes.md</code>，{derived} 规则见 <a href="../README.md" style="color:var(--accent)">notes/README.md</a>。</div>
+<div class="note" style="margin-bottom:0"><b>派生视图</b>　源自 <code>../../weekly/week-{num:02d}/notes.md</code>，{derived} 规则见 <a href="../README.md" style="color:var(--accent)">weekly-notes/README.md</a>。</div>
 </header>
 <aside class="toc"><div class="cap">目录</div><nav>{nav}</nav></aside>
 <main class="main">{body}
@@ -148,8 +148,8 @@ def build_notes_md(w):
     body=w['notes_body']
     return f"""# 第 {num} 周笔记（{esc(w['stage'])} · {esc(w['title'])}）
 
-> 📄 **派生练习视图**：[`notes/week-{num:02d}/index.html`](../../notes/week-{num:02d}/index.html) —— 由本 MD 派生的完整网页版，含主题流程图、核心概念交互与自测，离线可开。
-> **本 MD 是真相源**：所有知识点以这里为准；网页是派生视图，内容变更后按 `notes/README.md` 规则重新生成，不手工双份维护。
+> 📄 **派生练习视图**：[`weekly-notes/week-{num:02d}/index.html`](../../weekly-notes/week-{num:02d}/index.html) —— 由本 MD 派生的完整网页版，含主题流程图、核心概念交互与自测，离线可开。
+> **本 MD 是真相源**：所有知识点以这里为准；网页是派生视图，内容变更后按 `weekly-notes/README.md` 规则重新生成，不手工双份维护。
 >
 > ⚠️ **数字口径**：本 MD 只写公式、规律与概念；随演示变化的数字由派生视图 JS 实时算出，**不在这里固化**。个人实测数据留占位，学到时回填，不编造。
 

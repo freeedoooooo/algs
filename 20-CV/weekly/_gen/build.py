@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""生成 week-NN 的 README.md / notes.md / 练习脚本 / notes/week-NN/index.html
+"""生成 week-NN 的 README.md / notes.md / 练习脚本 / weekly-notes/week-NN/index.html
 用法：python build.py [数据模块名 ...]  如 python build.py data_p1de data_p2
 不传参数则生成所有已导入数据模块中的周。
 """
@@ -56,7 +56,7 @@ if __name__ == '__main__':
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 WEEKLY = os.path.join(ROOT, 'weekly')
-NOTES = os.path.join(ROOT, 'notes')
+NOTES = os.path.join(ROOT, 'weekly-notes')
 
 ALL_WEEKS = {}
 DATA_MODULES = ['data_p1de','data_p2','data_p3','data_p4','data_p5']
@@ -103,7 +103,7 @@ def build_one(w):
                 write(os.path.join(wd,m), build_scaffold(n,m,w)); scaffolds.append(m)
     # 派生 HTML
     write(os.path.join(NOTES,f'week-{n:02d}','index.html'), build_html(w))
-    print(f'[ok] week-{n:02d}: README + notes.md + {exname} + {len(scaffolds)} 脚手架 + notes/week-{n:02d}/index.html')
+    print(f'[ok] week-{n:02d}: README + notes.md + {exname} + {len(scaffolds)} 脚手架 + weekly-notes/week-{n:02d}/index.html')
 
 if __name__ == '__main__':
     mods = sys.argv[1:] if len(sys.argv)>1 else DATA_MODULES
