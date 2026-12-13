@@ -280,7 +280,7 @@ function html(el,v){if(el)el.innerHTML=v;}
 var K=['类0','类1','类2','类3','类4','类5','类6','类7','类8','类9'];
 var casesW={wrong:[0.5,0.1,-0.5,5.0,0.2,-0.3,0.1,0.4,0.0,-0.2],guess:[0,0,0,0,0,0,0,0,0,0],right:[0.5,0.1,-0.5,0.3,0.2,-0.3,0.1,5.0,0.0,-0.2]};
 function softmax(a){var m=Math.max.apply(null,a);var e=a.map(function(v){return Math.exp(v-m)});var s=e.reduce(function(x,y){return x+y},0);return e.map(function(v){return v/s})}
-var PREC=3;
+var PREC=2;
 function fmt(v){return Number(v).toFixed(PREC)}
 function fmtSigned(v){return (v>=0?'+':'')+Number(v).toFixed(PREC)}
 function buildGrid(id,rows){var g=document.getElementById(id);if(!g)return '';var h='<div></div>';K.forEach(function(k){h+='<div class="hd">'+k+'</div>'});rows.forEach(function(r){h+='<div class="lbl">'+r.label+'</div>';for(var i=0;i<10;i++)h+='<div class="cell'+(r.cellCls?r.cellCls(i):'')+'" id="'+id+'_'+r.key+'_'+i+'">'+r.init(i)+'</div>'});g.innerHTML=h;return id}
