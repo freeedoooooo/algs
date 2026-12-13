@@ -106,6 +106,11 @@
   - 「⑤² 端到端训练动画」：真正从数据出发——8×8 手写数字像素矩阵（**点格子可改图片**）→ 展平 64 维 → 64×10 权重 → softmax 出 10 类概率 → 交叉熵 loss → dW=Xᵀ(probs−Y) 更新权重 → 下一轮；配 loss 曲线、正确类概率曲线、真实类别可选、单步/自动训练。lr=0.05（单样本），正确类概率约 0.07→0.15→0.67→0.86→0.96 渐进收敛（lr=0.5 会一轮饱和、看不到过程，已弃用）。这就是 week-04 MLP 训练的最小版。
   - 两个动画数值都由 JS 实时算，不在 MD 固化。规则见 `notes/README.md`「数字一致性规则」。
 
+### MNIST 训练的五个可视化视角（2026-12-13 补，用户问"如何可视化理解 MNIST 训练"）
+- 五个互补视角，各答一个问题：① 输入样本网格（数据长啥样）② **权重模板图**（W 每列 reshape 28×28，softmax 线性模型学到的是"每类的平均模板"，从随机噪声收敛成数字轮廓——最本质，MLP 的 W1 没这么直观）③ 单图概率演化（一张图经历什么）④ loss/accuracy 曲线（整体+过拟合）⑤ 混淆矩阵（哪些类易混、3↔5/4↔9）。
+- **真实数据可视化页**：`notes/mnist-viz/index.html`（自包含离线可开）。生成链：`notes/mnist-viz/build_viz.py`（用本地 `weekly/week-03/data_utils.load_mnist` 加载，`D:/miniforge3/envs/paddle-cpu/python.exe` 跑，6000 样本/8 轮/lr=0.5，numpy 手写 softmax 回归）→ `viz_data.json` → `make_html.py` 内联进 HTML。实测 test acc 90.3%、loss 2.30→0.30。两张脚本放 notes/mnist-viz/，重跑即可刷新；数据真相源仍是 data_utils.load_mnist。
+- **数字口径**：这页数字来自真实训练、固定（非演示案例），不属于"随演示变"的范畴；但仍由脚本每次重算生成，不手工改 HTML。
+
 - 待办（2026-12-11 更新）：
   - ✅ ① 装 torch —— 已在 paddle-cpu 环境装齐
   - ✅ ④ 实跑 c_ex（补 Day 3）+ weekend，输出已回填上方两份实验记录

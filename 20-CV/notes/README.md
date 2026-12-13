@@ -44,6 +44,8 @@ notes/week-0X/index.html  （派生视图：交互练习页，可随时从 MD �
 
 三页都是**完整内容**；交互集中在 week-03（概念辨析 / 参数模拟最多的一周），week-01/02 以流程图和表格辅助阅读即可。
 
+另有 `mnist-viz/index.html`（MNIST 训练五视角，真实数据）——由 `mnist-viz/build_viz.py` 从本地 MNIST 真实训练导出 `viz_data.json`、`make_html.py` 内联成自包含页。重跑：先 build_viz.py 再 make_html.py（均用 paddle-cpu 环境）。真相源仍是 `weekly/week-03/data_utils.py` + 训练逻辑；这是"从数据派生可视化"的另一种形式。
+
 ## 重新生成流程（源变更时）
 
 当 `weekly/week-0X/notes.md` 修改后，对 AI 说：
