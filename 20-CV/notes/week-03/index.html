@@ -215,7 +215,15 @@ summary{cursor:pointer;font-weight:600;color:var(--accent)}
 <div class="card">
   <div class="btns"><button data-dz="wrong">自信地错</button><button data-dz="guess">瞎猜</button></div>
   <div style="overflow:auto"><div class="grid10" id="dzGrid"></div></div>
-  <div class="note ok" style="margin-bottom:0"><b>正确类</b>：0.60−1=−0.40，负 → 更新时"减负数=加"，往上推；大小 0.40 = 提升空间。<b>错误类</b>：0.05−0=+0.05，正 → 往下压；因为 softmax 零和，错误类多拿必从正确类抢。dW = Xᵀ @ dZ 的形状和 W 一致（784×10），才能直接相减更新。</div>
+  <div class="note ok"><b>这段分三步看，别当成一句话记。</b>下面第 1、2 步的数字<b>由上方演示实时算出</b>——切换案例或改分数，文字自动跟着变，永远与表格一致。</div>
+  <div id="dzExplain"></div>
+</div>
+<div class="card">
+  <h3 style="margin-top:0">第 3 步 · dW = Xᵀ @ dZ 的形状为什么是 784×10</h3>
+  <p>上一步得到的是"<b>10 个类别分数</b>各该往哪调"（dZ）。但真正要拧的是<b>旋钮 W</b>——W 有 7840 个，因为每个像素对每个类别都有一条独立的连接。</p>
+  <p>一个像素会同时影响所有 10 个类别的分数，所以每个"像素 × 类别"组合都有一个旋钮：784 像素 × 10 类 = 7840 个旋钮，正好是 W 的形状 <code>(784, 10)</code>。</p>
+  <p>矩阵乘法 <code>Xᵀ (784×N) @ dZ (N×10)</code> 一次算出这 7840 个调整量（每个元素 = 该像素值 × 对应类别的 dZ，再对 N 个样本求和），结果形状和 W 一样，才能直接 <code>W -= lr·dW</code>。</p>
+  <div class="note warn" style="margin-bottom:0"><b>为什么不能直接拿 dZ 改 W？</b> dZ 只有 10 个数（每个类别一个），W 有 7840 个旋钮。必须借助输入 X 把"类别层面的责任"分摊到"每个像素×类别的旋钮"上——<code>Xᵀ @ dZ</code> 就是这次分摊。第 7 题问的正是这件事。</div>
 </div>
 
 <h2 id="data"><span class="num">06</span>实测数据（2026-12-11 回填）</h2>
@@ -237,9 +245,9 @@ summary{cursor:pointer;font-weight:600;color:var(--accent)}
 <div class="quiz"><h4>1 · 五站图默画</h4><div class="summary">点击展开答案 ▾</div><div class="ans">答题 → 打分 → 追责 → 拧旋钮；循环组织是第 5 站。五站各答：怎么答 / 多差 / 怪谁 / 怎么改 / 怎么组织。</div></div>
 <div class="quiz"><h4>2 · one-hot 在哪站、为什么</h4><div class="summary">点击展开答案 ▾</div><div class="ans">第 2 站（打分）。标签是整数编号，模型输出是 10 格概率，形状对不上没法逐格比。one-hot 把编号翻译成同款 10 格答题卡，本质是格式翻译（索引操作 → 掩码运算），不是新数学。</div></div>
 <div class="quiz"><h4>3 · 求和、取对数、取反</h4><div class="summary">点击展开答案 ▾</div><div class="ans">取反：log(p) 越大越好，loss 越小越好，翻方向。取对数：设计罚分曲线 −log(p)，p→0 重罚且梯度简洁。求和：one-hot 掩码乘完后只剩正确类一格，sum 收拢成一个标量（记分牌只能一个读数），之后 /N 取平均。</div></div>
-<div class="quiz"><h4>4 · 正确类那格为什么负、大小叫什么</h4><div class="summary">点击展开答案 ▾</div><div class="ans">0.60−1=−0.40，负 → 更新时"减负数=加"，把正确类往上推。大小 = 提升空间（1−p），离满分越远推得越猛。</div></div>
-<div class="quiz"><h4>5 · 错误类为什么正、拧大它为何伤 loss</h4><div class="summary">点击展开答案 ▾</div><div class="ans">0.05−0=+0.05，正 → 往下压。softmax 是零和蛋糕：错误类多拿必从正确类抢 → 正确类概率降 → −log(p_正确) 变大 → loss 变大。</div></div>
-<div class="quiz"><h4>6 · 0.99 答对时更新幅度</h4><div class="summary">点击展开答案 ▾</div><div class="ans">小。正确类 dZ=0.99−1=−0.01，提升空间只剩 0.01，几乎不动——答对了就别大改，保住权重训练才稳。反面：自信地错 p=0.01 → dZ=−0.99 猛推。越对越轻、越错越重，自动调力。</div></div>
+<div class="quiz"><h4>4 · 正确类那格为什么负、大小叫什么</h4><div class="summary">点击展开答案 ▾</div><div class="ans">正确类 dZ = p − 1，而概率 p ≤ 1，所以必为负（只有 p=1 时才为 0）。负 → 更新时"减负数=加"，把正确类往上推。大小 = 1−p = 提升空间，离满分越远推得越猛。</div></div>
+<div class="quiz"><h4>5 · 错误类为什么正、拧大它为何伤 loss</h4><div class="summary">点击展开答案 ▾</div><div class="ans">错误类 dZ = p − 0 = p，为正 → 往下压。softmax 是零和蛋糕：错误类多拿必从正确类抢 → 正确类概率降 → −log(p_正确) 变大 → loss 变大。</div></div>
+<div class="quiz"><h4>6 · 答得很好时更新幅度大还是小</h4><div class="summary">点击展开答案 ▾</div><div class="ans">小。正确类 dZ = p−1，p 接近 1 时提升空间（1−p）很小，几乎不动——答对了就别大改，保住权重训练才稳。反面：p 很小（自信地错）时 |dZ| 接近 1，猛推。越对越轻、越错越重，自动调力。</div></div>
 <div class="quiz"><h4>7 · dW = Xᵀ @ dZ 为何是外积求和、形状和谁一致</h4><div class="summary">点击展开答案 ▾</div><div class="ans">单样本梯度 = 输入向量 ⊗ 误差向量（外积，784×10）。128 个样本各算外积再相加；矩阵乘法 Xᵀ(784×128) @ dZ(128×10) 每个元素 = Σᵢ xᵢ·eᵢ，一次算完全部求和。dW 形状 (784,10) 和 W 一致，才能 W −= lr·dW。</div></div>
 <div class="quiz"><h4>8 · 为什么达标看 test 不看 train</h4><div class="summary">点击展开答案 ▾</div><div class="ans">train 是做过的题，可能死记硬背（过拟合）；test 是没见过的密封考卷，考泛化。实测证据：train 0.891 vs test 0.8803，差距就是过拟合影子。</div></div>
 <div class="quiz"><h4>9 · 插入隐藏层后哪站变</h4><div class="summary">点击展开答案 ▾</div><div class="ans">①前向 / ②loss / ④更新 / ⑤组织全不变；只有③追责站变长：dZ2=A2−Y_oh（本周结论原样复用）→ dA1=dZ2@W2ᵀ → dZ1=dA1·(Z1&gt;0)（ReLU 闸门）→ dW1=Xᵀ@dZ1。这就是 week-04 的 backward 全部。</div></div>
@@ -272,6 +280,9 @@ function html(el,v){if(el)el.innerHTML=v;}
 var K=['类0','类1','类2','类3','类4','类5','类6','类7','类8','类9'];
 var casesW={wrong:[0.5,0.1,-0.5,5.0,0.2,-0.3,0.1,0.4,0.0,-0.2],guess:[0,0,0,0,0,0,0,0,0,0],right:[0.5,0.1,-0.5,0.3,0.2,-0.3,0.1,5.0,0.0,-0.2]};
 function softmax(a){var m=Math.max.apply(null,a);var e=a.map(function(v){return Math.exp(v-m)});var s=e.reduce(function(x,y){return x+y},0);return e.map(function(v){return v/s})}
+var PREC=3;
+function fmt(v){return Number(v).toFixed(PREC)}
+function fmtSigned(v){return (v>=0?'+':'')+Number(v).toFixed(PREC)}
 function buildGrid(id,rows){var g=document.getElementById(id);if(!g)return '';var h='<div></div>';K.forEach(function(k){h+='<div class="hd">'+k+'</div>'});rows.forEach(function(r){h+='<div class="lbl">'+r.label+'</div>';for(var i=0;i<10;i++)h+='<div class="cell'+(r.cellCls?r.cellCls(i):'')+'" id="'+id+'_'+r.key+'_'+i+'">'+r.init(i)+'</div>'});g.innerHTML=h;return id}
 var truth=7;
 function renderOH(){
@@ -279,12 +290,12 @@ function renderOH(){
   for(var i=0;i<10;i++){
     txt(document.getElementById('ohGrid_s_'+i),'');
     var pd=document.getElementById('ohGrid_p_'+i),od=document.getElementById('ohGrid_o_'+i);
-    if(pd){pd.textContent=pr[i].toFixed(3);pd.className='cell'+(i===pred?' hot':'')+(i===truth?' true-box':'')}
+    if(pd){pd.textContent=fmt(pr[i]);pd.className='cell'+(i===pred?' hot':'')+(i===truth?' true-box':'')}
     if(od){od.textContent=(i===truth?'1':'0');od.className='cell'+(i===truth?' true-box':'')}
   }
   var loss=-Math.log(Math.max(pr[truth],1e-12)),top=pr[pred];
   var verdict=(pred===truth)?'预测正确':(top>0.8?'自信地错（押在错误的类'+pred+'）':'瞎猜/没把握（概率分散）');
-  html(document.getElementById('ohRead'),'概率最高 = 类'+pred+'（'+top.toFixed(3)+'）· 真实类'+truth+' 概率 = '+pr[truth].toFixed(3)+' → loss = '+loss.toFixed(3)+'<br><b>'+verdict+'</b>　绿框=真实类，橙底=押注类');
+  html(document.getElementById('ohRead'),'概率最高 = 类'+pred+'（'+fmt(top)+'）· 真实类'+truth+' 概率 = '+fmt(pr[truth])+' → loss = '+fmt(loss)+'<br><b>'+verdict+'</b>　绿框=真实类，橙底=押注类');
 }
 buildGrid('ohGrid',[{label:'softmax 概率',key:'p',init:function(){return '—'}},{label:'one-hot 标准答案',key:'o',init:function(){return '—'}}]);
 document.getElementById('truthBtns').innerHTML=K.map(function(_,i){return '<button data-t="'+i+'" style="padding:3px 9px">'+i+'</button>'}).join('');
@@ -301,15 +312,43 @@ function renderCalc(sc){
   var rows=[{label:'① 原始分数 logits',key:'s',init:function(i){return '<input type="number" step="0.1" value="'+sc[i]+'" data-sidx="'+i+'">'}},{label:'② 减最大值',key:'m',init:function(){return '—'}},{label:'③ 取指数 e^',key:'e',init:function(){return '—'}},{label:'④ 除以总和=概率',key:'p',init:function(){return '—'}}];
   if(!document.getElementById('calcGrid').children.length)buildGrid('calcGrid',rows);
   for(var i=0;i<10;i++){
-    txt(document.getElementById('calcGrid_m_'+i),sub[i].toFixed(2));
-    txt(document.getElementById('calcGrid_e_'+i),ex[i].toFixed(2));
-    txt(document.getElementById('calcGrid_p_'+i),pr[i].toFixed(3));
+    txt(document.getElementById('calcGrid_m_'+i),fmt(sub[i]));
+    txt(document.getElementById('calcGrid_e_'+i),fmt(ex[i]));
+    txt(document.getElementById('calcGrid_p_'+i),fmt(pr[i]));
   }
 }
-function renderDZ(sc){var pr=softmax(sc);var rows=[{label:'probs（预测）',key:'b',init:function(){return '—'}},{label:'Y_oh（答案）',key:'y',init:function(){return '—'}},{label:'dZ = probs − Y',key:'d',init:function(){return '—'}}];if(!document.getElementById('dzGrid').children.length)buildGrid('dzGrid',rows);for(var i=0;i<10;i++){txt(document.getElementById('dzGrid_b_'+i),pr[i].toFixed(2));txt(document.getElementById('dzGrid_y_'+i),(i===truth?'1':'0'));var d=pr[i]-(i===truth?1:0);txt(document.getElementById('dzGrid_d_'+i),(d>=0?'+':'')+d.toFixed(2))}}
+function renderDZ(sc){
+  var pr=softmax(sc),pred=0;for(var i=1;i<10;i++)if(pr[i]>pr[pred])pred=i;
+  var rows=[{label:'probs（预测）',key:'b',init:function(){return '—'}},{label:'Y_oh（答案）',key:'y',init:function(){return '—'}},{label:'dZ = probs − Y',key:'d',init:function(){return '—'}}];
+  if(!document.getElementById('dzGrid').children.length)buildGrid('dzGrid',rows);
+  for(var i=0;i<10;i++){txt(document.getElementById('dzGrid_b_'+i),fmt(pr[i]));txt(document.getElementById('dzGrid_y_'+i),(i===truth?'1':'0'));var d=pr[i]-(i===truth?1:0);txt(document.getElementById('dzGrid_d_'+i),fmtSigned(d))}
+  renderDZExplain(pr,pred);
+}
+function renderDZExplain(pr,pred){
+  var box=document.getElementById('dzExplain');if(!box)return;
+  var pt=pr[truth],dt=pt-1,pp=pr[pred],yp=(pred===truth?1:0),dp=pp-yp;
+  var f=fmt;
+  var sg=fmtSigned;
+  var push=function(v){return v>=0?'<b>+ '+f(v)+'</b>（分数变大）':'<b>− '+f(-v)+'</b>（分数变小）'};
+  var verdict=(pred===truth)?'这次押对了类 '+pred:'这次押错了类 '+pred+'，真实是类 '+truth;
+  box.innerHTML=
+    '<h3 style="margin-top:6px">第 1 步 · 负号从哪来：dZ = 预测 − 答案</h3>'+
+    '<p>当前演示：'+verdict+'。看第三行 <code>dZ = probs − Y</code> 的两格：</p>'+
+    '<ul>'+
+      '<li>真实类 '+truth+'：预测 <b>'+f(pt)+'</b>，答案 1 → <code>dZ = '+f(pt)+' − 1 = '+f(dt)+'</code>。负号字面意思 ="<b>这个类欠了 '+f(-dt)+'</b>"（离满分的差 = 提升空间）。</li>'+
+      '<li>预测类 '+pred+'：预测 <b>'+f(pp)+'</b>，答案 '+yp+' → <code>dZ = '+f(pp)+' − '+yp+' = '+sg(dp)+'</code>。'+(dp>0?'正号 = "<b>多占了 '+f(dp)+'</b>"；softmax 零和，它多拿必从正确类抢。':'这一格='+sg(dp)+'，几乎不动。')+'</li>'+
+    '</ul>'+
+    '<h3>第 2 步 · 为什么负号会"往上推"</h3>'+
+    '<p>更新规则 <code>分数 −= lr × dZ</code>（是<b>减</b>）。代入当前值：</p>'+
+    '<ul>'+
+      '<li>真实类 '+truth+'：<code>分数 −= lr × ('+f(dt)+')</code> = 分数 '+push(-dt)+' → softmax 给它的概率跟着变。负负得正，这就是"减负数 = 加、往上推"；欠得越多推得越猛。</li>'+
+      '<li>预测类 '+pred+'：<code>分数 −= lr × ('+sg(dp)+')</code> = 分数 '+push(-dp)+' → 概率降低。</li>'+
+    '</ul>'+
+    '<p style="margin-bottom:0">一句话：<b>dZ 记的是"欠多少 / 多多少"，更新时减掉它，欠的被补上、多的被压回去</b>。推的是"类别分数 z"，不是概率本身。</p>';
+}
 document.addEventListener('input',function(e){if(e.target&&e.target.getAttribute&&e.target.getAttribute('data-sidx')!==null&&e.target.tagName==='INPUT'){var idx=+e.target.getAttribute('data-sidx');if(!isNaN(idx)){var sc=window._calcSc();if(sc){sc[idx]=parseFloat(e.target.value)||0;casesW._cur=sc;renderOH();renderCalc(sc);renderDZ(sc)}}}});
 
-(function(){var c=document.getElementById('lossCurve');function px(p){return 70+p*570}function py(l){return 250-(l/7)*220}var d='';for(var i=1;i<=100;i++){var p=i/100;d+=(i===1?'M':' L')+px(p).toFixed(1)+','+py(-Math.log(p)).toFixed(1)}c.setAttribute('d',d);var sl=document.getElementById('pSlider');function set(p){p=Math.max(.01,Math.min(1,p));var l=-Math.log(p),x=px(p),y=py(l);document.getElementById('ldot').setAttribute('cx',x.toFixed(1));document.getElementById('ldot').setAttribute('cy',y.toFixed(1));var v=document.getElementById('lv');v.setAttribute('x1',x);v.setAttribute('x2',x);v.setAttribute('y2',y.toFixed(1));var h=document.getElementById('lh');h.setAttribute('x2',x);h.setAttribute('y1',y.toFixed(1));h.setAttribute('y2',y.toFixed(1));txt(document.getElementById('pLabel'),'p='+p.toFixed(2));sl.value=Math.round(p*100);var tag=p<.05?'自信地错':p<.3?'错得离谱':p<.7?'没把握':p<.9?'基本对':'答对';html(document.getElementById('lossRead'),'真实类概率 p=<b>'+p.toFixed(3)+'</b>（'+tag+'）→ loss = −ln('+p.toFixed(3)+') = <b>'+l.toFixed(3)+'</b>')}
+(function(){var c=document.getElementById('lossCurve');function px(p){return 70+p*570}function py(l){return 250-(l/7)*220}var d='';for(var i=1;i<=100;i++){var p=i/100;d+=(i===1?'M':' L')+px(p).toFixed(1)+','+py(-Math.log(p)).toFixed(1)}c.setAttribute('d',d);var sl=document.getElementById('pSlider');function set(p){p=Math.max(.01,Math.min(1,p));var l=-Math.log(p),x=px(p),y=py(l);document.getElementById('ldot').setAttribute('cx',x.toFixed(1));document.getElementById('ldot').setAttribute('cy',y.toFixed(1));var v=document.getElementById('lv');v.setAttribute('x1',x);v.setAttribute('x2',x);v.setAttribute('y2',y.toFixed(1));var h=document.getElementById('lh');h.setAttribute('x2',x);h.setAttribute('y1',y.toFixed(1));h.setAttribute('y2',y.toFixed(1));txt(document.getElementById('pLabel'),'p='+fmt(p));sl.value=Math.round(p*100);var tag=p<.05?'自信地错':p<.3?'错得离谱':p<.7?'没把握':p<.9?'基本对':'答对';html(document.getElementById('lossRead'),'真实类概率 p=<b>'+fmt(p)+'</b>（'+tag+'）→ loss = −ln('+fmt(p)+') = <b>'+fmt(l)+'</b>')}
 Array.prototype.forEach.call(document.querySelectorAll('[data-p]'),function(b){b.onclick=function(){set(+b.getAttribute('data-p'))}});sl.oninput=function(){set(+sl.value/100)};set(.024)})();
 
 Array.prototype.forEach.call(document.querySelectorAll('[data-dz]'),function(b){b.onclick=function(){var sc=casesW[b.getAttribute('data-dz')].slice();casesW._cur=sc;renderOH();renderCalc(sc);renderDZ(sc)}});
