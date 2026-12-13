@@ -50,7 +50,7 @@ input[type=range]{accent-color:var(--accent);width:220px}
 <div class="card">
   <div class="row" style="align-items:center;margin-bottom:10px"><span>轮次 <b id="epLabel">0</b></span><input type="range" id="epSlider" min="0" max="0" step="1"></div>
   <div class="row" id="templates"></div>
-  <div class="note"><b>Δ</b> = 该模板相对第 0 轮平均每个像素改了多少级灰度（0~255），越大改得越多。<b>噪声→数字</b>：初始 W 随机=灰点；训练把同类图的共同形状累加进去、个体差异抵消掉，字形就显出来了。分类 = 新图跟哪张模板最像就判成哪类。</div>
+  <div class="note"><b>模板怎么来的</b>：W 是 784×10，每一列 784 个数对应一个像素对该类的权重；把这列按原图位置 reshape 成 28×28、拉伸到灰度，就是一张模板。所以"类7模板"= 模型心中"7 长什么样"——亮处是判成 7 的笔画位置。开局 W 随机（噪声），训练把同类图的共同笔画累加进去、差异抵消，字形就显出来。<b>Δ</b>=相对轮0平均每像素改了多少级灰度。分类 = 新图跟哪张模板最像就判成哪类。</div>
 </div>
 
 <h2><span class="n">③</span>单图概率演化：一张图经历了什么</h2>
@@ -60,7 +60,7 @@ input[type=range]{accent-color:var(--accent);width:220px}
 <div style="flex:1;min-width:260px"><div class="cap">真实类别 <b id="pickLabel"></b> · 点"播放"看概率随轮次变化</div>
 <div class="row" style="margin:6px 0"><button class="btn" id="playProb">播放 ▶</button><span>轮次 <b id="probEp">0</b></span></div>
 <div id="probBars"></div></div></div>
-<div class="note">正确类初始只有 ~0.1，欠得越多 |dZ|=|p−1| 越大、推力越猛，所以一轮就冲到 0.98；之后提升空间变小、推力自动减弱，稳在 0.99。这就是"越错推越猛、越对越轻"。<b>一轮</b>=扫完 6000 张图（47 个 batch），不是只看这一张。</div>
+<div class="note"><b>先认清数据集</b>：MNIST 官方共 70,000 张（训练 60,000 + 测试 10,000）。本实验为了演示快，<b>只从 6 万训练图里抽了 6000 张</b>来训练，测试仍用完整 1 万张。<b>一轮</b>=把训练用的这 6000 张过一遍（每批 128，共 <b>47 个 batch、权重更新 47 次</b>），不是只看这一张；若用完整 6 万张，一轮就是 469 次更新。<b>轮数可自定</b>（本实验 8 轮），太多会过拟合。轮0 时 W 随机、这张图正确类只有 0.109，欠得越多 |dZ|=|p−1| 越大、推力越猛；连推 47 次后轮1 到 0.982，之后推力自动变小、收敛到 0.99。</div>
 </div>
 
 <h2><span class="n">④</span>loss / 准确率：整体学得怎么样</h2>
@@ -90,7 +90,7 @@ function drawPix(canvas,pix,n){
   Array.prototype.forEach.call(document.querySelectorAll('[data-pix]'),function(c){
     var s=D.samples[+c.getAttribute('data-pix')];drawPix(c,s.pix,28);
   });
-  document.getElementById('badge').textContent='本地真实训练：'+D.meta.n_train+' 训练样本 · '+D.meta.epochs+' 轮 · 测试准确率 '+(D.meta.test_acc*100).toFixed(1)+'%';
+  document.getElementById('badge').textContent='本地真实训练：从 60000 训练图抽 '+D.meta.n_train+' 张 · '+D.meta.epochs+' 轮 · 完整 10000 张测试准确率 '+(D.meta.test_acc*100).toFixed(1)+'%';
 })();
 // ② 权重模板：固定统一色标（跨轮可比）+ 显示相对轮0的变化量
 (function(){
