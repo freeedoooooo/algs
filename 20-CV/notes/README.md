@@ -41,8 +41,27 @@ notes/week-0X/index.html  （派生视图：交互练习页，可随时从 MD �
 | `week-01/index.html` | `../weekly/week-01/notes.md` | 三层架构图、PDF 分流决策树（静态可视化，内容为查阅型） |
 | `week-02/index.html` | `../weekly/week-02/notes.md` | 压测矩阵、两次纠正时间线、坐标回溯方案图（静态可视化） |
 | `week-03/index.html` | `../weekly/week-03/notes.md` + `notes_softmax_串讲.md` | ① one-hot×softmax 配对翻译器 ② softmax 四步算术（可改分数）③ −log 罚分曲线（可拖 p）④ dZ 正负号（讲解数字实时渲染）④⁺ 推力步进动画（欠越多推越猛）④² **端到端训练动画**（8×8 像素矩阵→10 类概率，可改图/单步/自动训练/loss 曲线）⑤ 九题折叠自测 |
+| `week-04/index.html` | `../weekly/week-04/notes.md` | ① 两层网络前向/反向六站图 ② shape 流转表 ③ 前向四步矩阵（点选切换）④ 反向逐站（dZ2→dW2→dA1→dZ1→dW1，数字 JS 实算）⑤ ReLU 闸门滑块 ⑥ 对照 week-03 ⑦ 六题折叠自测 |
+| `week-05/index.html` | `../weekly/week-05/notes.md` | ① 手写↔框架映射图 ② autograd 计算图（拖 x 看导数）③ numpy↔PyTorch 组件对照（可展开）④ Tensor/image shape 表 ⑤ 训练循环五步（点选）⑥ 四题自测 |
+| `week-06/index.html` | `../weekly/week-06/notes.md` | ① 过拟合机制 ② train/val 曲线（拖正则强度看 gap，机制示意）③ 两种正则折叠 ④ train/val/test 分工表 ⑤ GPU/state_dict 代码 ⑥ 五题自测 |
+| `week-07/index.html` | `../weekly/week-07/notes.md` | ① 卷积三特性表 ② **卷积滑动窗口动画**（单步/自动/重置，5×5 输入+3×3 核）③ 输出尺寸公式（四滑块实时算）④ 最大池化窗口切换 ⑤ 多通道参数量 ⑥ 感受野滑块 ⑦ 通向 week-08 |
+| `week-08/index.html` | `../weekly/week-08/notes.md` | ① LeNet 结构 ② 逐层 shape 推演（k/pool 滑块实时算 28→…→4）③ 验收三句话折叠 ④ CNN vs MLP 对照 ⑤ 卷积核可视化（三种示意核点选）⑥ P1-C 里程碑自测 ⑦ 通向 week-09 |
+| `week-09~12/index.html` | `../weekly/week-09~12/notes.md` | P1-D/E：BN/残差、混淆矩阵诊断、预训练微调、P1 通关。每周含阶段流程图 + 概念折叠卡 + 结业自测 |
+| `week-13~18/index.html` | `../weekly/week-13~18/notes.md` | P2：bbox/IoU/NMS/mAP、YOLO 训练、mAP 深入、U-Net、文本行分割、分割项目。含流程图 + 概念卡 + 自测 |
+| `week-19~22/index.html` | `../weekly/week-19~22/notes.md` | P3：RNN、LSTM 三门、Attention 加权求和、Transformer/ViT/CRNN。含三流图 + 门控/注意力概念卡 + P3 自测 |
+| `week-23~30/index.html` | `../weekly/week-23~30/notes.md` | P4（重头戏）：EAST、DBNet 可微二值化、检测微调、CRNN、⭐CTC（路径 collapse 步骤交互）、SVTR、端到端、鲁棒性 |
+| `week-31~36/index.html` | `../weekly/week-31~36/notes.md` | P5：数据工程、ONNX、TensorRT 量化、FastAPI、Docker、结业项目。含部署链路图 + 工程要点卡 + L1-L4 自评 |
 
-三页都是**完整内容**；交互集中在 week-03（概念辨析 / 参数模拟最多的一周），week-01/02 以流程图和表格辅助阅读即可。
+week-01/03 三页（含 mnist-viz）是**已实跑回填**的完整笔记；week-04~36 是**提前派生**的预习视图——知识讲解完整，但**实测准确率/个人理解留占位**（学到时回填），所有随演示变化的数字由 JS 实时算、不在正文写死（见「数字一致性规则」）。week-01/02 以流程图和表格辅助阅读即可。
+
+**全 36 周已一次性生成完毕**（2026-12-13）。week-09~36 的派生 HTML 由 `weekly/_gen/` 下的**数据驱动生成器**产出：各周差异化内容集中在 `data_p1de.py` / `data_p2.py` / `data_p3.py` / `data_p4.py` / `data_p5.py`，公共模板在 `common.py`。MD 变更后的重新生成流程：
+
+```bash
+cd weekly/_gen
+python build.py            # 重生成 week-09~36 的 README/notes.md/练习脚本/派生HTML
+python build_index.py      # 从真相源重生成 notes/index.html 总入口
+```
+> week-04~08 为手工精修的单文件 HTML（交互更定制），不在生成器范围内；week-01~03 为已实跑笔记，均不纳入批量生成。
 
 另有 `mnist-viz/index.html`（MNIST 训练五视角，真实数据）——由 `mnist-viz/build_viz.py` 从本地 MNIST 真实训练导出 `viz_data.json`、`make_html.py` 内联成自包含页。重跑：先 build_viz.py 再 make_html.py（均用 paddle-cpu 环境）。真相源仍是 `weekly/week-03/data_utils.py` + 训练逻辑；这是"从数据派生可视化"的另一种形式。
 

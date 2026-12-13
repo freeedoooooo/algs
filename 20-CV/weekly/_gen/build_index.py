@@ -1,0 +1,157 @@
+# -*- coding: utf-8 -*-
+"""从各周 notes.md 真相源生成 notes/index.html 总入口（全 36 周，按阶段分组）。"""
+import os, re, importlib
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
+WEEKLY = os.path.join(ROOT, 'weekly')
+NOTES = os.path.join(ROOT, 'notes')
+
+# 阶段分组与配色标注
+GROUPS = [
+ ('P0 · OCR 起步', '已跑通 · 真实笔记', [1,2], 'ok'),
+ ('P1-A · 神经网络地基', 'week-03 已完成 / week-04 可开始', [3,4], 'ok'),
+ ('P1-B · PyTorch', '材料就绪 · 待实跑回填', [5,6], 'warn'),
+ ('P1-C · CNN', '材料就绪 · 待实跑回填', [7,8], 'warn'),
+ ('P1-D/E · 分类实战 + 迁移', '材料就绪 · 预习视图', [9,10,11,12], 'warn'),
+ ('P2 · 检测 + 分割', '材料就绪 · 预习视图', [13,14,15,16,17,18], 'warn'),
+ ('P3 · 序列建模 + Transformer', '材料就绪 · 预习视图', [19,20,21,22], 'warn'),
+ ('P4 · OCR 核心技术', '材料就绪 · 预习视图（重头戏）', [23,24,25,26,27,28,29,30], 'warn'),
+ ('P5 · 工程化落地', '材料就绪 · 预习视图', [31,32,33,34,35,36], 'warn'),
+]
+
+# 每周一句话摘要（从标题/主题提炼）
+SUMMARY = {
+ 1:'三层架构、OCR=检测+识别、PDF 文本层分流决策树、CropBox 陷阱、表格分层兜底、输出隔离与页码规范。',
+ 2:'压测矩阵、case_naming 命名规则、表格提取范围两次纠正、单元格坐标回溯、表格专项 case 20~28。',
+ 3:'五站图、one-hot×softmax 配对翻译器、softmax 四步算术、−log 罚分曲线、dZ 正负、端到端训练动画、九题自测。',
+ 4:'两层网络 784→128→10：前向四步矩阵、反向逐站（数字实时算）、ReLU 闸门、shape 流转、六题自测。',
+ 5:'autograd 计算图（拖 x 看导数）、numpy↔PyTorch 组件对照、训练循环五步——对回第 4 周手写代码。',
+ 6:'dropout/weight_decay、过拟合曲线（拖正则看 gap）、train/val/test 分工、GPU、state_dict，冲 >90%。',
+ 7:'卷积滑动窗口动画、输出尺寸公式（四滑块实时算）、最大池化、多通道参数量、感受野滑块。',
+ 8:'nn.Conv2d 搭 LeNet：逐层 shape 推演（28→24→12→8→4）、CNN vs MLP、卷积核可视化、P1-C 自测。',
+ 9:'BN 稳定训练、残差连接 y=F(x)+x 解决退化、小 ResNet 上 CIFAR-10 冲 90%+、消融对照。',
+ 10:'数据增强、混淆矩阵（谁混谁）、P/R/F1、train/val gap 诊断过拟合/欠拟合——诊断→改进闭环。',
+ 11:'预训练模型：特征提取（冻结 backbone）vs 微调（小 lr 解冻），三种方式对比与选择。',
+ 12:'迁移学习实战 + P1 总验收：完整 pipeline、项目 README、bad case 系统归因、闭卷自检。',
+ 13:'bbox/IoU/NMS/mAP、YOLO demo、两阶段 vs 单阶段——文字检测的通用语言。',
+ 14:'YOLO 标注格式（归一化 cxcywh）、data.yaml、训练/推理/评估 mAP，自定义检测集实战。',
+ 15:'PR 曲线与 AP、mAP@0.5 vs @0.5:0.95、小目标/密集目标诊断——文字检测痛点。',
+ 16:'语义 vs 实例分割、U-Net 编解码+跳连、Dice loss、分割 IoU——DBNet 的底座。',
+ 17:'文本行分割：框→掩码→概率图→阈值化→连通域→框，直通 P4 DBNet 的可微二值化。',
+ 18:'分割项目实战 + P2 验收：完整检测/分割项目、bad case 系统归因、P2 结业自测。',
+ 19:'为什么序列建模（cat≠tac）、RNN 隐藏状态/时间步、BPTT 梯度消失——识别的顺序问题。',
+ 20:'LSTM 三门前（遗忘/输入/输出）+ 记忆高速路 C_t，解决长期依赖；门控直觉不需手推。',
+ 21:'Attention = 可学加权求和：Q/K/V、softmax 权重、信息瓶颈、Seq2Seq+Attention。',
+ 22:'Transformer 自注意力+位置编码+多头、ViT 切 patch、CRNN/SVTR 结构图——P3 收官。',
+ 23:'文字检测任务特点（倾斜四边形/密集）、EAST 思路、四边形框后处理——OCR 核心开篇。',
+ 24:'DBNet 三分支（概率图/阈值图/二值图）、可微二值化 B=sigmoid(k(P−T))、端到端训练。',
+ 25:'检测头微调 + 后处理调优（阈值/膨胀/NMS/过滤）、小目标/密集专项、bad case 攻坚。',
+ 26:'CRNN = CNN 提列特征 + BiLSTM 序列 + CTC 对齐，经典识别 baseline，三段归因。',
+ 27:'⭐最难：对齐问题、blank、collapse、所有合法路径概率和、贪心解码——理解原理不手推。',
+ 28:'SVTR（ViT 思路识别器）、注意力解码 vs CTC、识别 bad case 归因、够用即可护栏。',
+ 29:'端到端六步（预处理→检测→裁剪→识别→后处理→输出）、分步可视化、bad case 系统归因。',
+ 30:'低质量鲁棒性：OpenCV 预处理 + 鲁棒增强 + 困难样本挖掘，P4 验收（L2 会调）。',
+ 31:'数据工程（清洗/去重/标注评估）+ 业务微调（检测头/识别头/字典）+ bad case 攻坚。',
+ 32:'PaddleOCR→ONNX 导出、ONNXRuntime 推理、前后处理对齐（头号坑）、精度/速度 benchmark。',
+ 33:'TensorRT + FP16/INT8 量化、校准集、精度-速度权衡——量化坑多。',
+ 34:'FastAPI 封装推理服务：接口设计、模型单例、并发、错误处理、健康检查、Swagger。',
+ 35:'Docker 容器化：Dockerfile、镜像构建、模型卷挂载、GPU 支持、compose 一键部署。',
+ 36:'完整项目整理 + L1-L4 自评 + bad case 终极归因 + 达到 L2-L3——整条路线收官。',
+}
+
+def title_of(n):
+    f=os.path.join(WEEKLY,f'week-{n:02d}','notes.md')
+    txt=open(f,encoding='utf-8').read()
+    m=re.search(r'^#\s+第\s*\d+\s*周笔记（(.+?)）',txt,re.M)
+    if m: return m.group(1)
+    return ''
+
+def card(n, tone):
+    t=title_of(n)
+    # 取标题里最后一段作短名（括号/·分隔）
+    short=t.split('·')[-1].strip() if '·' in t else t
+    tag='已实跑回填' if n<=3 else ('可开始' if n==4 else '预习视图 · 待回填')
+    tag_cls='ok' if n<=4 else 'warn'
+    return f'''<a class="card" href="week-{n:02d}/index.html">
+  <div class="top"><h3>第 {n} 周 · {short}</h3><span class="wk">W{n:02d}</span></div>
+  <p>{SUMMARY.get(n,'')}</p>
+  <div class="tags"><span class="tag {tag_cls}">{tag}</span><span class="tag">自包含可离线</span></div>
+</a>'''
+
+def build():
+    # 路径进度 SVG（6 阶段）
+    svg='''<svg viewBox="0 0 680 120" role="img" aria-label="学习路径">
+<defs><marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5"/></marker></defs>
+<rect x="14" y="26" width="96" height="46" rx="9" fill="var(--ok-bg)" stroke="var(--ok)"/>
+<text x="62" y="46" fill="var(--ink)" font-size="11" font-weight="600" text-anchor="middle">P0 w1-2</text><text x="62" y="62" fill="var(--ink2)" font-size="10" text-anchor="middle">完成</text>
+<line x1="112" y1="49" x2="126" y2="49" stroke="var(--ink2)" marker-end="url(#ar)"/>
+<rect x="128" y="26" width="96" height="46" rx="9" fill="var(--ok-bg)" stroke="var(--ok)"/>
+<text x="176" y="46" fill="var(--ink)" font-size="11" font-weight="600" text-anchor="middle">P1-A w3-4</text><text x="176" y="62" fill="var(--ink2)" font-size="10" text-anchor="middle">w3✓ w4可学</text>
+<line x1="226" y1="49" x2="240" y2="49" stroke="var(--ink2)" marker-end="url(#ar)"/>
+<rect x="242" y="26" width="112" height="46" rx="9" fill="var(--accent-bg)" stroke="var(--accent)"/>
+<text x="298" y="46" fill="var(--ink)" font-size="11" font-weight="600" text-anchor="middle">P1-B/C w5-8</text><text x="298" y="62" fill="var(--ink2)" font-size="10" text-anchor="middle">材料就绪</text>
+<line x1="356" y1="49" x2="370" y2="49" stroke="var(--ink2)" marker-end="url(#ar)"/>
+<rect x="372" y="26" width="96" height="46" rx="9" fill="var(--code)" stroke="var(--line)"/>
+<text x="420" y="46" fill="var(--ink2)" font-size="11" text-anchor="middle">P1-D/E w9-12</text><text x="420" y="62" fill="var(--ink2)" font-size="10" text-anchor="middle">预习</text>
+<line x1="470" y1="49" x2="484" y2="49" stroke="var(--ink2)" marker-end="url(#ar)"/>
+<rect x="486" y="26" width="80" height="46" rx="9" fill="var(--code)" stroke="var(--line)"/>
+<text x="526" y="46" fill="var(--ink2)" font-size="11" text-anchor="middle">P2 w13-18</text><text x="526" y="62" fill="var(--ink2)" font-size="10" text-anchor="middle">预习</text>
+<line x1="568" y1="49" x2="582" y2="49" stroke="var(--ink2)" marker-end="url(#ar)"/>
+<rect x="584" y="26" width="82" height="46" rx="9" fill="var(--code)" stroke="var(--line)"/>
+<text x="625" y="46" fill="var(--ink2)" font-size="11" text-anchor="middle">P3-P5 w19-36</text><text x="625" y="62" fill="var(--ink2)" font-size="10" text-anchor="middle">预习</text>
+<text x="340" y="100" fill="var(--ink2)" font-size="12" text-anchor="middle">当前位置：week-03 收官 → 可开始 week-04（week-04~36 全部材料已提前备好）</text>
+</svg>'''
+
+    sections='\n'.join(
+        f'<h2>{gname} <span style="font-size:13px;color:var(--ink2);font-weight:400">· {gsub}</span></h2>\n'
+        + '\n'.join(card(n, tone) for n in nums)
+        for gname,gsub,nums,tone in GROUPS
+    )
+    # mnist-viz 作为衍生加到最后
+    sections += '''
+<h2>衍生 · 真实数据可视化</h2>
+<a class="card" href="mnist-viz/index.html">
+  <div class="top"><h3>MNIST 训练 · 五个可视化视角</h3><span class="wk">P1-A 衍生</span></div>
+  <p>本地 MNIST 真实训练 softmax 回归：输入样本、权重模板（W 每列 reshape 28×28）、单图概率演化、loss/acc 曲线、混淆矩阵。</p>
+  <div class="tags"><span class="tag ok">真实训练 test 90.3%</span><span class="tag">自包含离线可开</span></div>
+</a>'''
+
+    html=f'''<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CV 学习笔记 · 全 36 周阅读视图</title><style>
+:root{{--bg:#f7f8fa;--card:#fff;--ink:#1f2430;--ink2:#5b6474;--line:#e3e7ee;--accent:#2563eb;--accent-bg:#eaf1ff;--ok:#0f9d58;--ok-bg:#e6f6ed;--warn:#c77700;--warn-bg:#fff3e0;--code:#f2f4f8;--shadow:0 1px 3px rgba(16,24,40,.06),0 6px 20px rgba(16,24,40,.04)}}
+@media(prefers-color-scheme:dark){{:root{{--bg:#0f1218;--card:#181d26;--ink:#e6eaf2;--ink2:#9aa6b8;--line:#2b3340;--accent:#6ea8fe;--accent-bg:#1b2b45;--ok:#5bd6a0;--ok-bg:#14362a;--warn:#f0b35a;--warn-bg:#3a2c14;--code:#111620;--shadow:0 1px 2px rgba(0,0,0,.4)}}}}
+*{{box-sizing:border-box}}body{{margin:0;background:var(--bg);color:var(--ink);font:15px/1.75 -apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif}}
+.wrap{{max-width:940px;margin:0 auto;padding:0 20px 80px}}
+header{{padding:48px 0 26px;border-bottom:1px solid var(--line);margin-bottom:30px}}
+.kicker{{color:var(--accent);font-weight:600;font-size:13px;letter-spacing:.06em}}h1{{font-size:32px;margin:8px 0 6px}}.sub{{color:var(--ink2);font-size:16px;max-width:640px}}
+h2{{font-size:20px;margin:38px 0 14px}}
+.card{{display:block;text-decoration:none;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 20px;margin:12px 0;box-shadow:var(--shadow);transition:border-color .15s,transform .15s}}
+.card:hover{{border-color:var(--accent);transform:translateY(-2px)}}
+.card .top{{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}}
+.card h3{{margin:0;font-size:17px}}.card .wk{{color:var(--accent);font-weight:700;font-size:12px}}
+.card p{{color:var(--ink2);margin:7px 0 10px;font-size:14px}}
+.tags{{display:flex;flex-wrap:wrap;gap:7px}}.tag{{font-size:12px;padding:3px 10px;border-radius:16px;background:var(--code);color:var(--ink2)}}
+.tag.ok{{background:var(--ok-bg);color:var(--ok)}}.tag.warn{{background:var(--warn-bg);color:var(--warn)}}
+.path{{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px 22px;margin:18px 0}}
+.path svg{{width:100%;height:auto;display:block}}
+.note{{border-left:3px solid var(--accent);background:var(--accent-bg);border-radius:0 10px 10px 0;padding:12px 18px;margin:14px 0}}
+code{{font-family:'SFMono-Regular',Consolas,monospace;font-size:.9em;background:var(--code);padding:2px 6px;border-radius:5px}}
+.foot{{color:var(--ink2);font-size:13px;margin-top:36px;border-top:1px solid var(--line);padding-top:18px}}
+</style></head><body><div class="wrap">
+<header>
+  <div class="kicker">CV 学习路线 · 全 36 周阅读视图（派生）</div>
+  <h1>从 OCR 工具到完整 OCR 系统</h1>
+  <div class="sub">全 36 周学习材料的网页阅读/练习视图，按阶段分组。每周一个自包含 HTML，双击离线可开。<b>知识以 MD 真相源为准</b>；week-03 为已实跑回填的完整笔记，week-04~36 为提前备好的预习视图（知识完整、实测留占位、演示数字 JS 实时算）。</div>
+</header>
+<div class="path">{svg}</div>
+{sections}
+<div class="note"><b>真相源在 MD</b>　所有知识点、公式、结论都在 <code>weekly/week-NN/notes.md</code> 维护（单一可维护版本）。本目录 HTML 由 AI 从 MD <b>派生</b>，不手工维护两份；MD 变更后按 <a href="README.md" style="color:var(--accent)">notes/README.md</a> 规则重新生成。一句话：<b>HTML 是更好的练习载体，Markdown 是更好的知识载体</b>。</div>
+<div class="foot">CV 学习笔记 · 36 周全自包含 HTML（无外部依赖、可离线打开、可单独拷走）· 主题随系统深浅色自动切换 · 由 weekly/_gen/build_index.py 从真相源生成</div>
+</div></body></html>'''
+    out=os.path.join(NOTES,'index.html')
+    open(out,'w',encoding='utf-8').write(html)
+    print('built notes/index.html with 36 weeks in', len(GROUPS),'groups')
+
+if __name__=='__main__':
+    build()
