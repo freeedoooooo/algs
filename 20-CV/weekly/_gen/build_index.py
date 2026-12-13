@@ -62,6 +62,46 @@ SUMMARY = {
  36:'完整项目整理 + L1-L4 自评 + bad case 终极归因 + 达到 L2-L3——整条路线收官。',
 }
 
+# 每周干净短标题（显式维护，避免从含「（上）/（中下）」的复杂标题里正则拆分出错）
+TITLE = {
+ 1:'环境搭建 + PaddleOCR 跑通',
+ 2:'真实图片实战 + bad case 库',
+ 3:'从线性回归到 softmax 回归',
+ 4:'手写神经网络（MLP）',
+ 5:'PyTorch 入门',
+ 6:'完整训练 pipeline（FashionMNIST >90%）',
+ 7:'CNN 原理（numpy 手写卷积）',
+ 8:'用 PyTorch 搭 CNN（LeNet）',
+ 9:'经典网络与 ResNet',
+ 10:'数据增强与严谨评估',
+ 11:'预训练模型与微调原理',
+ 12:'迁移学习实战与 P1 通关',
+ 13:'目标检测基础概念',
+ 14:'YOLO 训练自定义检测集',
+ 15:'mAP 深入与小目标/密集场景',
+ 16:'语义分割与 U-Net',
+ 17:'文本行分割实战',
+ 18:'分割项目实战与 P2 验收',
+ 19:'RNN 与序列直觉',
+ 20:'LSTM 与门控机制',
+ 21:'Attention 注意力机制',
+ 22:'Transformer 与 ViT',
+ 23:'文字检测任务与 EAST',
+ 24:'DBNet 可微二值化',
+ 25:'检测头微调与后处理调优',
+ 26:'CRNN 识别器结构',
+ 27:'CTC Loss 理解',
+ 28:'SVTR 与注意力解码',
+ 29:'端到端 OCR 流水线',
+ 30:'低质量鲁棒性与 P4 验收',
+ 31:'业务微调与数据工程',
+ 32:'ONNX 导出与推理',
+ 33:'TensorRT 与量化',
+ 34:'API 封装（REST 服务）',
+ 35:'Docker 容器化',
+ 36:'完整项目整理与 L2-L3 验收',
+}
+
 def title_of(n):
     f=os.path.join(WEEKLY,f'week-{n:02d}','notes.md')
     txt=open(f,encoding='utf-8').read()
@@ -70,9 +110,10 @@ def title_of(n):
     return ''
 
 def card(n, tone):
-    t=title_of(n)
-    # 取标题里最后一段作短名（括号/·分隔）
-    short=t.split('·')[-1].strip() if '·' in t else t
+    short=TITLE.get(n)  # 显式干净标题；缺表项时退回真相源标题
+    if not short:
+        t=title_of(n)
+        short=t.split('·')[-1].strip() if '·' in t else t
     tag='已实跑回填' if n<=3 else ('可开始' if n==4 else '预习视图 · 待回填')
     tag_cls='ok' if n<=4 else 'warn'
     return f'''<a class="card" href="week-{n:02d}/index.html">
