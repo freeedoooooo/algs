@@ -111,6 +111,18 @@ summary{cursor:pointer;font-weight:600;color:var(--accent)}
 </aside>
 
 <main class="main">
+<div class="card" style="border-left:3px solid var(--warn);border-radius:0 12px 12px 0">
+  <b style="font-size:16px">第一次学？按这条路线看（点标题直接跳）</b>
+  <ol style="margin:10px 0 0;padding-left:22px;line-height:1.9">
+    <li><a href="#map" style="color:var(--accent);text-decoration:none">01 全局地图</a>　先看那张六站图，建立"前向答题、反向追责"的整体印象</li>
+    <li><a href="#fwd" style="color:var(--accent);text-decoration:none">03 前向四步</a>　点按钮，看数据怎么从 784 变成 10 个概率</li>
+    <li><a href="#gate" style="color:var(--accent);text-decoration:none">05 ReLU 闸门</a>　拖滑块，负数关、正数放行（你已经会的）</li>
+    <li><a href="#shape" style="color:var(--accent);text-decoration:none">02 shape 流转</a>　现在再看这张表，每个梯度为什么是那个形状就顺了</li>
+    <li><a href="#cmp" style="color:var(--accent);text-decoration:none">06 对照 week-03</a>　看清"单层到两层到底多了什么"</li>
+    <li><a href="#bw" style="color:var(--accent);text-decoration:none">04 反向逐站</a>　明天再攻——本周验收核心，别今天塞</li>
+  </ol>
+  <div style="margin-top:10px;color:var(--ink2);font-size:13px">今天看到第 5 步就停。<b>章节的物理顺序</b>是"知识逻辑顺序"（先给工具再给应用），供复习时按编号快速定位；<b>这条路线</b>是"第一次学习的认知顺序",两者不冲突。</div>
+</div>
 <h2 id="map"><span class="num">01</span>全局地图：两层网络的前向与反向</h2>
 <p class="lead">前向（上半）把数据从 784 维算成 10 个概率；反向（下半）从 loss 出发把"责任"逐层往回传。反向每一层都重复同一个模式：<b>乘 Wᵀ 送回上层 + 乘激活导数过闸门</b>。</p>
 <div class="figure">
