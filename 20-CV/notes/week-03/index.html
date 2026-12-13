@@ -105,6 +105,7 @@ summary{cursor:pointer;font-weight:600;color:var(--accent)}
   <a href="#calc">③ softmax 怎么算</a>
   <a href="#loss">④ loss 与 −log</a>
   <a href="#dz">⑤ 追责 dZ</a>
+  <a href="#flow">⑤⁺ 完整链路动画</a>
   <a href="#data">⑥ 实测数据</a>
   <a href="#quiz">⑦ 九题自测</a>
   <a href="#code">⑧ 代码 TODO</a>
@@ -226,6 +227,36 @@ summary{cursor:pointer;font-weight:600;color:var(--accent)}
   <div class="note warn" style="margin-bottom:0"><b>为什么不能直接拿 dZ 改 W？</b> dZ 只有 10 个数（每个类别一个），W 有 7840 个旋钮。必须借助输入 X 把"类别层面的责任"分摊到"每个像素×类别的旋钮"上——<code>Xᵀ @ dZ</code> 就是这次分摊。第 7 题问的正是这件事。</div>
 </div>
 
+<h2 id="flow"><span class="num">05⁺</span>完整链路动画：欠越多为什么推越猛</h2>
+<p class="lead">把"前向→概率→loss→追责→更新→下一轮"走一遍，亲眼看到：<b>正确类概率越低（欠得越多），dZ 绝对值越大，推力越强，一轮就把概率拉上来更多</b>。这是 softmax+交叉熵自动完成的，不用手工设计。用两类简化（真实类是"对"类，另一类是"错"类）。</p>
+<div class="card">
+  <div class="btns">
+    <button id="flowReset">重置（p=0.02）</button>
+    <button id="flowStep" class="on">训练一轮 →</button>
+    <button id="flowAuto">自动播放</button>
+  </div>
+  <div class="slider-row"><span>手动设 p：</span><input type="range" id="flowP" min="2" max="98" value="2" step="1"><span id="flowPLabel"></span></div>
+  <div class="figure" style="border:none;padding:0;margin:8px 0">
+  <svg viewBox="0 0 680 250" role="img" aria-label="训练一轮的推力动画">
+    <title>正确类概率与推力</title>
+    <line x1="90" y1="70" x2="620" y2="70" stroke="var(--line)"/>
+    <text x="80" y="74" text-anchor="end" font-size="12" fill="var(--muted-foreground)">正确类分数</text>
+    <circle id="fDot" cx="120" cy="70" r="7" fill="var(--viz-series-1)"/>
+    <line id="fArrow" x1="120" y1="70" x2="180" y2="70" stroke="var(--viz-series-8)" stroke-width="3" marker-end="url(#ar2)"/>
+    <text id="fArrowTxt" x="180" y="52" font-size="12" fill="var(--viz-series-8)">推力</text>
+    <defs><marker id="ar2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5"/></marker></defs>
+    <text x="90" y="112" font-size="13" fill="var(--ink)">概率 p（正确类）：<tspan id="fP" font-weight="600">0.02</tspan></text>
+    <text x="90" y="138" font-size="13" fill="var(--ink)">dZ = p − 1 = <tspan id="fDz" font-weight="600">−0.98</tspan>（欠的量 = 提升空间）</text>
+    <text x="90" y="164" font-size="13" fill="var(--ink)">一步把分数推高 ∝ |dZ| = <tspan id="fPush" font-weight="600">0.98</tspan> × lr</text>
+    <line x1="90" y1="182" x2="620" y2="182" stroke="var(--line)"/>
+    <text x="90" y="206" font-size="13" fill="var(--ink2)">训练后 p → <tspan id="fNext" font-weight="600" fill="var(--ok)">0.07</tspan>　（欠得越多，这一步提升越大）</text>
+    <text x="90" y="230" font-size="12" fill="var(--muted-foreground)">观察：把 p 拖到 0.9，推力箭头明显变短；拖回 0.02，箭头很长。</text>
+  </svg>
+  </div>
+  <div class="readout" id="flowRead"></div>
+</div>
+<div class="note ok"><b>机制说清了</b>：正确类 dZ = p−1，|dZ| = 1−p 就是"欠的量"。更新步长正比于 |dZ|——<b>欠 0.98 就推 0.98，欠 0.01 就推 0.01</b>，自动缩放，无需手工调。错误类同理：dZ = p（多占的量），p 越大压得越狠。这就是"错得越自信、罚得越狠、推得越猛"三件事同源。</div>
+
 <h2 id="data"><span class="num">06</span>实测数据（2026-12-11 回填）</h2>
 <h3>线性回归：三种学习率</h3>
 <table>
@@ -245,12 +276,12 @@ summary{cursor:pointer;font-weight:600;color:var(--accent)}
 <div class="quiz"><h4>1 · 五站图默画</h4><div class="summary">点击展开答案 ▾</div><div class="ans">答题 → 打分 → 追责 → 拧旋钮；循环组织是第 5 站。五站各答：怎么答 / 多差 / 怪谁 / 怎么改 / 怎么组织。</div></div>
 <div class="quiz"><h4>2 · one-hot 在哪站、为什么</h4><div class="summary">点击展开答案 ▾</div><div class="ans">第 2 站（打分）。标签是整数编号，模型输出是 10 格概率，形状对不上没法逐格比。one-hot 把编号翻译成同款 10 格答题卡，本质是格式翻译（索引操作 → 掩码运算），不是新数学。</div></div>
 <div class="quiz"><h4>3 · 求和、取对数、取反</h4><div class="summary">点击展开答案 ▾</div><div class="ans">取反：log(p) 越大越好，loss 越小越好，翻方向。取对数：设计罚分曲线 −log(p)，p→0 重罚且梯度简洁。求和：one-hot 掩码乘完后只剩正确类一格，sum 收拢成一个标量（记分牌只能一个读数），之后 /N 取平均。</div></div>
-<div class="quiz"><h4>4 · 正确类那格为什么负、大小叫什么</h4><div class="summary">点击展开答案 ▾</div><div class="ans">正确类 dZ = p − 1，而概率 p ≤ 1，所以必为负（只有 p=1 时才为 0）。负 → 更新时"减负数=加"，把正确类往上推。大小 = 1−p = 提升空间，离满分越远推得越猛。</div></div>
-<div class="quiz"><h4>5 · 错误类为什么正、拧大它为何伤 loss</h4><div class="summary">点击展开答案 ▾</div><div class="ans">错误类 dZ = p − 0 = p，为正 → 往下压。softmax 是零和蛋糕：错误类多拿必从正确类抢 → 正确类概率降 → −log(p_正确) 变大 → loss 变大。</div></div>
+<div class="quiz"><h4>4 · 正确类那格为什么负、大小叫什么</h4><div class="summary">点击展开答案 ▾</div><div class="ans"><b>为什么负</b>：正确类的 one-hot 目标是 1，而概率 p ≤ 1，所以 dZ = p − 1 必为负（只有答对到 p=1 才为 0）。负号字面意思 = "这个类欠了多少"。<br><b>为什么往上推</b>：更新是"分数 −= lr×dZ"，减负数 = 往上加 → 分数变大 → 概率提高。<br><b>大小叫什么</b>：|dZ| = 1−p = 提升空间，离满分越远欠得越多、推得越猛。</div></div>
+<div class="quiz"><h4>5 · 错误类为什么正、拧大它为何伤 loss</h4><div class="summary">点击展开答案 ▾</div><div class="ans"><b>为什么正</b>：错误类的 one-hot 目标是 0，dZ = p − 0 = p，为正 = "这个类多占了多少"。更新减正数 → 分数变小 → 概率降低。<br><b>为什么伤 loss</b>：softmax 是零和蛋糕（10 格和为 1），错误类多拿的每一分都是从正确类抢的 → 正确类概率 p_正确 下降 → −ln(p_正确) 变大 → loss 变大。所以压错误类 = 救正确类。</div></div>
 <div class="quiz"><h4>6 · 答得很好时更新幅度大还是小</h4><div class="summary">点击展开答案 ▾</div><div class="ans">小。正确类 dZ = p−1，p 接近 1 时提升空间（1−p）很小，几乎不动——答对了就别大改，保住权重训练才稳。反面：p 很小（自信地错）时 |dZ| 接近 1，猛推。越对越轻、越错越重，自动调力。</div></div>
 <div class="quiz"><h4>7 · dW = Xᵀ @ dZ 为何是外积求和、形状和谁一致</h4><div class="summary">点击展开答案 ▾</div><div class="ans">单样本梯度 = 输入向量 ⊗ 误差向量（外积，784×10）。128 个样本各算外积再相加；矩阵乘法 Xᵀ(784×128) @ dZ(128×10) 每个元素 = Σᵢ xᵢ·eᵢ，一次算完全部求和。dW 形状 (784,10) 和 W 一致，才能 W −= lr·dW。</div></div>
 <div class="quiz"><h4>8 · 为什么达标看 test 不看 train</h4><div class="summary">点击展开答案 ▾</div><div class="ans">train 是做过的题，可能死记硬背（过拟合）；test 是没见过的密封考卷，考泛化。实测证据：train 0.891 vs test 0.8803，差距就是过拟合影子。</div></div>
-<div class="quiz"><h4>9 · 插入隐藏层后哪站变</h4><div class="summary">点击展开答案 ▾</div><div class="ans">①前向 / ②loss / ④更新 / ⑤组织全不变；只有③追责站变长：dZ2=A2−Y_oh（本周结论原样复用）→ dA1=dZ2@W2ᵀ → dZ1=dA1·(Z1&gt;0)（ReLU 闸门）→ dW1=Xᵀ@dZ1。这就是 week-04 的 backward 全部。</div></div>
+<div class="quiz"><h4>9 · 插入隐藏层后哪站变</h4><div class="summary">点击展开答案 ▾</div><div class="ans"><b>只有③追责站变长</b>，①前向 / ②loss / ④更新 / ⑤组织全不变——因为它们不关心中间有几层。<br>追责从 2 步变 4 步（从后往前）：<br>① <code>dZ2 = A2 − Y_oh</code>　本周结论，原样复用；<br>② <code>dA1 = dZ2 @ W2ᵀ</code>　<b>新增</b>：乘 W2 转置，把输出层的责任往回传给隐藏层；<br>③ <code>dZ1 = dA1 · (Z1&gt;0)</code>　<b>新增</b>：过 ReLU 闸门——Z1≤0 的神经元当时被关掉、没参与答题，不该担责，乘 0 抹掉；<br>④ <code>dW1 = Xᵀ @ dZ1</code>　和本周 <code>dW=Xᵀ@dZ</code> 完全同款，只是换成隐藏层。<br><b>一句话</b>：反向传播 = 逐层把锅往回传，每层用 Wᵀ 送回上一层、再乘自己的激活导数（闸门）；层多了就多传几次，规则不变。这就是 week-04 的 backward 全部。</div></div>
 
 <h2 id="code"><span class="num">08</span>代码 TODO 导航</h2>
 <p class="lead">周练习骨架在 <code>weekly/week-03/</code>。两份都已是"详解注释参考版"：建议盖住实现，看注释能不能自己写出来，再对照。</p>
@@ -354,6 +385,38 @@ Array.prototype.forEach.call(document.querySelectorAll('[data-p]'),function(b){b
 Array.prototype.forEach.call(document.querySelectorAll('[data-dz]'),function(b){b.onclick=function(){var sc=casesW[b.getAttribute('data-dz')].slice();casesW._cur=sc;renderOH();renderCalc(sc);renderDZ(sc)}});
 Array.prototype.forEach.call(document.querySelectorAll('.quiz'),function(q){var s=q.querySelector('.summary');s.onclick=function(){q.classList.toggle('open');s.textContent=q.classList.contains('open')?'收起答案 ▴':'点击展开答案 ▾'}});
 renderOH();renderCalc(casesW.wrong);renderDZ(casesW.wrong);
+
+(function(){
+  var LR=2.0, p=0.02, timer=null;
+  function twoClass(z){var e0=Math.exp(0),e1=Math.exp(z);return e1/(e0+e1)}
+  function draw(){
+    var dz=p-1, push=-dz, pNext=twoClass(Math.log(p/(1-p))+LR*push);
+    txt(document.getElementById('fP'),fmt(p));
+    txt(document.getElementById('fDz'),fmtSigned(dz));
+    txt(document.getElementById('fPush'),fmt(push));
+    txt(document.getElementById('fNext'),fmt(pNext));
+    var len=20+push*230, dot=document.getElementById('fDot'),arr=document.getElementById('fArrow'),at=document.getElementById('fArrowTxt');
+    dot.setAttribute('cx',(90+len).toFixed(1));
+    arr.setAttribute('x1',(90+len).toFixed(1));arr.setAttribute('x2',(90+len+Math.max(18,push*40)).toFixed(1));
+    at.setAttribute('x',(90+len+push*20).toFixed(1));
+    txt(document.getElementById('flowPLabel'),'p='+fmt(p));
+    document.getElementById('flowP').value=Math.round(p*100);
+    html(document.getElementById('flowRead'),
+      '第 t 轮：正确类概率 <b>'+fmt(p)+'</b> → 欠 '+fmt(push)+' → dZ='+fmtSigned(dz)+
+      ' → 推力 ∝ '+fmt(push)+' → 分数 += lr×'+fmt(push)+' → 下次概率 <b>'+fmt(pNext)+'</b><br>'+
+      '提升量 '+fmt(pNext-p)+' 与欠的量 '+fmt(push)+' 正相关：p 越小（欠越多）这一轮涨得越多，p 接近 1 时几乎不动。');
+    return pNext;
+  }
+  document.getElementById('flowP').oninput=function(){p=(+this.value)/100;draw()};
+  document.getElementById('flowStep').onclick=function(){p=draw()};
+  document.getElementById('flowReset').onclick=function(){if(timer){clearInterval(timer);timer=null}p=0.02;draw()};
+  document.getElementById('flowAuto').onclick=function(){
+    if(timer){clearInterval(timer);timer=null;this.textContent='自动播放';return}
+    var btn=this;btn.textContent='暂停';
+    timer=setInterval(function(){p=draw();if(p>0.97){clearInterval(timer);timer=null;btn.textContent='自动播放'}},650);
+  };
+  draw();
+})();
 </script>
 </body>
 </html>

@@ -40,7 +40,7 @@ notes/week-0X/index.html  （派生视图：交互练习页，可随时从 MD �
 |---|---|---|
 | `week-01/index.html` | `../weekly/week-01/notes.md` | 三层架构图、PDF 分流决策树（静态可视化，内容为查阅型） |
 | `week-02/index.html` | `../weekly/week-02/notes.md` | 压测矩阵、两次纠正时间线、坐标回溯方案图（静态可视化） |
-| `week-03/index.html` | `../weekly/week-03/notes.md` + `notes_softmax_串讲.md` | ① one-hot×softmax 配对翻译器 ② softmax 四步算术（可改分数）③ −log 罚分曲线（可拖 p）④ dZ 正负号 ⑤ 九题折叠自测 |
+| `week-03/index.html` | `../weekly/week-03/notes.md` + `notes_softmax_串讲.md` | ① one-hot×softmax 配对翻译器 ② softmax 四步算术（可改分数）③ −log 罚分曲线（可拖 p）④ dZ 正负号（讲解数字实时渲染）④⁺ 完整链路步进动画（欠越多推越猛）⑤ 九题折叠自测 |
 
 三页都是**完整内容**；交互集中在 week-03（概念辨析 / 参数模拟最多的一周），week-01/02 以流程图和表格辅助阅读即可。
 
