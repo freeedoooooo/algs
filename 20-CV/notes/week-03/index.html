@@ -229,7 +229,23 @@ summary{cursor:pointer;font-weight:600;color:var(--accent)}
   <p>上一步得到的是"<b>10 个类别分数</b>各该往哪调"（dZ）。但真正要拧的是<b>旋钮 W</b>——W 有 7840 个，因为每个像素对每个类别都有一条独立的连接。</p>
   <p>一个像素会同时影响所有 10 个类别的分数，所以每个"像素 × 类别"组合都有一个旋钮：784 像素 × 10 类 = 7840 个旋钮，正好是 W 的形状 <code>(784, 10)</code>。</p>
   <p>矩阵乘法 <code>Xᵀ (784×N) @ dZ (N×10)</code> 一次算出这 7840 个调整量（每个元素 = 该像素值 × 对应类别的 dZ，再对 N 个样本求和），结果形状和 W 一样，才能直接 <code>W -= lr·dW</code>。</p>
-  <div class="note warn" style="margin-bottom:0"><b>为什么不能直接拿 dZ 改 W？</b> dZ 只有 10 个数（每个类别一个），W 有 7840 个旋钮。必须借助输入 X 把"类别层面的责任"分摊到"每个像素×类别的旋钮"上——<code>Xᵀ @ dZ</code> 就是这次分摊。第 7 题问的正是这件事。</div>
+  <div class="note warn"><b>为什么不能直接拿 dZ 改 W？</b> dZ 只有 10 个数（每个类别一个），W 有 7840 个旋钮。必须借助输入 X 把"类别层面的责任"分摊到"每个像素×类别的旋钮"上——<code>Xᵀ @ dZ</code> 就是这次分摊。第 7 题问的正是这件事。</div>
+  <h3>单个旋钮走一遍：dZ → dW → 更新</h3>
+  <p>取一个像素 x、一个旋钮 w、正确类，把链路走到底（这是固定假设例子，与上方演示无关）：</p>
+  <ol>
+    <li>分数 <code>z = x·w</code> → softmax 成概率 p；</li>
+    <li><code>dZ = p − 1</code>（分数层责任，负 = 欠）；</li>
+    <li><b><code>dW = x × dZ</code></b> ← 关键：z 对 w 的导数是 x，链式法则乘上它，责任从"分数层"落到"旋钮层"。像素 x 越大，这个旋钮经手的信号越强、担责越多；</li>
+    <li>更新 <code>w -= lr × dW</code>，dW 为负 → w 加大 → 新分数 <code>x·w新</code> 变大 → 概率升高。</li>
+  </ol>
+  <p>数字例：<code>x=0.8, w=0.10, p=0.20</code> → <code>dZ=−0.80</code> → <code>dW=0.8×(−0.80)=−0.64</code> → <code>w新=0.10−1.0×(−0.64)=0.74</code> → 分数 <code>0.08→0.59</code>。<b>推广</b>：真实分数 <code>z_j=Σᵢ xᵢ·w_ij</code>，每个旋钮责任 <code>xᵢ×dZ_j</code>，N 个样本求和就是 <code>dW=Xᵀ@dZ</code>。<b>完整链式</b>：loss → p → dZ（分数）→ dW（权重），每步乘局部导数（softmax 导数藏在 dZ 里，x 是 z 对 w 的导数）。</p>
+  <details style="margin-bottom:0" open><summary>交互图：真实网络矩阵全链路（一屏看全 · 点 dW 格联动高亮来源）</summary>
+  <div id="mxApp" style="margin-top:14px">
+    <div id="mxGrid"></div>
+    <div class="readout" id="mxRead" style="margin-top:14px"></div>
+  </div>
+  <p style="font-size:13px;color:var(--ink2);margin:10px 0 0">每行 = 一个矩阵（左标签 / 中格子 / 右说明垂直对齐）。<b>点 dW 的格子</b>，它的来源行/列会同步点亮。数字由 X/W 真实算出。</p>
+  </details>
 </div>
 
 <h2 id="flow"><span class="num">05⁺</span>完整链路动画：欠越多为什么推越猛</h2>
@@ -534,6 +550,81 @@ renderOH();renderCalc(casesW.wrong);renderDZ(casesW.wrong);
     var btn=this;btn.textContent='暂停';timer=setInterval(function(){step();if(hist.length>=40){clearInterval(timer);timer=null;btn.textContent='自动训练'}},220);
   };
   initW();render();
+})();
+
+(function(){
+  var host=document.getElementById('mxApp');if(!host)return;
+  var _p=document.createElement('span');_p.style.display='none';document.body.appendChild(_p);
+  function cv(n){_p.style.color='var('+n+')';return getComputedStyle(_p).color||'#888'}
+  var X=[[1,0,1,0],[0,1,0,1],[1,1,0,0]],y=[0,1,2],N=3,lr=0.5;
+  var W=[[.10,.20,-.10],[.30,-.20,.10],[-.10,.10,.20],[.20,.10,-.30]];
+  function mm(A,B){var r=[];for(var i=0;i<A.length;i++){r.push([]);for(var j=0;j<B[0].length;j++){var s=0;for(var k=0;k<B.length;k++)s+=A[i][k]*B[k][j];r[i].push(s)}}return r}
+  function T(A){var r=[];for(var j=0;j<A[0].length;j++){r.push([]);for(var i=0;i<A.length;i++)r[j].push(A[i][j])}return r}
+  function sm(A){return A.map(function(row){var m=Math.max.apply(null,row),e=row.map(function(v){return Math.exp(v-m)}),s=e.reduce(function(a,c){return a+c},0);return e.map(function(v){return v/s})})}
+  function subDiv(A,B,n){return A.map(function(row,i){return row.map(function(v,j){return (v-B[i][j])/n})})}
+  var Y=y.map(function(c){var r=[];for(var k=0;k<3;k++)r.push(k===c?1:0);return r});
+  var z=mm(X,W),P=sm(z),dZ=subDiv(P,Y,N),dW=mm(T(X),dZ);
+  var W2=W.map(function(row,i){return row.map(function(v,j){return v-lr*dW[i][j]})});
+  var P2=sm(mm(X,W2));
+  function f(v){return Math.abs(v)<0.0005?'0':(v<0?'−':'')+Math.abs(v).toFixed(2)}
+  var BLUE=cv('--viz-series-1'),RED=cv('--viz-series-8'),GREEN=cv('--viz-series-7'),MFG=cv('--muted-foreground'),SURF=cv('--card');
+  var sel=null;
+  var CELLW=44,CELLH=26;
+  function block(M,opt){
+    opt=opt||{};
+    var rows=M.length,cols=M[0].length;
+    var h='<div style="display:grid;grid-template-columns:34px repeat('+cols+','+CELLW+'px);gap:3px">';
+    h+='<div></div>';
+    for(var j=0;j<cols;j++)h+='<div style="font-size:11px;color:'+MFG+';text-align:center;height:16px">'+(opt.col?opt.col[j]:'')+'</div>';
+    for(var i=0;i<rows;i++){
+      h+='<div style="font-size:11px;color:'+MFG+';text-align:right;padding-right:4px;line-height:'+CELLH+'px">'+(opt.row?opt.row[i]:'')+'</div>';
+      for(var j=0;j<cols;j++){
+        var v=M[i][j];
+        var hl=(opt.hlRow===i)||(opt.hlCol===j)||(opt.hlCell&&opt.hlCell.i===i&&opt.hlCell.j===j);
+        var dim=(opt.dimRow!=null&&opt.dimRow!==i)||(opt.dimCol!=null&&opt.dimCol!==j);
+        var bg=v>0?BLUE:(v<0?RED:SURF);
+        var alpha=v===0?0.18:Math.min(0.85,0.28+Math.abs(v)*0.5);
+        var style='width:'+CELLW+'px;height:'+CELLH+'px;border-radius:5px;display:flex;align-items:center;justify-content:center;font-size:12px;color:'+(v===0?MFG:'#fff')+';background:'+bg+';opacity:'+(dim?0.22:alpha)+(hl?';outline:2px solid '+GREEN+';outline-offset:-2px':'')+(opt.click?';cursor:pointer':'')+';font-variant-numeric:tabular-nums"';
+        h+='<div '+(opt.click?'data-i="'+i+'" data-j="'+j+'"':'')+' style="'+style+'">'+f(v)+'</div>';
+      }
+    }
+    h+='</div>';return h;
+  }
+  function row(label,blocks,desc){
+    return '<div style="display:grid;grid-template-columns:150px minmax(0,1fr) 280px;gap:14px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)">'+
+      '<div style="font-size:13px;font-weight:500">'+label+'</div>'+
+      '<div style="display:flex;gap:18px;flex-wrap:wrap;align-items:center">'+blocks+'</div>'+
+      '<div style="font-size:12px;color:var(--ink2);line-height:1.5">'+desc+'</div></div>';
+  }
+  function gutter(t){return '<div style="font-size:15px;color:'+MFG+'">'+t+'</div>'}
+  function renderGrid(){
+    var R=['样0','样1','样2'],C=['类0','类1','类2'],P4=['像0','像1','像2','像3'],S=['样0','样1','样2'];
+    var h='';
+    h+=row('① 输入 X / W',block(X,{row:R,col:P4})+gutter('@')+block(W,{row:P4,col:C}),'X 是 3 张图各 4 像素；W 是 4×3 个旋钮。');
+    h+=row('② z = X @ W',block(z,{row:R,col:C}),'每个 z = 像素·权重求和，还不是概率。');
+    h+=row('③ P = softmax(z)',block(P,{row:R,col:C,hlCell:{i:0,j:0}}),'每行和为 1；绿框=真实类，仅 0.29，瞎猜。');
+    h+=row('④ dZ = (P−Y)/3',block(dZ,{row:R,col:C,hlCell:{i:0,j:0}}),'真实类为负（欠），错误类为正（多占），除以 N=3。');
+    var xtOpt={row:P4,col:S};var dzOpt={row:S,col:C};var dwOpt={row:P4,col:C,click:true};
+    if(sel){xtOpt.dimRow=null===sel?null:(sel.i);xtOpt.hlRow=sel.i;dzOpt.dimCol=sel.j;dzOpt.hlCol=sel.j;dwOpt.hlCell=sel;}
+    h+=row('⑤ dW = Xᵀ @ dZ',block(T(X),xtOpt)+gutter('@')+block(dZ,dzOpt)+gutter('=')+block(dW,dwOpt),'点 dW 格子 → 对应 X 行与 dZ 列点亮。');
+    h+=row('⑥ W −= lr × dW',block(W,{row:P4,col:C})+gutter('→')+block(W2,{row:P4,col:C}),'正确类概率 '+y.map(function(c,i){return f(P[i][c])+'→'+f(P2[i][c])}).join('　')+'。');
+    var box=document.getElementById('mxGrid');box.innerHTML=h;
+    Array.prototype.forEach.call(box.querySelectorAll('[data-i]'),function(el){
+      el.onclick=function(){sel={i:+el.getAttribute('data-i'),j:+el.getAttribute('data-j')};renderGrid();explain()};
+    });
+  }
+  function explain(){
+    var out=document.getElementById('mxRead');
+    if(!sel){out.innerHTML='<b style="color:var(--ink)">dW = Xᵀ @ dZ 的链式法则</b>　一个旋钮 w[i][j] 被全部 N 个样本<b>共用</b>。对样本 s：路径 w→z[s][j]→loss，局部导数 ∂z/∂w = x[s][i]（z 里 w 的系数是像素）、上游 ∂loss/∂z = dZ[s][j]，链式得该样本贡献 = x[s][i]×dZ[s][j]。权重共享 → 对 N 个样本求和：<b>dW[i][j] = Σₛ x[s][i]·dZ[s][j] = (Xᵀ @ dZ)[i][j]</b>。<b>为什么转置</b>：X(样本×特征)、dZ(样本×类别) 中间 N 对不上；Xᵀ(特征×样本) @ dZ 消掉 N，得(特征×类别)=W 形状。<b>像素是杠杆臂</b>：x 越大担责越重、x=0 责任为 0。点 dW 格子看具体数字。';return}
+    var i=sel.i,j=sel.j;
+    var terms=y.map(function(_,s){return 'x['+s+']['+i+']×dZ['+s+']['+j+'] = '+X[s][i]+'×('+f(dZ[s][j])+')'});
+    var sum=X.reduce(function(a,_,s){return a+X[s][i]*dZ[s][j]},0);
+    var newW=f(W[i][j]-lr*dW[i][j]);
+    out.innerHTML='<b>dW['+i+']['+j+'] = x[·]['+i+'] · dZ[·]['+j+'] = '+terms.join(' + ')+' = '+f(sum)+'</b><br>'+
+      '<b>更新该旋钮</b>：w['+i+']['+j+'] = '+f(W[i][j])+' − '+lr+'×('+f(dW[i][j])+') = '+newW+'　→　新分数 = x·w新，概率随之变化。<br>'+
+      '<span style="color:var(--muted-foreground)">含义：像素 '+i+' 在样本 '+X.map(function(r,s){return r[i]?s:null}).filter(function(v){return v!==null}).join('、')+' 里为 1，就累加这些样本类 '+j+' 的责任。W 的每个格子都这样各自更新，矩阵形式即 W −= lr × (Xᵀ @ dZ)。</span>';
+  }
+  renderGrid();explain();
 })();
 </script>
 </body>
