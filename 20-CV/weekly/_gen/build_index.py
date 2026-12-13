@@ -9,17 +9,26 @@ NOTES = os.path.join(ROOT, 'weekly-notes')
 def esc(s):
     return (s or '').replace('&','&amp;').replace('<','&lt;').replace('>','&gt;')
 
-# 阶段分组与配色标注
+# 阶段分组：(阶段名, 状态, 周次, 色标, 阶段说明)
 GROUPS = [
- ('P0 · OCR 起步', '已跑通 · 真实笔记', [1,2], 'ok'),
- ('P1-A · 神经网络地基', 'week-03 已完成 / week-04 可开始', [3,4], 'ok'),
- ('P1-B · PyTorch', '材料就绪 · 待实跑回填', [5,6], 'warn'),
- ('P1-C · CNN', '材料就绪 · 待实跑回填', [7,8], 'warn'),
- ('P1-D/E · 分类实战 + 迁移', '材料就绪 · 预习视图', [9,10,11,12], 'warn'),
- ('P2 · 检测 + 分割', '材料就绪 · 预习视图', [13,14,15,16,17,18], 'warn'),
- ('P3 · 序列建模 + Transformer', '材料就绪 · 预习视图', [19,20,21,22], 'warn'),
- ('P4 · OCR 核心技术', '材料就绪 · 预习视图（重头戏）', [23,24,25,26,27,28,29,30], 'warn'),
- ('P5 · 工程化落地', '材料就绪 · 预习视图', [31,32,33,34,35,36], 'warn'),
+ ('P0 · OCR 起步', '已跑通 · 真实笔记', [1,2], 'ok',
+  '边用边学 PaddleOCR：跑通检测+识别 demo、判断 PDF 有无文本层、建 bad case 库，达到 <b>L1 会用</b>。这两周不碰深度学习，先把工具用起来、把"什么场景效果差"的直觉攒下来。'),
+ ('P1-A · 神经网络地基', 'week-03 已完成 / week-04 可开始', [3,4], 'ok',
+  '补直觉 + 补数学：3Blue1Brown 神经网络、just-in-time 数学（矩阵/梯度/链式），numpy 手写线性回归与 softmax 回归。<b>里程碑</b>＝纯 numpy 手写两层网络训练 MNIST ≥95%，能逐行讲清反向传播。'),
+ ('P1-B · PyTorch', '材料就绪 · 待实跑回填', [5,6], 'warn',
+  '从手写切到框架：张量 / autograd / nn.Module / DataLoader，把第 4 周手写的每一步对回框架组件；再加 dropout / 权重衰减 / GPU / 模型保存。<b>里程碑</b>＝FashionMNIST &gt;90% 且能解释 train/val 曲线。'),
+ ('P1-C · CNN', '材料就绪 · 待实跑回填', [7,8], 'warn',
+  '卷积 / 池化 / 感受野 / 通道：先用 numpy 手写卷积核对 shape，再用 PyTorch 搭 LeNet。<b>里程碑</b>＝能口头讲清"卷积在做什么 / 感受野 / 为何适合图像"，且 CNN 优于 MLP。这是 OCR 文字检测的地基。'),
+ ('P1-D/E · 分类实战 + 迁移', '材料就绪 · 预习视图', [9,10,11,12], 'warn',
+  '把模型搭得更好、更会用：ResNet 残差 + BN、数据增强与混淆矩阵诊断（P1-D），预训练模型微调适配真实小数据集（P1-E）。<b>里程碑</b>＝独立完成分类项目并过 P1 总验收——不依赖教程搭完整 pipeline。'),
+ ('P2 · 检测 + 分割', '材料就绪 · 预习视图', [13,14,15,16,17,18], 'warn',
+  '通用 CV 主战场：bbox / IoU / NMS / mAP + YOLO 训练（周13-15），语义分割 / U-Net / 文本行分割（周16-18）。<b>为什么先学</b>：文字检测是目标检测的特例，DBNet 本质是分割——知识复用率极高。'),
+ ('P3 · 序列建模 + Transformer', '材料就绪 · 预习视图', [19,20,21,22], 'warn',
+  '文字是有序的（cat≠tac），识别离不开序列：RNN / LSTM 门控（周19-20）、Attention / Transformer / ViT（周21-22）。<b>里程碑</b>＝看到 CRNN 的"CNN+RNN+CTC"能说出每部分作用，理解 Attention 的加权求和。'),
+ ('P4 · OCR 核心技术', '材料就绪 · 预习视图（重头戏）', [23,24,25,26,27,28,29,30], 'warn',
+  '本计划的重头戏：文字检测 EAST / DBNet 可微二值化（周23-25）、文字识别 CRNN / ⭐CTC / SVTR（周26-28）、端到端 + 低质量鲁棒性（周29-30）。<b>里程碑</b>＝端到端跑通、能系统归因 bad case，达到 <b>L2 会调</b>。'),
+ ('P5 · 工程化落地', '材料就绪 · 预习视图', [31,32,33,34,35,36], 'warn',
+  '发挥工程优势的护城河：业务微调 + 数据工程、ONNX / TensorRT 量化、FastAPI 封装 + Docker（周31-35），最后整理成完整项目（周36）。<b>里程碑</b>＝可讲清每处技术选择的端到端 OCR 项目，达到 <b>L2-L3</b>。'),
 ]
 
 # 每周一句话摘要（从标题/主题提炼）
@@ -151,15 +160,17 @@ def build():
         return f'g{i}'
     toc_items=[]
     section_parts=[]
-    for i,(gname,gsub,nums,tone) in enumerate(GROUPS):
+    for i,(gname,gsub,nums,tone,desc) in enumerate(GROUPS):
         aid=anchor(gname,i)
-        short=gname.split('·')[-1].strip()  # 目录里显示短名
-        toc_items.append(f'<a href="#{aid}">{esc(short)} <small>W{min(nums)}-{max(nums)}</small></a>')
+        # 目录项体现完整阶段代号（如 P1-A），用 <b> 突出代号部分
+        code, _, label = gname.partition('·')
+        toc_items.append(f'<a href="#{aid}"><span class="t-code">{esc(code.strip())}</span><span class="t-name">{esc(label.strip())}</span><span class="t-wk">W{min(nums)}-{max(nums)}</span></a>')
         section_parts.append(
             f'<h2 id="{aid}">{gname} <span style="font-size:13px;color:var(--ink2);font-weight:400">· {gsub}</span></h2>\n'
+            + f'<div class="stage-desc">{desc}</div>\n'
             + '\n'.join(card(n, tone) for n in nums)
         )
-    toc_items.append('<a href="#gextra">衍生可视化 <small>MNIST</small></a>')
+    toc_items.append('<a href="#gextra"><span class="t-code">附</span><span class="t-name">衍生可视化</span><span class="t-wk">MNIST</span></a>')
     sections='\n'.join(section_parts)
     # mnist-viz 作为衍生加到最后
     sections += '''
@@ -176,16 +187,20 @@ def build():
 :root{{--bg:#f7f8fa;--card:#fff;--ink:#1f2430;--ink2:#5b6474;--line:#e3e7ee;--accent:#2563eb;--accent-bg:#eaf1ff;--ok:#0f9d58;--ok-bg:#e6f6ed;--warn:#c77700;--warn-bg:#fff3e0;--code:#f2f4f8;--shadow:0 1px 3px rgba(16,24,40,.06),0 6px 20px rgba(16,24,40,.04)}}
 @media(prefers-color-scheme:dark){{:root{{--bg:#0f1218;--card:#181d26;--ink:#e6eaf2;--ink2:#9aa6b8;--line:#2b3340;--accent:#6ea8fe;--accent-bg:#1b2b45;--ok:#5bd6a0;--ok-bg:#14362a;--warn:#f0b35a;--warn-bg:#3a2c14;--code:#111620;--shadow:0 1px 2px rgba(0,0,0,.4)}}}}
 *{{box-sizing:border-box}}body{{margin:0;background:var(--bg);color:var(--ink);font:15px/1.75 -apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif}}
-.wrap{{max-width:1120px;margin:0 auto;padding:0 24px 80px;display:grid;grid-template-columns:200px minmax(0,1fr);gap:36px;align-items:start}}
+.wrap{{max-width:1500px;margin:0 auto;padding:0 32px 80px;display:grid;grid-template-columns:320px minmax(0,1fr);gap:44px;align-items:start}}
 header{{grid-column:1/-1;padding:44px 0 26px;border-bottom:1px solid var(--line);margin-bottom:30px}}
 @media(max-width:860px){{.wrap{{display:block;padding:0 20px 60px}}header{{margin-bottom:20px}}}}
 .kicker{{color:var(--accent);font-weight:600;font-size:13px;letter-spacing:.06em}}h1{{font-size:32px;margin:8px 0 6px}}.sub{{color:var(--ink2);font-size:16px;max-width:640px}}
 .toc{{position:sticky;top:24px;border:1px solid var(--line);border-radius:14px;background:var(--card);padding:14px 10px;box-shadow:var(--shadow)}}
 .toc .cap{{font-size:12px;color:var(--ink2);padding:0 10px 8px;margin:0;border-bottom:1px solid var(--line);text-align:left}}
 .toc nav{{display:flex;flex-direction:column;gap:2px;margin-top:8px;max-height:calc(100vh - 140px);overflow-y:auto}}
-.toc nav a{{display:flex;justify-content:space-between;gap:8px;color:var(--ink2);text-decoration:none;font-size:13px;padding:7px 10px;border-radius:8px;line-height:1.4}}
+.toc nav a{{display:grid;grid-template-columns:60px minmax(0,1fr) 62px;align-items:center;column-gap:6px;color:var(--ink2);text-decoration:none;font-size:13px;padding:8px 10px;border-radius:8px;line-height:1.4;white-space:nowrap}}
 .toc nav a:hover{{background:var(--code);color:var(--accent)}}
-.toc nav a small{{font-size:11px;color:var(--muted-foreground);white-space:nowrap}}
+.toc nav a .t-code{{color:var(--accent);font-weight:700;font-size:12px}}
+.toc nav a .t-name{{overflow:hidden;text-overflow:ellipsis}}
+.toc nav a .t-wk{{font-size:11px;color:var(--muted-foreground);text-align:right;font-variant-numeric:tabular-nums}}
+.stage-desc{{background:var(--code);border:1px solid var(--line);border-radius:10px;padding:11px 15px;margin:8px 0 16px;font-size:13.5px;line-height:1.8;color:var(--ink2)}}
+.stage-desc b{{color:var(--accent);font-weight:600}}
 .main{{min-width:0}}
 @media(max-width:860px){{.toc{{position:static;margin-bottom:24px}}.toc nav{{flex-direction:row;flex-wrap:wrap;max-height:none}}.toc nav a{{white-space:nowrap}}}}
 h2{{font-size:20px;margin:38px 0 14px;scroll-margin-top:20px}}
