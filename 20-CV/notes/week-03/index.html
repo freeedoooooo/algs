@@ -10,12 +10,16 @@
   --accent:#2563eb; --accent-bg:#eaf1ff; --ok:#0f9d58; --ok-bg:#e6f6ed;
   --warn:#c77700; --warn-bg:#fff3e0; --err:#d93025; --err-bg:#fdecea;
   --code:#f2f4f8; --shadow:0 1px 3px rgba(16,24,40,.06),0 6px 20px rgba(16,24,40,.04);
+  --border:#dde2ea; --muted:#eceff4; --muted-foreground:#6b7484;
+  --viz-series-1:#3b82f6; --viz-series-7:#16a34a; --viz-series-8:#ef4444;
   --mono:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;
 }
 @media(prefers-color-scheme:dark){
   :root{--bg:#0f1218;--card:#181d26;--ink:#e6eaf2;--ink2:#9aa6b8;--line:#2b3340;
   --accent:#6ea8fe;--accent-bg:#1b2b45;--ok:#5bd6a0;--ok-bg:#14362a;--warn:#f0b35a;--warn-bg:#3a2c14;
-  --err:#ff8a80;--err-bg:#3d1f1c;--code:#111620;--shadow:0 1px 2px rgba(0,0,0,.4)}
+  --err:#ff8a80;--err-bg:#3d1f1c;--code:#111620;--shadow:0 1px 2px rgba(0,0,0,.4);
+  --border:#2b3340;--muted:#232a35;--muted-foreground:#9aa6b8;
+  --viz-series-1:#6ea8fe;--viz-series-7:#5bd6a0;--viz-series-8:#ff8a80}
 }
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.75 -apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif}
@@ -105,7 +109,8 @@ summary{cursor:pointer;font-weight:600;color:var(--accent)}
   <a href="#calc">③ softmax 怎么算</a>
   <a href="#loss">④ loss 与 −log</a>
   <a href="#dz">⑤ 追责 dZ</a>
-  <a href="#flow">⑤⁺ 完整链路动画</a>
+  <a href="#flow">⑤⁺ 推力动画</a>
+  <a href="#e2e">⑤² 端到端训练</a>
   <a href="#data">⑥ 实测数据</a>
   <a href="#quiz">⑦ 九题自测</a>
   <a href="#code">⑧ 代码 TODO</a>
@@ -256,6 +261,42 @@ summary{cursor:pointer;font-weight:600;color:var(--accent)}
   <div class="readout" id="flowRead"></div>
 </div>
 <div class="note ok"><b>机制说清了</b>：正确类 dZ = p−1，|dZ| = 1−p 就是"欠的量"。更新步长正比于 |dZ|——<b>欠 0.98 就推 0.98，欠 0.01 就推 0.01</b>，自动缩放，无需手工调。错误类同理：dZ = p（多占的量），p 越大压得越狠。这就是"错得越自信、罚得越狠、推得越猛"三件事同源。</div>
+
+<h2 id="e2e"><span class="num">⑤²</span>端到端训练动画：像素矩阵 → 分类结果</h2>
+<p class="lead">这次是真的端到端：一张 <b>8×8 手写数字</b> → 展平成 64 维 → 乘权重出 10 类分数 → softmax 成概率 → 交叉熵 loss → 反向追责 → 更新权重 → 下一轮。点格子能改图片，点单步能看每一轮概率和 loss 怎么变。</p>
+<div class="card">
+  <div class="btns">
+    <button id="eeReset">重置（重新随机权重）</button>
+    <button id="eeStep" class="on">训练一轮 →</button>
+    <button id="eeAuto">自动训练</button>
+    <span style="align-self:center;color:var(--ink2);font-size:13px">真实类别：</span>
+    <select id="eeTruth"><option>0</option><option>1</option><option>2</option><option selected>7</option><option>3</option><option>9</option></select>
+    <span style="align-self:center;color:var(--ink2);font-size:13px">lr：</span><span id="eeLr" style="align-self:center;font-size:13px">0.05</span>
+  </div>
+  <div style="display:grid;grid-template-columns:150px minmax(0,1fr);gap:20px;align-items:start">
+    <div>
+      <div class="cap" style="text-align:left;margin-bottom:6px">原始图片 8×8（点格子改像素）</div>
+      <svg id="eePixels" viewBox="0 0 160 160" width="100%" role="img" aria-label="8乘8像素矩阵"></svg>
+      <div style="font-size:12px;color:var(--ink2);margin-top:6px;text-align:center">展平 → 64 维向量（本例约 <span id="eeOnes">0</span> 个亮点）</div>
+    </div>
+    <div>
+      <div class="cap" style="text-align:left;margin-bottom:6px">10 类概率（softmax 输出）· 绿框=真实类</div>
+      <div id="eeBars"></div>
+    </div>
+  </div>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px">
+    <div>
+      <div class="cap" style="text-align:left;margin-bottom:6px">loss 收敛曲线（越低越好）</div>
+      <svg id="eeCurve" viewBox="0 0 320 120" width="100%" role="img" aria-label="loss收敛曲线"></svg>
+    </div>
+    <div>
+      <div class="cap" style="text-align:left;margin-bottom:6px">正确类概率（越高越好）</div>
+      <svg id="eeAcc" viewBox="0 0 320 120" width="100%" role="img" aria-label="正确类概率曲线"></svg>
+    </div>
+  </div>
+  <div class="readout" id="eeRead"></div>
+</div>
+<div class="note ok"><b>看什么</b>：① 初始概率平均（各约 0.10，模型瞎猜）；② 点"训练一轮"，正确类概率上升、其它类被压低；③ 自动训练几十轮，loss 降到接近 0、正确类概率接近 1。<b>改图片或真实类别再重置</b>，看模型重新学。这就是 week-04 MLP 训练过程的缩小版。</div>
 
 <h2 id="data"><span class="num">06</span>实测数据（2026-12-11 回填）</h2>
 <h3>线性回归：三种学习率</h3>
@@ -416,6 +457,83 @@ renderOH();renderCalc(casesW.wrong);renderDZ(casesW.wrong);
     timer=setInterval(function(){p=draw();if(p>0.97){clearInterval(timer);timer=null;btn.textContent='自动播放'}},650);
   };
   draw();
+})();
+
+(function(){
+  var N=64, C=10, LR=0.05;
+  var _probe=document.createElement('span');_probe.style.display='none';document.body.appendChild(_probe);
+  function cv(name){_probe.style.color='var('+name+')';return getComputedStyle(_probe).color||'#888'}
+  var pattern=[0,0,1,1,1,1,0,0, 0,0,0,0,1,0,0,0, 0,0,0,1,0,0,0,0, 0,0,1,0,0,0,0,0,
+               0,1,0,0,0,0,0,0, 0,1,0,0,0,0,0,0, 0,1,0,0,0,0,0,0, 0,1,1,1,1,1,1,0];
+  var pix=pattern.slice(), W=[], b=[], truth=7, hist=[], timer=null;
+  function rnd(){return (Math.random()*2-1)*0.1}
+  function initW(){W=[];for(var i=0;i<N;i++){W.push([]);for(var j=0;j<C;j++)W[i].push(rnd())}b=[];for(var j=0;j<C;j++)b.push(0);hist=[]}
+  function forward(){
+    var z=[];for(var j=0;j<C;j++){var s=b[j];for(var i=0;i<N;i++)s+=pix[i]*W[i][j];z.push(s)}
+    var m=Math.max.apply(null,z),e=z.map(function(v){return Math.exp(v-m)}),sum=e.reduce(function(a,c){return a+c},0);
+    return e.map(function(v){return v/sum});
+  }
+  function trainOne(){
+    var p=forward(),dz=[];for(var j=0;j<C;j++)dz.push(p[j]-(j===truth?1:0));
+    for(var i=0;i<N;i++){if(!pix[i])continue;for(var j=0;j<C;j++)W[i][j]-=LR*pix[i]*dz[j]}
+    for(var j=0;j<C;j++)b[j]-=LR*dz[j];
+    var p2=forward(),loss=-Math.log(Math.max(p2[truth],1e-12));
+    hist.push({loss:loss,acc:p2[truth]});return p2;
+  }
+  function drawPixels(){
+    var g=document.getElementById('eePixels');
+    var bg=cv('--bg'),bd=cv('--border'),on=cv('--viz-series-1'),onbd=cv('--accent'),off=cv('--card'),offbd=cv('--ink2');
+    var h='<rect x="0" y="0" width="160" height="160" rx="6" fill="'+bg+'" stroke="'+bd+'" stroke-width="1"/>';
+    for(var i=0;i<N;i++){var x=(i%8)*20,y=Math.floor(i/8)*20;
+      h+='<rect data-i="'+i+'" x="'+(x+1.5)+'" y="'+(y+1.5)+'" width="17" height="17" rx="3" style="cursor:pointer;fill:'+(pix[i]?on:off)+';stroke:'+(pix[i]?onbd:offbd)+';stroke-width:'+(pix[i]?1.1:0.6)+'"/>';}
+    g.innerHTML=h;
+    Array.prototype.forEach.call(g.querySelectorAll('[data-i]'),function(r){r.onclick=function(){var i=+r.getAttribute('data-i');pix[i]=pix[i]?0:1;render()}});
+    txt(document.getElementById('eeOnes'),pix.reduce(function(a,c){return a+c},0));
+  }
+  function drawBars(p){
+    var h='';
+    for(var j=0;j<C;j++){var pct=Math.round(p[j]*100);
+      h+='<div style="display:flex;align-items:center;gap:8px;margin:3px 0;font-size:12px">'+
+         '<span style="width:16px;color:var(--ink2)">'+j+'</span>'+
+         '<div style="flex:1;height:14px;background:var(--muted);border-radius:7px;overflow:hidden;position:relative">'+
+         '<div style="height:100%;width:'+pct+'%;background:'+(j===truth?'var(--viz-series-7)':'var(--viz-series-1)')+';opacity:.85;border-radius:7px"></div></div>'+
+         '<span style="width:44px;text-align:right;font-variant-numeric:tabular-nums;'+(j===truth?'color:var(--ok);font-weight:600':'color:var(--ink2)')+'">'+fmt(p[j])+'</span></div>';}
+    document.getElementById('eeBars').innerHTML=h;
+  }
+  function drawCurve(id,key,colorVar,lo,hi){
+    var g=document.getElementById(id),color=cv(colorVar),bd=cv('--border'),mf=cv('--muted-foreground');
+    var h='<line x1="24" y1="104" x2="312" y2="104" stroke="'+bd+'" stroke-width=".5"/><line x1="24" y1="12" x2="24" y2="104" stroke="'+bd+'" stroke-width=".5"/>';
+    if(hist.length>1){
+      var d='';for(var k=0;k<hist.length;k++){var x=24+k*(288/Math.max(hist.length-1,1)),v=hist[k][key],y=104-((v-lo)/(hi-lo))*92;d+=(k?' L':'M')+x.toFixed(1)+','+y.toFixed(1)}
+      h+='<path d="'+d+'" fill="none" stroke="'+color+'" stroke-width="2"/>';
+      var last=hist[hist.length-1][key],ly=104-((last-lo)/(hi-lo))*92;
+      h+='<circle cx="312" cy="'+ly.toFixed(1)+'" r="4" fill="'+color+'"/>';
+    }
+    h+='<text x="20" y="20" text-anchor="end" font-size="11" fill="'+mf+'">'+hi+'</text>';
+    h+='<text x="20" y="106" text-anchor="end" font-size="11" fill="'+mf+'">'+lo+'</text>';
+    h+='<text x="312" y="118" text-anchor="end" font-size="11" fill="'+mf+'">轮数 '+hist.length+'</text>';
+    g.innerHTML=h;
+  }
+  function render(){
+    var p=forward(),loss=-Math.log(Math.max(p[truth],1e-12));
+    drawPixels();drawBars(p);
+    drawCurve('eeCurve','loss','--viz-series-8',0,3);
+    drawCurve('eeAcc','acc','--viz-series-7',0,1);
+    var pred=0;for(var j=1;j<C;j++)if(p[j]>p[pred])pred=j;
+    html(document.getElementById('eeRead'),
+      '第 '+hist.length+' 轮　·　预测=<b>类'+pred+'</b>　真实=类'+truth+'　·　loss=<b>'+fmt(loss)+'</b>　·　正确类概率=<b>'+fmt(p[truth])+'</b><br>'+
+      (pred===truth?'<span style="color:var(--ok)">已分对</span>':'<span style="color:var(--warn)">还没分对，继续训练</span>')+
+      '　—　每轮：前向出概率 → 只取真实类算 loss → 追责 probs−Y → 乘像素更新权重。');
+  }
+  function step(){trainOne();render()}
+  document.getElementById('eeReset').onclick=function(){if(timer){clearInterval(timer);timer=null;document.getElementById('eeAuto').textContent='自动训练'}initW();render()};
+  document.getElementById('eeStep').onclick=step;
+  document.getElementById('eeTruth').onchange=function(){truth=+this.value;initW();render()};
+  document.getElementById('eeAuto').onclick=function(){
+    if(timer){clearInterval(timer);timer=null;this.textContent='自动训练';return}
+    var btn=this;btn.textContent='暂停';timer=setInterval(function(){step();if(hist.length>=40){clearInterval(timer);timer=null;btn.textContent='自动训练'}},220);
+  };
+  initW();render();
 })();
 </script>
 </body>

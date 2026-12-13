@@ -40,7 +40,7 @@ notes/week-0X/index.html  （派生视图：交互练习页，可随时从 MD �
 |---|---|---|
 | `week-01/index.html` | `../weekly/week-01/notes.md` | 三层架构图、PDF 分流决策树（静态可视化，内容为查阅型） |
 | `week-02/index.html` | `../weekly/week-02/notes.md` | 压测矩阵、两次纠正时间线、坐标回溯方案图（静态可视化） |
-| `week-03/index.html` | `../weekly/week-03/notes.md` + `notes_softmax_串讲.md` | ① one-hot×softmax 配对翻译器 ② softmax 四步算术（可改分数）③ −log 罚分曲线（可拖 p）④ dZ 正负号（讲解数字实时渲染）④⁺ 完整链路步进动画（欠越多推越猛）⑤ 九题折叠自测 |
+| `week-03/index.html` | `../weekly/week-03/notes.md` + `notes_softmax_串讲.md` | ① one-hot×softmax 配对翻译器 ② softmax 四步算术（可改分数）③ −log 罚分曲线（可拖 p）④ dZ 正负号（讲解数字实时渲染）④⁺ 推力步进动画（欠越多推越猛）④² **端到端训练动画**（8×8 像素矩阵→10 类概率，可改图/单步/自动训练/loss 曲线）⑤ 九题折叠自测 |
 
 三页都是**完整内容**；交互集中在 week-03（概念辨析 / 参数模拟最多的一周），week-01/02 以流程图和表格辅助阅读即可。
 
@@ -71,6 +71,8 @@ AI 执行要点：
 判据一句话：**"这个数字会随演示案例变吗？"** 会 → 必须 JS 实时渲染或改成公式；不会 → 可写死。MD 真相源同样遵守：规律用公式表达，具体数值注明"见派生视图实时演示"，不在 MD 里固化某个案例的数字。
 
 **显示精度统一为 2 位小数**（用户定稿：位数少看着方便）：同一页面用一个全局格式化函数（如 `fmt()` = `toFixed(PREC)`，`PREC=2`）显示所有概率/梯度/loss，表格、readout、讲解文字都调它；禁止各处写死不同的 `.toFixed(n)`。改精度只改一处常量 `PREC`。SVG 绘图坐标的 `toFixed(1)` 属像素坐标，不受此限。
+
+**独立 HTML 的颜色变量（用户反馈"图/动画背景看不清、矩阵点看不见"）**：这是自包含 HTML、没有 widget 宿主的语义变量，凡 SVG 或 JS 用到的变量（`--muted`/`--border`/`--muted-foreground`/`--viz-series-*` 等）**必须在 `:root` 和深色 `@media` 里都定义**，否则填充色失效。且通过 `innerHTML` 注入的 SVG 里 `var(--x)` 部分环境不解析——用 `cv(name)` 读 `getComputedStyle` 把颜色解析成实际值再写进 SVG；静态写在 HTML 里的 SVG 可直接用 `var()`。像素格子用"实心强调色 + 同色描边"、空格用卡片色 + 明显边框，保证明暗两主题都看得清。
 
 ## 维护红线
 
