@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>第6周 · 完整 pipeline + 里程碑 · CV 学习笔记</title>
+<style>
+:root{
+  --bg:#f7f8fa;--card:#fff;--ink:#1f2430;--ink2:#5b6474;--line:#e3e7ee;
+  --accent:#2563eb;--accent-bg:#eaf1ff;--ok:#0f9d58;--ok-bg:#e6f6ed;--warn:#c77700;--warn-bg:#fff3e0;--err:#d93025;--err-bg:#fdecea;
+  --code:#f2f4f8;--shadow:0 1px 3px rgba(16,24,40,.06),0 6px 20px rgba(16,24,40,.04);
+  --border:#dde2ea;--muted:#eceff4;--muted-foreground:#6b7484;--viz-series-1:#3b82f6;--viz-series-7:#16a34a;--viz-series-8:#ef4444;
+  --mono:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;
+}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1218;--card:#181d26;--ink:#e6eaf2;--ink2:#9aa6b8;--line:#2b3340;
+  --accent:#6ea8fe;--accent-bg:#1b2b45;--ok:#5bd6a0;--ok-bg:#14362a;--warn:#f0b35a;--warn-bg:#3a2c14;--err:#ff8a80;--err-bg:#3d1f1c;--code:#111620;--shadow:0 1px 2px rgba(0,0,0,.4);
+  --border:#2b3340;--muted:#232a35;--muted-foreground:#9aa6b8;--viz-series-1:#6ea8fe;--viz-series-7:#5bd6a0;--viz-series-8:#ff8a80}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.75 -apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif}
+.wrap{max-width:1400px;margin:0 auto;padding:0 32px 80px;display:grid;grid-template-columns:230px minmax(0,1fr);gap:44px;align-items:start}
+header{grid-column:1/-1;padding:44px 0 26px;border-bottom:1px solid var(--line);margin-bottom:30px}
+@media(max-width:820px){.wrap{display:block;padding:0 20px 60px}header{margin-bottom:20px}}
+.kicker{color:var(--accent);font-weight:600;font-size:13px;letter-spacing:.06em}
+h1{font-size:30px;margin:8px 0 6px;line-height:1.3}.sub{color:var(--ink2);font-size:16px}
+.chips{margin-top:16px;display:flex;flex-wrap:wrap;gap:8px}
+.chip{font-size:12px;padding:4px 11px;border-radius:20px;background:var(--code);border:1px solid var(--line);color:var(--ink2)}
+.chip.ok{background:var(--ok-bg);color:var(--ok);border-color:transparent}.chip.warn{background:var(--warn-bg);color:var(--warn);border-color:transparent}
+.toc{position:sticky;top:24px;border:1px solid var(--line);border-radius:14px;background:var(--card);padding:14px 10px;box-shadow:var(--shadow)}
+.toc .cap{font-size:12px;color:var(--ink2);padding:0 10px 8px;margin:0;border-bottom:1px solid var(--line)}
+nav{display:flex;flex-direction:column;gap:2px;margin-top:8px;max-height:calc(100vh - 140px);overflow-y:auto}
+nav a{display:block;color:var(--ink2);text-decoration:none;font-size:13px;padding:8px 11px;border-radius:8px;line-height:1.45}
+nav a:hover{background:var(--code);color:var(--accent)}
+.main{min-width:0}@media(max-width:820px){.toc{position:static;margin-bottom:24px}nav{flex-direction:row;flex-wrap:wrap;max-height:none}nav a{white-space:nowrap}}
+h2{font-size:22px;margin:44px 0 4px;padding-top:8px;scroll-margin-top:60px}h2 .num{color:var(--accent);font-weight:700;margin-right:10px}
+h3{font-size:17px;margin:26px 0 8px}.lead{color:var(--ink2);margin:6px 0 18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px 22px;margin:16px 0;box-shadow:var(--shadow)}
+.note{border-left:3px solid var(--accent);background:var(--accent-bg);border-radius:0 10px 10px 0;padding:12px 18px;margin:14px 0}
+.note.ok{border-color:var(--ok);background:var(--ok-bg)}.note.warn{border-color:var(--warn);background:var(--warn-bg)}.note.err{border-color:var(--err);background:var(--err-bg)}
+code{font-family:var(--mono);font-size:.9em;background:var(--code);padding:2px 6px;border-radius:5px}
+pre{background:var(--code);border:1px solid var(--line);border-radius:10px;padding:16px 18px;overflow:auto;font:13px/1.6 var(--mono);margin:12px 0}
+table{border-collapse:collapse;width:100%;margin:14px 0;font-size:14px}th,td{border:1px solid var(--line);padding:8px 11px;text-align:left}th{background:var(--code);font-weight:600}
+.figure{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin:18px 0;overflow:auto}.figure svg{display:block;width:100%;height:auto}
+.cap{color:var(--ink2);font-size:13px;text-align:center;margin-top:10px}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}button{font:inherit;font-size:13px;padding:7px 14px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:9px;cursor:pointer}
+button:hover{border-color:var(--accent);color:var(--accent)}button.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+input[type=range]{width:100%;accent-color:var(--accent)}
+.readout{background:var(--code);border-radius:10px;padding:12px 16px;font-size:14px;line-height:1.9;margin-top:14px}
+details{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 18px;margin:12px 0}summary{cursor:pointer;font-weight:600;color:var(--accent)}
+.back{display:inline-block;margin-top:40px;color:var(--accent);text-decoration:none;font-size:14px}
+.slider-row{display:flex;align-items:center;gap:14px;margin:12px 0}.slider-row span{min-width:120px;font-variant-numeric:tabular-nums}
+.gapbox{display:inline-block;padding:2px 8px;border-radius:6px;font-weight:600}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div class="kicker">CV 学习笔记 · P1-B 深度学习地基（下 · 里程碑）</div>
+  <h1>第 6 周 · 完整训练 pipeline</h1>
+  <div class="sub">正则化 / GPU / 模型保存 / 严谨评估——把第 5 周"能训练"的循环加固成生产可用的 pipeline，冲 FashionMNIST &gt;90%。</div>
+  <div class="chips">
+    <span class="chip ok">真相源 weekly/week-06/notes.md</span>
+    <span class="chip ok">P1-B 里程碑 &gt;90%</span>
+    <span class="chip warn">实测数据待回填</span>
+  </div>
+  <div class="note" style="margin-bottom:0"><b>派生视图</b>　源自 <code>../weekly/week-06/notes.md</code>，AI 派生、2026-12-13 生成。<b>知识以 MD 为准</b>；曲线由 JS 按示意模型实时渲染（非真实训练数据），规则见 <a href="README.md" style="color:var(--accent)">notes/README.md</a>。</div>
+</header>
+<aside class="toc"><div class="cap">目录</div><nav>
+  <a href="#overfit">① 过拟合是什么</a>
+  <a href="#curves">② 过拟合曲线（可拖）</a>
+  <a href="#regular">③ 两种正则化</a>
+  <a href="#split">④ train/val/test</a>
+  <a href="#save">⑤ GPU 与模型保存</a>
+  <a href="#quiz">⑥ 自测题</a>
+  <a href="#next">⑦ 通向 week-07</a>
+</nav></aside>
+
+<main class="main">
+<h2 id="overfit"><span class="num">01</span>过拟合：train 很好，val/test 很差</h2>
+<p class="lead">第 3 周已定义过拟合（死记训练样本、不会泛化）。本周要能<b>从曲线上看出来</b>，并用正则化治它。模型容量相对数据太大时，它会把训练集的噪声也记住——train loss 一路降，但 val loss 到最低点后回升。</p>
+<div class="note warn"><b>判断口诀</b>：盯 val loss 而非 train。train 降 val 升 = 过拟合起点，应在 val 最低点早停。test 只最后用一次。</div>
+
+<h2 id="curves"><span class="num">02</span>过拟合曲线：拖动看 train/val gap</h2>
+<p class="lead">用示意曲线展示"正则强/弱"对 train 与 val 差距的影响（<b>这是机制示意图，非真实训练数据</b>）。拖动正则强度，观察两条曲线的分离程度。</p>
+<div class="card">
+  <div class="slider-row"><span>正则强度：</span><input type="range" id="regSlider" min="0" max="100" value="70"><span id="regVal"></span></div>
+  <div class="figure" style="border:none;padding:0;margin:6px 0">
+  <svg viewBox="0 0 680 340" role="img" aria-label="train val loss 曲线">
+    <line x1="60" y1="290" x2="650" y2="290" stroke="var(--line)"/><line x1="60" y1="20" x2="60" y2="290" stroke="var(--line)"/>
+    <text x="355" y="320" fill="var(--ink2)" font-size="12" text-anchor="middle">epoch →</text>
+    <text x="30" y="155" fill="var(--ink2)" font-size="12" text-anchor="middle" transform="rotate(-90 30 155)">loss</text>
+    <path id="trainPath" fill="none" stroke="var(--viz-series-1)" stroke-width="2.5"/>
+    <path id="valPath" fill="none" stroke="var(--err)" stroke-width="2.5" stroke-dasharray="6 3"/>
+    <line id="gapLine" stroke="var(--warn)" stroke-width="1" stroke-dasharray="3 3"/>
+  </svg>
+  </div>
+  <div style="font-size:13px;color:var(--ink2)">
+    <span style="color:var(--viz-series-1)">━━ train loss</span>　<span style="color:var(--err)">┄┄ val loss</span>
+  </div>
+  <div class="readout" id="curveRead"></div>
+  <div class="note"><b>读图</b>：正则弱 → val 先降后升、与 train 明显分离（记噪声）；正则强 → 两条更贴近（泛化好），但 train 可能略高。gap 越大越过拟合。</div>
+</div>
+
+<h2 id="regular"><span class="num">03</span>两种正则化</h2>
+<div class="card">
+  <details open><summary>Dropout：随机断路径</summary><div class="mdesc">
+    <code>nn.Dropout(p=0.2)</code> 训练时随机把神经元输出置 0，测试时关闭。强迫网络不依赖特定路径 → 等效一堆子网络取平均。<br>
+    <b>放哪</b>：隐藏层激活之后 <code>relu → drop → fc2</code>。<br>
+    <b>关键</b>：<code>model.train()</code> 开、<code>model.eval()</code> 关。加 dropout 后 train acc 掉是正常的，看 val/test 才有意义。
+  </div></details>
+  <details open><summary>weight_decay：= 第 4 周的 L2 正则</summary><div class="mdesc">
+    <code>SGD(..., weight_decay=1e-4)</code> 在损失里加 <code>λ·‖W‖²</code>，惩罚大权重、平滑决策边界。<br>
+    这就是<b>第 4 周在损失里见过的 L2</b>，框架帮你加在优化器里。<br>
+    <b>与 dropout 区别</b>：dropout 断路径；weight_decay 压权重幅度。都是"不让模型太自信地记住训练集"。
+  </div></details>
+</div>
+
+<h2 id="split"><span class="num">04</span>train / val / test 三套数据</h2>
+<table>
+<tr><th>数据集</th><th>用途</th><th>更新参数？</th><th>能被看几次</th></tr>
+<tr><td>train</td><td>更新参数</td><td>是</td><td>反复</td></tr>
+<tr><td>val</td><td>选超参、早停、挑最佳模型</td><td>否</td><td>反复</td></tr>
+<tr><td>test</td><td>最后报真实泛化能力</td><td>否</td><td><b>只 1 次</b></td></tr>
+</table>
+<div class="note err"><b>作弊红线</b>：用 test 调参 = 用测试集作弊，报出的准确率虚高。平时只看 val，test 留到最后。</div>
+
+<h2 id="save"><span class="num">05</span>GPU 与模型保存</h2>
+<pre>device = 'cuda' if torch.cuda.is_available() else 'cpu'
+model = model.to(device)
+xb, yb = xb.to(device), yb.to(device)   <span style="color:var(--err)"># 最容易漏这行</span>
+
+torch.save(model.state_dict(), 'output/best_model.pt')    <span style="color:var(--ink2)"># 存参数值</span>
+model.load_state_dict(torch.load('output/best_model.pt')) <span style="color:var(--ink2)"># 需先建同结构 model</span></pre>
+<div class="note"><b>state_dict</b> 存的是参数值不是结构——载入时先实例化同结构模型。用法：val_acc 创新高就存"最佳模型"，最后载入它在 test 上报一次，避免用最后一个已过拟合的 epoch。</div>
+
+<h2 id="quiz"><span class="num">06</span>自测题</h2>
+<div class="card">
+<details><summary>1. dropout 为什么训练开、测试关？</summary><div class="mdesc">训练时随机丢弃制造"子网络集成"、防记住特定路径；测试时要完整模型给稳定预测，开着会凭空丢信息、掉准确率。</div></details>
+<details><summary>2. weight_decay = 第 4 周的什么？</summary><div class="mdesc">L2 正则（损失里的 λ‖W‖²），框架帮你加进优化器。</div></details>
+<details><summary>3. 为什么 test 只能看一次？</summary><div class="mdesc">看多次并据此调参，等于把 test 当 val 用，泛化估计被污染、虚高。</div></details>
+<details><summary>4. train loss 降、val loss 回升说明什么？</summary><div class="mdesc">过拟合起点。应在 val 最低点早停，或加正则。</div></details>
+<details><summary>5. 载入 state_dict 报 size mismatch 为什么？</summary><div class="mdesc">载入时模型结构和保存时不一致（隐藏层大小等）。 state_dict 只存参数值，不存结构。</div></details>
+</div>
+
+<h2 id="next"><span class="num">07</span>通向 week-07</h2>
+<div class="note ok">MLP 把图像展平成 784 维、丢了空间结构。下周学 CNN：卷积核保留空间结构、权值共享大幅省参数——这是"图大参数多"的正解，也是 OCR 的地基。</div>
+<a class="back" href="../index.html">← 返回笔记总入口</a>
+</main>
+</div>
+<script>
+const PREC=2,fmt=x=>(+x).toFixed(PREC);
+const rS=document.getElementById('regSlider');
+function curves(){const reg=(+rS.value)/100; // 0..1 正则强度
+  // 示意模型：train 单调降到低点；val 先降后升，回升幅度随正则弱而大
+  const N=30,tr=[],va=[];
+  for(let e=0;e<=N;e++){const t=e/N;
+    tr.push(0.85*Math.exp(-4*t)+0.05);
+    const minPoint=0.35+0.45*reg;
+    const rise=Math.max(0,t-minPoint)*(0.9*(1-reg)+0.08);
+    va.push(0.85*Math.exp(-3.2*t)+0.08+rise);
+  }
+  const X=e=>60+e/N*580, Y=l=>290-(l/1.4)*270;
+  document.getElementById('trainPath').setAttribute('d',tr.map((l,e)=>`${e?'L':'M'}${X(e).toFixed(1)},${Y(l).toFixed(1)}`).join(' '));
+  document.getElementById('valPath').setAttribute('d',va.map((l,e)=>`${e?'L':'M'}${X(e).toFixed(1)},${Y(l).toFixed(1)}`).join(' '));
+  const gap=va[N]-tr[N];
+  document.getElementById('gapLine').setAttribute('x1',X(N));document.getElementById('gapLine').setAttribute('x2',X(N));
+  document.getElementById('gapLine').setAttribute('y1',Y(tr[N]));document.getElementById('gapLine').setAttribute('y2',Y(va[N]));
+  const gcls=gap>0.35?'err':(gap>0.18?'warn':'ok'), gtxt=gap>0.35?'明显过拟合':(gap>0.18?'轻度过拟合':'泛化良好');
+  document.getElementById('regVal').textContent=(reg*100).toFixed(0)+'%';
+  document.getElementById('curveRead').innerHTML=`正则强度 <b>${(reg*100).toFixed(0)}%</b>　末轮 train=${fmt(tr[N])} / val=${fmt(va[N])}　gap=<span class="gapbox" style="color:var(--${gcls});background:var(--${gcls}-bg)">${fmt(gap)} · ${gtxt}</span>`;
+}
+rS.addEventListener('input',curves);curves();
+</script>
+</body>
+</html>

@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>第5周 · PyTorch 入门 · CV 学习笔记</title>
+<style>
+:root{
+  --bg:#f7f8fa; --card:#fff; --ink:#1f2430; --ink2:#5b6474; --line:#e3e7ee;
+  --accent:#2563eb; --accent-bg:#eaf1ff; --ok:#0f9d58; --ok-bg:#e6f6ed;
+  --warn:#c77700; --warn-bg:#fff3e0; --err:#d93025; --err-bg:#fdecea;
+  --code:#f2f4f8; --shadow:0 1px 3px rgba(16,24,40,.06),0 6px 20px rgba(16,24,40,.04);
+  --border:#dde2ea; --muted:#eceff4; --muted-foreground:#6b7484;
+  --viz-series-1:#3b82f6; --viz-series-7:#16a34a; --viz-series-8:#ef4444;
+  --mono:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;
+}
+@media(prefers-color-scheme:dark){
+  :root{--bg:#0f1218;--card:#181d26;--ink:#e6eaf2;--ink2:#9aa6b8;--line:#2b3340;
+  --accent:#6ea8fe;--accent-bg:#1b2b45;--ok:#5bd6a0;--ok-bg:#14362a;--warn:#f0b35a;--warn-bg:#3a2c14;
+  --err:#ff8a80;--err-bg:#3d1f1c;--code:#111620;--shadow:0 1px 2px rgba(0,0,0,.4);
+  --border:#2b3340;--muted:#232a35;--muted-foreground:#9aa6b8;
+  --viz-series-1:#6ea8fe;--viz-series-7:#5bd6a0;--viz-series-8:#ff8a80}
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.75 -apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif}
+.wrap{max-width:1400px;margin:0 auto;padding:0 32px 80px;display:grid;grid-template-columns:230px minmax(0,1fr);gap:44px;align-items:start}
+header{grid-column:1/-1;padding:44px 0 26px;border-bottom:1px solid var(--line);margin-bottom:30px}
+@media(max-width:820px){.wrap{display:block;padding:0 20px 60px}header{margin-bottom:20px}}
+.kicker{color:var(--accent);font-weight:600;font-size:13px;letter-spacing:.06em}
+h1{font-size:30px;margin:8px 0 6px;line-height:1.3}
+.sub{color:var(--ink2);font-size:16px}
+.chips{margin-top:16px;display:flex;flex-wrap:wrap;gap:8px}
+.chip{font-size:12px;padding:4px 11px;border-radius:20px;background:var(--code);border:1px solid var(--line);color:var(--ink2)}
+.chip.ok{background:var(--ok-bg);color:var(--ok);border-color:transparent}
+.chip.warn{background:var(--warn-bg);color:var(--warn);border-color:transparent}
+.toc{position:sticky;top:24px;border:1px solid var(--line);border-radius:14px;background:var(--card);padding:14px 10px;box-shadow:var(--shadow)}
+.toc .cap{font-size:12px;color:var(--ink2);padding:0 10px 8px;margin:0;border-bottom:1px solid var(--line)}
+nav{display:flex;flex-direction:column;gap:2px;margin-top:8px;max-height:calc(100vh - 140px);overflow-y:auto}
+nav a{display:block;color:var(--ink2);text-decoration:none;font-size:13px;padding:8px 11px;border-radius:8px;line-height:1.45}
+nav a:hover{background:var(--code);color:var(--accent)}
+.main{min-width:0}
+@media(max-width:820px){.toc{position:static;margin-bottom:24px}nav{flex-direction:row;flex-wrap:wrap;max-height:none}nav a{white-space:nowrap}}
+h2{font-size:22px;margin:44px 0 4px;padding-top:8px;scroll-margin-top:60px}
+h2 .num{color:var(--accent);font-weight:700;margin-right:10px}
+h3{font-size:17px;margin:26px 0 8px}
+.lead{color:var(--ink2);margin:6px 0 18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px 22px;margin:16px 0;box-shadow:var(--shadow)}
+.note{border-left:3px solid var(--accent);background:var(--accent-bg);border-radius:0 10px 10px 0;padding:12px 18px;margin:14px 0}
+.note.ok{border-color:var(--ok);background:var(--ok-bg)}
+.note.warn{border-color:var(--warn);background:var(--warn-bg)}
+code{font-family:var(--mono);font-size:.9em;background:var(--code);padding:2px 6px;border-radius:5px}
+pre{background:var(--code);border:1px solid var(--line);border-radius:10px;padding:16px 18px;overflow:auto;font:13px/1.6 var(--mono);margin:12px 0}
+table{border-collapse:collapse;width:100%;margin:14px 0;font-size:14px}
+th,td{border:1px solid var(--line);padding:8px 11px;text-align:left}
+th{background:var(--code);font-weight:600}
+.figure{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin:18px 0;overflow:auto}
+.figure svg{display:block;width:100%;height:auto}
+.cap{color:var(--ink2);font-size:13px;text-align:center;margin-top:10px}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}
+button{font:inherit;font-size:13px;padding:7px 14px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:9px;cursor:pointer}
+button:hover{border-color:var(--accent);color:var(--accent)}
+button.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+input[type=range]{width:100%;accent-color:var(--accent)}
+.readout{background:var(--code);border-radius:10px;padding:12px 16px;font-size:14px;line-height:1.9;margin-top:14px}
+details{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 18px;margin:12px 0}
+summary{cursor:pointer;font-weight:600;color:var(--accent)}
+.back{display:inline-block;margin-top:40px;color:var(--accent);text-decoration:none;font-size:14px}
+.node rect{fill:var(--accent-bg);stroke:var(--accent)}
+.node.grad rect{fill:var(--warn-bg);stroke:var(--warn)}
+.node text{font:13px var(--mono)}
+.flow{stroke:var(--ink2);stroke-width:1.5;fill:none}
+.card2{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 18px;margin:10px 0}
+.stepdot{display:inline-flex;width:24px;height:24px;border-radius:50%;background:var(--accent);color:#fff;align-items:center;justify-content:center;font-size:13px;font-weight:700;margin-right:8px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div class="kicker">CV 学习笔记 · P1-B 深度学习地基（上）</div>
+  <h1>第 5 周 · PyTorch 入门</h1>
+  <div class="sub">框架只是把你第 4 周手写的那些自动化了。本周的每一个组件，都要能在对照表里找到它"对应的手写代码"。</div>
+  <div class="chips">
+    <span class="chip ok">真相源 weekly/week-05/notes.md</span>
+    <span class="chip ok">从 numpy 切换到框架</span>
+    <span class="chip warn">实测数据待回填</span>
+  </div>
+  <div class="note" style="margin-bottom:0"><b>派生视图</b>　源自 <code>../weekly/week-05/notes.md</code>，AI 派生、2026-12-13 生成。<b>知识以 MD 为准</b>；autograd 数字由 JS 实时算，规则见 <a href="README.md" style="color:var(--accent)">notes/README.md</a>。</div>
+</header>
+
+<aside class="toc"><div class="cap">目录</div>
+<nav>
+  <a href="#bridge">① 从手写到框架</a>
+  <a href="#graph">② autograd 计算图</a>
+  <a href="#cmp">③ 组件对照表</a>
+  <a href="#tensor">④ Tensor 与图像思维</a>
+  <a href="#loop">⑤ 训练循环五步</a>
+  <a href="#quiz">⑥ 自测题</a>
+  <a href="#next">⑦ 通向 week-06</a>
+</nav>
+</aside>
+
+<main class="main">
+<h2 id="bridge"><span class="num">01</span>从手写到框架：框架替你做了什么</h2>
+<p class="lead">第 4 周你手写了 forward / backward / 参数更新。PyTorch 把这三件事全包了——你只管"描述网络长什么样 + 喂数据 + 调训练四步"。</p>
+<div class="figure">
+<svg viewBox="0 0 680 250" role="img" aria-label="手写到框架映射">
+  <defs><marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5"/></marker></defs>
+  <text x="24" y="26" fill="var(--ink2)" font-size="13" font-weight="600">第 4 周 numpy（手写）</text>
+  <text x="380" y="26" fill="var(--accent)" font-size="13" font-weight="600">第 5 周 PyTorch（框架自动化）</text>
+  <g font-size="13" fill="var(--ink)">
+    <text x="24" y="62">X@W+b / forward()</text><line x1="215" y1="58" x2="370" y2="58" stroke="var(--ink2)" marker-end="url(#ar)"/><text x="380" y="62">nn.Linear / model(xb)</text>
+    <text x="24" y="104">backward() 推 7 个梯度</text><line x1="215" y1="100" x2="370" y2="100" stroke="var(--ink2)" marker-end="url(#ar)"/><text x="380" y="104">loss.backward()（autograd）</text>
+    <text x="24" y="146">W -= lr*dW</text><line x1="215" y1="142" x2="370" y2="142" stroke="var(--ink2)" marker-end="url(#ar)"/><text x="380" y="146">optimizer.step()</text>
+    <text x="24" y="188">minibatch 切片+打乱</text><line x1="215" y1="184" x2="370" y2="184" stroke="var(--ink2)" marker-end="url(#ar)"/><text x="380" y="188">DataLoader</text>
+    <text x="24" y="230">one_hot(y)</text><line x1="215" y1="226" x2="370" y2="226" stroke="var(--ink2)" marker-end="url(#ar)"/><text x="380" y="230">CrossEntropyLoss 吃整数标签</text>
+  </g>
+</svg>
+<div class="cap">图 1 · 手写 ↔ 框架映射。能讲清每条箭头 = 本周真懂。</div>
+</div>
+
+<h2 id="graph"><span class="num">02</span>autograd：计算图与自动求导</h2>
+<p class="lead">给 tensor 装 <code>requires_grad=True</code>，PyTorch 会把所有运算记成一张图。<code>backward()</code> 从终点沿图反向、逐站套链式法则——就是你手写的反向传播。拖动 x，看导数值怎么跟着变。</p>
+<div class="card">
+  <div class="slider-row"><span>拖动 x：</span><input type="range" id="xSlider" min="-40" max="40" value="30"><span id="xVal"></span></div>
+  <div class="figure" style="border:none;padding:0;margin:6px 0">
+  <svg viewBox="0 0 680 180" role="img" aria-label="计算图 y=x平方">
+    <defs><marker id="ar2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5"/></marker></defs>
+    <line x1="150" y1="70" x2="330" y2="70" class="flow" marker-end="url(#ar2)"/>
+    <line x1="480" y1="70" x2="330" y2="120" class="flow" stroke-dasharray="4 3" marker-end="url(#ar2)"/>
+    <g class="node"><rect x="40" y="45" width="110" height="50" rx="9"/><text x="95" y="66" text-anchor="middle">x (leaf)</text><text x="95" y="84" text-anchor="middle" id="gX">3.0</text></g>
+    <g class="node"><rect x="330" y="45" width="150" height="50" rx="9"/><text x="405" y="66" text-anchor="middle">y = x²</text><text x="405" y="84" text-anchor="middle" id="gY">9.0</text></g>
+    <g class="node grad"><rect x="330" y="100" width="150" height="42" rx="9"/><text x="405" y="126" text-anchor="middle" id="gGrad">x.grad = 6.0</text></g>
+    <text x="150" y="45" fill="var(--ink2)" font-size="12">前向建图 →</text>
+    <text x="495" y="108" fill="var(--warn)" font-size="12">← backward 反向</text>
+  </svg>
+  </div>
+  <div class="readout" id="graphRead"></div>
+  <div class="note"><b>三个名词</b>：<code>requires_grad=True</code> 装记账本；<code>backward()</code> 沿图反向求导（= 你第 4 周的 backward）；<code>.grad</code> 存结果（= 你的 dW/db）。导数 <code>dy/dx = 2x</code>，随 x 变——所以这里由 JS 实时算。</div>
+</div>
+
+<h2 id="cmp"><span class="num">03</span>组件对照表（本周验收核心）</h2>
+<p class="lead">点开每一行看"为什么对应"。能逐行讲清 = 真懂框架在你第 4 周手写代码上做了什么。</p>
+<div class="card" id="cmpList"></div>
+
+<h2 id="tensor"><span class="num">04</span>Tensor 与图像思维</h2>
+<p class="lead">图像是 <code>H×W×C</code> 的张量，不是表格。别用 Pandas 一行一样本地思维处理它。</p>
+<table>
+<tr><th>数据</th><th>shape</th><th>说明</th></tr>
+<tr><td>一张灰度图</td><td>(28, 28)</td><td>高×宽</td></tr>
+<tr><td>一张彩色图</td><td>(28, 28, 3)</td><td>高×宽×通道</td></tr>
+<tr><td>一个 batch</td><td>(B, 1, 28, 28)</td><td>批×通道×高×宽</td></tr>
+<tr><td>全连接输入</td><td>(B, 784)</td><td>nn.Flatten() 展平</td></tr>
+</table>
+<div class="note warn">FashionMNIST 像素 0-255，<code>ToTensor()</code> 缩放到 0-1；<code>CrossEntropyLoss</code> 要 <code>logits:(B,10)</code> + <code>label:(B,)</code> 整数类别，<b>不是 one-hot，别自己套 softmax</b>。</div>
+
+<h2 id="loop"><span class="num">05</span>训练循环五步（点步骤看代码）</h2>
+<p class="lead">一个 batch 的训练就五步。点每步看代码与numpy版的对应。</p>
+<div class="card">
+  <div class="btns" id="loopBtns"></div>
+  <pre id="loopCode"></pre>
+  <div class="note warn" id="loopNote"></div>
+</div>
+
+<h2 id="quiz"><span class="num">06</span>自测题</h2>
+<div class="card">
+<details><summary>1. requires_grad / backward() / .grad 三者什么关系？</summary><div class="mdesc">requires_grad 让 tensor 进计算图；backward 沿图反向求导；.grad 存结果。对应第 4 周：记账=准备求导、backward=你写的反传、.grad=你的 dW/db。</div></details>
+<details><summary>2. loss.backward() 替你做了第 4 周哪段？</summary><div class="mdesc">dZ2=(A2−Y)/N、dW2=A1ᵀ@dZ2、dA1=dZ2@W2ᵀ、dZ1=闸门、dW1=Xᵀ@dZ1、db——整段反向传播。</div></details>
+<details><summary>3. 为什么 output 不套 softmax？</summary><div class="mdesc">CrossEntropyLoss 内部含 log-softmax + 交叉熵，直接吃 logits 和整数标签；自己再套一次会重复且数值不稳。</div></details>
+<details><summary>4. 忘了 zero_grad() 会怎样？</summary><div class="mdesc">梯度跨 batch 累加，更新方向错乱，loss 不降甚至发散。这是本周最高频 bug。</div></details>
+</div>
+
+<h2 id="next"><span class="num">07</span>通向 week-06</h2>
+<div class="note ok">本周跑通"能训练"的循环。下周 hardening 成生产 pipeline：dropout/weight_decay 防过拟合、<code>to(device)</code> 上 GPU、state_dict 存/载、train/val/test 严谨拆分，冲 FashionMNIST &gt;90%。</div>
+<a class="back" href="../index.html">← 返回笔记总入口</a>
+</main>
+</div>
+
+<script>
+const PREC=2,fmt=x=>(+x).toFixed(PREC);
+// autograd 图
+const xS=document.getElementById('xSlider');
+function drawGraph(){const x=(+xS.value)/10,y=x*x,g=2*x;
+  document.getElementById('xVal').textContent=fmt(x);
+  document.getElementById('gX').textContent=fmt(x);
+  document.getElementById('gY').textContent=fmt(y);
+  document.getElementById('gGrad').textContent='x.grad = '+fmt(g);
+  document.getElementById('graphRead').innerHTML=`x = <b>${fmt(x)}</b>　y = x² = <b>${fmt(y)}</b>　dy/dx = 2x = <b style="color:var(--warn)">${fmt(g)}</b>`;
+}
+xS.addEventListener('input',drawGraph);
+// 对照表
+const cmp=[
+  ['relu()/softmax()','nn.ReLU()；softmax 含在 CrossEntropyLoss 里','激活与损失改为模块调用，softmax 不再手写'],
+  ['X@W+b','nn.Linear(in,out)','Linear 内部存 W(out,in)，前向 x@W.T+b'],
+  ['forward() 四步','model(xb)','nn.Module 组织层，forward 自动调用'],
+  ['backward() 推 7 梯度','loss.backward()','autograd 沿计算图自动链式求导'],
+  ['W -= lr*dW','optimizer.step()','更新封装进优化器，先 zero_grad() 清梯度'],
+  ['minibatch 切片+打乱','DataLoader(ds,batch_size,shuffle)','迭代即出一批，自动打乱'],
+  ['one_hot(y)','CrossEntropyLoss 吃整数标签','省掉 one-hot，内部处理'],
+];
+const cmpList=document.getElementById('cmpList');
+cmp.forEach((r,i)=>{const d=document.createElement('details');d.innerHTML=`<summary>${r[0]} → ${r[1]}</summary><div class="mdesc">${r[2]}</div>`;cmpList.appendChild(d);});
+// 训练循环五步
+const loop=[
+  {c:"xb, yb = xb.to(device), yb.to(device)",n:"送设备：有 GPU 用 cuda，没有就 cpu。模型和每个 batch 都要 .to(device)。"},
+  {c:"logits = model(xb)",n:"前向：model(xb) = 你第 4 周的 forward()，输出 (B,10) logits。"},
+  {c:"loss = loss_fn(logits, yb)",n:"算 loss：CrossEntropyLoss 内部含 softmax+交叉熵，吃 logits 和整数标签。"},
+  {c:"optimizer.zero_grad()\nloss.backward()\noptimizer.step()",n:"反向+更新：zero_grad 清旧梯度 → backward 自动求梯度 → step 更新参数。对应你手写的 W-=lr*dW。"},
+  {c:"n_correct += (logits.argmax(1)==yb).sum().item()",n:"累计：统计预测正确的个数，epoch 末算准确率。"},
+];
+const loopBtns=document.getElementById('loopBtns'),loopCode=document.getElementById('loopCode'),loopNote=document.getElementById('loopNote');
+loop.forEach((s,i)=>{const b=document.createElement('button');b.innerHTML=`<span class="stepdot">${i+1}</span>步骤 ${i+1}`;b.onclick=()=>showLoop(i,b);loopBtns.appendChild(b);});
+function showLoop(i,btn){[...loopBtns.children].forEach(b=>b.classList.remove('on'));btn.classList.add('on');loopCode.textContent=loop[i].c;loopNote.textContent=loop[i].n;}
+drawGraph();showLoop(0,loopBtns.children[0]);
+</script>
+</body>
+</html>

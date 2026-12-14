@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>第2周 · 批量 OCR + bad case 库 · CV 学习笔记</title>
+<style>
+:root{--bg:#f7f8fa;--card:#fff;--ink:#1f2430;--ink2:#5b6474;--line:#e3e7ee;--accent:#2563eb;--accent-bg:#eaf1ff;--ok:#0f9d58;--ok-bg:#e6f6ed;--warn:#c77700;--warn-bg:#fff3e0;--err:#d93025;--err-bg:#fdecea;--code:#f2f4f8;--shadow:0 1px 3px rgba(16,24,40,.06),0 6px 20px rgba(16,24,40,.04);--mono:'SFMono-Regular',Consolas,monospace}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1218;--card:#181d26;--ink:#e6eaf2;--ink2:#9aa6b8;--line:#2b3340;--accent:#6ea8fe;--accent-bg:#1b2b45;--ok:#5bd6a0;--ok-bg:#14362a;--warn:#f0b35a;--warn-bg:#3a2c14;--err:#ff8a80;--err-bg:#3d1f1c;--code:#111620;--shadow:0 1px 2px rgba(0,0,0,.4)}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.75 -apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif}
+.wrap{max-width:1400px;margin:0 auto;padding:0 32px 80px;display:grid;grid-template-columns:230px minmax(0,1fr);gap:44px;align-items:start}
+header{grid-column:1/-1;padding:44px 0 26px;border-bottom:1px solid var(--line);margin-bottom:30px}
+@media(max-width:820px){.wrap{display:block;padding:0 20px 60px}header{margin-bottom:20px}}
+.kicker{color:var(--accent);font-weight:600;font-size:13px;letter-spacing:.06em}h1{font-size:30px;margin:8px 0 6px}.sub{color:var(--ink2);font-size:16px}
+.chips{margin-top:16px;display:flex;flex-wrap:wrap;gap:8px}.chip{font-size:12px;padding:4px 11px;border-radius:20px;background:var(--code);border:1px solid var(--line);color:var(--ink2)}.chip.ok{background:var(--ok-bg);color:var(--ok);border-color:transparent}.chip.warn{background:var(--warn-bg);color:var(--warn);border-color:transparent}
+.toc{position:sticky;top:24px;border:1px solid var(--line);border-radius:14px;background:var(--card);padding:14px 10px;box-shadow:var(--shadow)}
+.toc .cap{font-size:12px;color:var(--ink2);padding:0 10px 8px;margin:0;text-align:left;border-bottom:1px solid var(--line)}
+nav{display:flex;flex-direction:column;gap:2px;margin-top:8px;max-height:calc(100vh - 140px);overflow-y:auto}
+nav a{display:block;color:var(--ink2);text-decoration:none;font-size:13px;padding:8px 11px;border-radius:8px;line-height:1.45}
+nav a:hover{background:var(--code);color:var(--accent)}
+.main{min-width:0}
+@media(max-width:820px){.toc{position:static;margin-bottom:24px}nav{flex-direction:row;flex-wrap:wrap;max-height:none}nav a{white-space:nowrap}}
+h2{font-size:22px;margin:44px 0 4px;padding-top:8px;scroll-margin-top:60px}h2 .num{color:var(--accent);font-weight:700;margin-right:10px}h3{font-size:17px;margin:26px 0 8px}
+.lead{color:var(--ink2);margin:6px 0 18px}.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px 22px;margin:16px 0;box-shadow:var(--shadow)}
+.note{border-left:3px solid var(--accent);background:var(--accent-bg);border-radius:0 10px 10px 0;padding:12px 18px;margin:14px 0}.note.ok{border-color:var(--ok);background:var(--ok-bg)}.note.warn{border-color:var(--warn);background:var(--warn-bg)}.note.err{border-color:var(--err);background:var(--err-bg)}
+code{font-family:var(--mono);font-size:.9em;background:var(--code);padding:2px 6px;border-radius:5px}pre{background:var(--code);border:1px solid var(--line);border-radius:10px;padding:16px 18px;overflow:auto;font:13px/1.6 var(--mono);margin:12px 0}
+table{border-collapse:collapse;width:100%;margin:14px 0;font-size:14px}th,td{border:1px solid var(--line);padding:9px 12px;text-align:left;vertical-align:top}th{background:var(--code);font-weight:600}td.num,th.num{text-align:center;font-variant-numeric:tabular-nums}
+.figure{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin:18px 0;overflow:auto}.figure svg{display:block;width:100%;height:auto}.cap{color:var(--ink2);font-size:13px;text-align:center;margin-top:10px}
+details{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 18px;margin:12px 0}summary{cursor:pointer;font-weight:600;color:var(--accent)}
+.back{display:inline-block;margin-top:40px;color:var(--accent);text-decoration:none;font-size:14px}
+.timeline{border-left:2px solid var(--line);margin:18px 0;padding-left:24px}.tl{position:relative;margin:0 0 22px}.tl:before{content:'';position:absolute;left:-31px;top:6px;width:11px;height:11px;border-radius:50%;background:var(--accent);border:2px solid var(--bg)}.tl.fix:before{background:var(--ok)}.tl h4{margin:0 0 4px;font-size:15px}.tl .meta{color:var(--ink2);font-size:12px}
+.badge{display:inline-block;font-size:11px;padding:1px 8px;border-radius:12px;margin-left:6px}.badge.g{background:var(--ok-bg);color:var(--ok)}.badge.y{background:var(--warn-bg);color:var(--warn)}.badge.r{background:var(--err-bg);color:var(--err)}
+.two-col{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media(max-width:760px){.two-col{grid-template-columns:1fr}h1{font-size:24px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div class="kicker">CV 学习笔记 · P0 收尾</div>
+  <h1>第 2 周 · 批量压测 + bad case 库 + case 规则</h1>
+  <div class="sub">把 PaddleOCR 拉去压各种退化场景，看清它"怕什么、不怕什么"；同时把工程规则（命名、输出、表格提取范围）钉死。本周的坑主要来自"规则理解错"，不是识别模型本身。</div>
+  <div class="chips"><span class="chip ok">25 case 全量跑通</span><span class="chip ok">表格 case 20~28 已建</span><span class="chip warn">命名规则唯一真相源 case_naming.py</span></div>
+  <div class="note" style="margin-bottom:0"><b>派生视图</b>　内容源自真相源 <code>../weekly/week-02/notes.md</code>，由 AI 派生、2026-12-13 生成。<b>知识以 MD 为准</b>；MD 变更后按 <a href="README.md" style="color:var(--accent)">notes/README.md</a> 规则重新生成，勿手工改知识点。</div>
+</header>
+
+<aside class="toc"><div class="cap">目录</div>
+<nav>
+  <a href="#matrix">① 压测矩阵</a>
+  <a href="#obs">② 三个关键观察</a>
+  <a href="#naming">③ 命名规则</a>
+  <a href="#table">④ 表格提取范围（两次纠正）</a>
+  <a href="#coord">⑤ 单元格坐标回溯</a>
+  <a href="#tcases">⑥ 表格专项 case</a>
+  <a href="#tools">⑦ 工具链与更新记录</a>
+</nav>
+</aside>
+
+<main class="main">
+<h2 id="matrix"><span class="num">01</span>压测矩阵：它怕什么、不怕什么</h2>
+<p class="lead">基线：22 张样本，PP-OCRv4_mobile，关文档预处理，37.16s（含模型加载）。格式 = 检出行数 / 平均置信度。<b>看图对照请打开 <code>output/a_batch_ocr/index.html</code></b>，汇总看 <code>batch_summary.txt</code>。</p>
+<table>
+<tr><th>场景</th><th>代表样本 / 效果</th><th>结论</th></tr>
+<tr><td>清晰印刷体（对照）</td><td>01_clear 12/0.99、16_real_doc 21/0.94</td><td><span class="badge g">好</span> 识别框与文字完全对齐，作基准</td></tr>
+<tr><td>轻度模糊 / 倾斜 / 透视 / 倒置</td><td>02_blur 12/0.96、04_skew 12/0.99、05_perspective 12/0.99、13_rot180 12/0.98</td><td><span class="badge g">好</span> 8°倾斜、梯形透视、整页倒置都正常</td></tr>
+<tr><td>降采样 / 重度模糊</td><td>03_lowres 13/<b>0.38</b>、17_heavy_blur <b>4/0.07</b></td><td><span class="badge r">崩</span> 细节永久丢失、笔画糊成色块</td></tr>
+<tr><td>全局变暗 / 变淡</td><td>06~08 12/0.99、19_dark_shadow 12/0.99、20_faint 12/0.99</td><td><span class="badge g">好</span> 压到 10% 亮度、13% 对比度仍全对</td></tr>
+<tr><td>局部过曝</td><td>18_glare_wipe <b>8 行</b>/0.95</td><td><span class="badge y">漏检</span> 过曝区文字像素洗成纯白，漏 4 行</td></tr>
+<tr><td>密集小字 / 多栏</td><td>09_dense_small 35/0.96（标准 28 行）、22_real_scan_p2 58/0.85</td><td><span class="badge y">需核对</span> 行数膨胀，疑似一行拆成多块</td></tr>
+<tr><td>真实复杂文档</td><td>21_real_scan_p1 76/0.60（35 行低置信）、15_real_terminal 4/<b>0.17</b></td><td><span class="badge r">最差</span> 噪点+印章+版面是复合退化</td></tr>
+</table>
+<div class="note ok"><b>一句话规律</b>：模型对"全局"退化异常鲁棒（模糊/倾斜/透视/亮度），怕的是"<b>信息被物理抹除</b>"（降采样/过曝/重度模糊）——因为那些信息再好的模型也变不出来。</div>
+
+<h2 id="obs"><span class="num">02</span>三个关键观察</h2>
+<div class="card"><h3 style="margin-top:0">① 置信度筛不出漏检</h3><p style="margin-bottom:0"><code>18_glare_wipe.png</code> 漏了 4 行，但留下的 8 行平均 0.95。只看 JSON 的 <code>avg_score</code> 会完全错过它。<b>必须看带框图：原图有字、没有框才是漏检。</b></p></div>
+<div class="card"><h3 style="margin-top:0">② 坐标基准有个 3.7.0 的坑</h3><p style="margin-bottom:0">默认"整页方向分类 + UVDoc 去扭曲"让 <code>rec_polys</code> 基于矫正后图像，画回原图整体错位。关掉后吻合，但代价是 <code>15_real_terminal.jpg</code> 从 6 行/0.90 掉到 4 行/0.17。<b>取文字与取坐标是两种取舍</b>，配置区 <code>USE_DOC_PREPROCESS</code> 可切换。</p></div>
+<div class="card"><h3 style="margin-top:0">③ 参数不是万能的</h3><p style="margin-bottom:0"><code>18_glare_wipe.png</code> 调阈值前后都是 8 行/0.95、<b>0 差异</b>——不是没漏检，而是过曝区文字像素已不存在，调阈值无能为力。这是"参数救不回物理丢失信息"的第一个实例。</p></div>
+
+<h2 id="naming"><span class="num">03</span>命名规则：唯一真相源 case_naming.py</h2>
+<p class="lead">真实 case 从 101 起、恒排最后；合成样本 01~18 + 20~28（编号&lt;101）。禁止别处写死 case 名或靠 <code>name[:2].isdigit()</code> 猜分组。</p>
+<div class="note warn"><b>为什么"只改文件名"原本不生效</b>：字典序里 <code>'101_'</code> 比 <code>'10_'</code> 小（第二位 <code>'0'</code>&lt;<code>'_'</code>），排序会把 101~107 插到 09 和 10 之间，而不是最后。靠字母 r 排在数字之后的老办法在三位编号上彻底失效。</div>
+<pre>case_naming.py（唯一真相源）
+  REAL_START_NO = 101
+  parse_no / strip_no / case_dir_name / is_real_case
+  case_group / case_sort_key / next_real_no / pick_real_image
+  分组优先级：manifest 明确登记 &gt; 编号≥101 &gt; 旧 real_ 前缀
+  排序 (分组, 编号, 文件名) → 真实 case 恒排最后</pre>
+<div class="note">新增 case 只要丢进 <code>input/</code> 重跑就自动生效：<code>list_cases()</code> 只按后缀过滤、不查清单；日志会打印"未登记的新 case"和下一个建议编号（当前 108）。<code>TABLE_COLUMN_LINES</code> 按 <code>strip_no()</code> 的语义名匹配，换编号不失效。</div>
+
+<h2 id="table"><span class="num">04</span>表格提取范围：两次纠正（重点）</h2>
+<p class="lead">这段是本周最容易理解错的地方。最终结论：<b>对所有 case 全量检测、命中才提取</b>，文本提取照常做、结果都保留。看时间线理解为什么。</p>
+<div class="timeline">
+<div class="tl"><h4>最初：接进所有 case <span class="badge r">有问题</span></h4><div class="meta">把 enrich_case 接到全部 case</div></div>
+<div class="tl fix"><h4>第一次纠正：只跑 103 / 107 <span class="badge y">理解偏了</span></h4><div class="meta">用户说"表格提取只是针对 103 107"，于是加了 TABLE_EXTRACT_CASES 白名单</div></div>
+<div class="tl fix"><h4>第二次纠正：全量检测、命中才提取 <span class="badge g">最终版</span></h4><div class="meta">用户真实意图：对所有 case 都做检测，有表就提，没表就跳过；文本提取照常</div></div>
+</div>
+<div class="card">
+<p><b>最终做法</b>：<code>a_batch_ocr.finish()</code> 去掉白名单，对每个 case 调 <code>enrich_case()</code> 检测+结构化；<code>TABLE_EXTRACT</code> 仍作总开关（默认 True）。检测不到表格（skipped/failed/纯文字图）<b>不写任何文件</b>，避免 25 个目录都多一个空 <code>tables.json</code>。</p>
+<p style="margin-bottom:0"><b>重跑结果</b>：只有 103（text_layer，24×8）/ 105（CSV 读成 1 表）/ 107（table_model，5×8）产出结构化表格。104/106 预筛命中网格并加载了模型，但没还原出表 → skipped。表格模型只在 104/106/107 三个命中预筛的 case 加载（懒加载+单例），纯文字图一分钱不花。</p>
+</div>
+<div class="note warn"><b>另一个坑：沙箱批量删除保护</b>。曾两次整批重跑在 <code>prepare_case_dir()</code> 清旧产物后崩溃——一次删超 50 个文件触发 <code>SAFE_DELETE_BULK_CONFIRM_REQUIRED</code>，把文本产物清空只留 tables.json。修法：<b>只删表格类旧产物</b>（tables.json / table_*.csv / pages/*.png），其余 result.json 等用"w"覆盖重写即可，删不删结果一样新。</div>
+
+<h2 id="coord"><span class="num">05</span>单元格级坐标回溯（矫正图视图方案）</h2>
+<p class="lead">用户要"表格内容能回溯到图上位置"，粒度到单元格，且框默认隐藏、按需打开。方案讨论时先评估过"关 UVDoc + 逆变换投回原图"，被实测否决。</p>
+<div class="note err"><b>关键实测（推翻乐观判断）</b>：关 UVDoc 后 107 仍 10 行/46 个框，但逐格文本 <b>12/50 与基准不同</b>（序号列 <code>1,2,3,4,5,6,I-,8</code> → <code>1,'',2,'',p,6,'',''</code>）。换 server 识别模型也补不回（13/50、10/50 差异）。损失来自去扭曲本身：UVDoc 只输出 <code>doctr_img</code>、<b>不暴露位移场</b>，非线性形变无法精确逆变换。</div>
+<div class="figure">
+<svg viewBox="0 0 680 190" role="img" aria-label="矫正图视图方案">
+  <title>单元格框叠在矫正图上</title>
+  <defs><marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5"/></marker></defs>
+  <rect x="40" y="40" width="180" height="70" rx="8" fill="var(--code)" stroke="var(--line)"/>
+  <text x="130" y="66" fill="var(--ink)" font-size="13" text-anchor="middle">doc_preprocessor</text>
+  <text x="130" y="86" fill="var(--ink2)" font-size="11" text-anchor="middle">output_img = 矫正图</text>
+  <line x1="220" y1="75" x2="290" y2="75" stroke="var(--ink2)" marker-end="url(#ar)"/>
+  <rect x="292" y="40" width="180" height="70" rx="8" fill="var(--ok-bg)" stroke="var(--ok)"/>
+  <text x="382" y="66" fill="var(--ink)" font-size="13" text-anchor="middle">另存 rectified.png</text>
+  <text x="382" y="86" fill="var(--ink2)" font-size="11" text-anchor="middle">cell_box_list 宿主图</text>
+  <line x1="472" y1="75" x2="542" y2="75" stroke="var(--ink2)" marker-end="url(#ar)"/>
+  <rect x="544" y="40" width="96" height="70" rx="8" fill="var(--accent-bg)" stroke="var(--accent)"/>
+  <text x="592" y="66" fill="var(--ink)" font-size="12" text-anchor="middle">框 1:1</text>
+  <text x="592" y="86" fill="var(--ink2)" font-size="11" text-anchor="middle">叠上去</text>
+  <text x="340" y="150" fill="var(--ink2)" font-size="12" text-anchor="middle">不关 UVDoc（文本零损失）→ 把矫正图存下来 → 框直接叠，零几何变换。报告提供"原图 / 矫正图"切换。</text>
+</svg>
+<div class="cap">图 2 · 矫正图视图：不为拿坐标关 UVDoc</div>
+</div>
+<div class="note ok"><b>与 week-02 早期那条"不要为拿坐标关 UVDoc"不矛盾</b>：此处针对 107 旋转扫描件，关掉后 50 格有 12 格退化；后面 mvp 里 108 是平整电子版截图，关矫正后逐像素差 0、框贴合原图。<b>规律：按载体选——平整电子版 off，旋转/弯曲扫描件 on。</b></div>
+<p>报告交互：单格定位（框默认 <code>display:none</code>，hover 加 <code>.hv</code>、点击 <code>.pin</code>），整表网格默认关闭；多表 tab；两套高亮分开（OCR <code>.hl</code> / 单元格 <code>.hv</code>+<code>.pin</code>）；点击图片 lightbox 全屏缩放拖拽。HTML 框必须 1:1：img+svg 一起包进 <code>.imgwrap{position:relative;line-height:0}</code>，svg 铺满、viewBox 用原图像素。</p>
+
+<h2 id="tcases"><span class="num">06</span>表格专项 case 20~28</h2>
+<p class="lead"><code>make_table_cases.py</code> 只写 input/ + manifest，不改任何提取脚本。pymupdf 手绘矢量表格线 + 内置 CJK 字体 <code>china-s</code> 写真实文本层；合并单元格靠线段分段画（跳过内线 → find_tables 返回 None）。</p>
+<table>
+<tr><th>case</th><th class="num">页</th><th>文本层</th><th class="num">抽到表</th><th>说明</th></tr>
+<tr><td>20</td><td class="num">3</td><td>是</td><td class="num">3</td><td>每页 7×6，跨页，填充率 1.00</td></tr>
+<tr><td>21</td><td class="num">1</td><td>是</td><td class="num">2</td><td>7×6 + 4×4，一页多表</td></tr>
+<tr><td>22</td><td class="num">1</td><td>是</td><td class="num">1</td><td>6×4，合并格 None</td></tr>
+<tr><td>23</td><td class="num">3</td><td>是</td><td class="num">5</td><td>跨页 + 多表混合</td></tr>
+<tr><td>24</td><td class="num">1</td><td>是</td><td class="num">1</td><td>无线框，default/lines 都 0 → 回退 text 得 6×4</td></tr>
+<tr><td>25</td><td class="num">2</td><td>否</td><td class="num">预筛</td><td>扫描件，长直线命中 → 走表格模型</td></tr>
+<tr><td>26</td><td class="num">1</td><td>是</td><td class="num">3</td><td>三表 + 噪声</td></tr>
+<tr><td>27</td><td class="num">图</td><td>—</td><td class="num">预筛</td><td>旋转双表图</td></tr>
+<tr><td>28</td><td class="num">4</td><td>是</td><td class="num">3</td><td>空页混合，含 1 张误报</td></tr>
+</table>
+<div class="note warn"><b>两个被照出来的现状问题（未改，留作后续练习）</b>：① 多页 PDF 只渲染首页 <code>p1.png</code>，第 2 页起的表有坐标却无图可叠；② 纯文字页被 <code>text</code> 策略误抽成 3×1 伪表（case 28 p1）。可给 text 策略加最小列数/填充率门槛。</div>
+
+<h2 id="tools"><span class="num">07</span>工具链与更新记录</h2>
+<div class="two-col">
+<div class="card"><h3 style="margin-top:0">脚本地图：谁调用谁</h3><p><code>a_batch_ocr.py</code>（入口）→ <code>case_naming.py</code> 全程用、<code>text_layer_extract.py</code> 在 PDF/CSV 分支、<code>vis_ocr_result.py</code> 在 main 里懒加载。case_naming 共 5 个调用方。</p><p style="margin-bottom:0">配置区 <code>SHOW_DEPS=True</code> 跑一次就打印依赖树。能独立跑的：vis / c_try_params / text_layer_extract（case_naming 是纯函数模块无 main）。</p></div>
+<div class="card"><h3 style="margin-top:0">两个入口不能互换</h3><p><code>python text_layer_extract.py</code> → 只验文本层直读逻辑（行列数/诊断/表头），<b>没有</b> OCR 文字、框、result.json。</p><p style="margin-bottom:0"><code>python a_batch_ocr.py</code> → 完整 result.json + 带框图 + 25 卡片报告，代价约 100s。不给 a 加"只跑一个 case"是因为它会整体重写汇总和 25 张卡片。</p></div>
+</div>
+<details><summary>11-13 ~ 11-16 更新记录（折叠）</summary>
+<ul>
+<li><b>11-13</b>：输入重排 101 起编号；文本层 PDF 接入对比预览；产物按 case 两层隔离；把"谁调用谁"写进代码+文档（4 层体现）。</li>
+<li><b>11-13</b>：修 CSV 分支不复制源文件；报告两处 UX——框贴合真正根因是 CSS 不是坐标（扁图 102 曾 3.10×），改用 <code>.imgwrap</code> 恒 1:1；表格整行宽度默认展开、CSV 下载用 base64 data URI。</li>
+<li><b>11-16</b>：单元格坐标回溯（矫正图视图）；单格定位；点击图片 lightbox 全屏；新增表格专项 case 20~28。全量重跑 3m47s，25 case 成功，103 cells 200/200、107 cells 45/45。</li>
+</ul></details>
+<a class="back" href="../index.html">← 返回学习笔记首页</a>
+</main>
+</div>
+</body>
+</html>

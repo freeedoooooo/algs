@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""从各周 notes.md 真相源生成 weekly-notes/index.html 总入口（全 36 周，按阶段分组，带侧边目录）。"""
+"""从各周 notes.md 真相源生成根 index.html 总入口（全 36 周，按阶段分组，带侧边目录）。"""
 import os, re, importlib
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
@@ -125,7 +125,7 @@ def card(n, tone):
         short=t.split('·')[-1].strip() if '·' in t else t
     tag='已实跑回填' if n<=3 else ('可开始' if n==4 else '预习视图 · 待回填')
     tag_cls='ok' if n<=4 else 'warn'
-    return f'''<a class="card" href="week-{n:02d}/index.html">
+    return f'''<a class="card" href="weekly-notes/week-{n:02d}.html">
   <div class="top"><h3>第 {n} 周 · {short}</h3><span class="wk">W{n:02d}</span></div>
   <p>{SUMMARY.get(n,'')}</p>
   <div class="tags"><span class="tag {tag_cls}">{tag}</span><span class="tag">自包含可离线</span></div>
@@ -241,13 +241,13 @@ code{{font-family:'SFMono-Regular',Consolas,monospace;font-size:.9em;background:
 <main class="main">
 <div class="path">{svg}</div>
 {sections}
-<div class="note"><b>真相源在 MD</b>　所有知识点、公式、结论都在 <code>weekly/week-NN/notes.md</code> 维护（单一可维护版本）。本目录 HTML 由 AI 从 MD <b>派生</b>，不手工维护两份；MD 变更后按 <a href="README.md" style="color:var(--accent)">weekly-notes/README.md</a> 规则重新生成。一句话：<b>HTML 是更好的练习载体，Markdown 是更好的知识载体</b>。</div>
+<div class="note"><b>真相源在 MD</b>　所有知识点、公式、结论都在 <code>weekly/week-NN/notes.md</code> 维护（单一可维护版本）。本目录 HTML 由 AI 从 MD <b>派生</b>，不手工维护两份；MD 变更后按 <a href="weekly-notes/README.md" style="color:var(--accent)">weekly-notes/README.md</a> 规则重新生成。一句话：<b>HTML 是更好的练习载体，Markdown 是更好的知识载体</b>。</div>
 <div class="foot">CV 学习笔记 · 36 周全自包含 HTML（无外部依赖、可离线打开、可单独拷走）· 主题随系统深浅色自动切换 · 由 weekly/_gen/build_index.py 从真相源生成</div>
 </main>
 </div></body></html>'''
-    out=os.path.join(NOTES,'index.html')
+    out=os.path.join(ROOT,'index.html')
     open(out,'w',encoding='utf-8').write(html)
-    print('built weekly-notes/index.html with 36 weeks in', len(GROUPS),'groups + sidebar TOC')
+    print('built index.html with 36 weeks in', len(GROUPS),'groups + sidebar TOC')
 
 if __name__=='__main__':
     build()

@@ -59,13 +59,13 @@ week-01/03 三页（含 mnist-viz）是**已实跑回填**的完整笔记；week
 ```bash
 cd weekly/_gen
 python build.py            # 重生成 week-09~36 的 README/notes.md/练习脚本/派生HTML
-python build_index.py      # 从真相源重生成 weekly-notes/index.html 总入口（带侧边阶段目录）
+python build_index.py      # 从真相源重生成根 index.html 总入口（带侧边阶段目录）
 ```
 > week-04~08 为手工精修的单文件 HTML（交互更定制），不在生成器范围内；week-01~03 为已实跑笔记，均不纳入批量生成。
 
 另有 `topics/mnist/mnist.html`（MNIST 训练五视角，真实数据）——由 `topics/mnist/build_viz.py` 从本地 MNIST 真实训练导出 `viz_data.json`、`make_html.py` 内联成自包含页。重跑：先 build_viz.py 再 make_html.py（均用 paddle-cpu 环境）。真相源仍是 `weekly/week-03/data_utils.py` + 训练逻辑；这是"从数据派生可视化"的另一种形式。
 
-`topics/mlp-train/mlp-train.html`（MLP 训练 · 聚焦式全过程）——week-04 的附加专题，由 `topics/mlp-train/build_data.py` 从本地 MNIST 真实训练 64→12→10 MLP（与 week-04 的 784→128→10 结构同构、公式同款，仅维度缩小）导出 `viz_data.json`，HTML 内联成单文件自包含页、0 外部依赖、离线可开。**聚焦式 2D 五视图**（一次只看清一件事）：① 8×8 输入像素板（格子放大可读数值）② 单隐藏神经元逐项计算（输入像素 + 权重模板 + Σ→ReLU 全展开）③ 10 类概率条（softmax 四步）④ dZ2/dZ1 反向追责（正负/推压）⑤ 总览训练曲线（正确类概率 + loss/acc）；共享轮次滑块，固定一张真实数字图（开局判错、训练后判对）。重跑：paddle-cpu 环境 `python weekly-notes/topics/mlp-train/build_data.py` 后把新 JSON 内联进 HTML 的 `const DATA`（当前已内联）。注：早期做过等距 3D 版（mlp-3d-viz），因一屏塞太多看不清、像素网格投影错乱已删除，本页是取代方案。
+`topics/mlp-train/mlp-train.html`（MLP 训练 · 聚焦式全过程）——week-04 的附加专题，由 `topics/mlp-train/build_data.py` 从本地 MNIST 真实训练 64→12→10 MLP（与 week-04 的 784→128→10 结构同构、公式同款，仅维度缩小）导出 `viz_data.json`，HTML 内联成单文件自包含页、0 外部依赖、离线可开。**聚焦式 2D 五视图**（一次只看清一件事）：① 8×8 输入像素板（格子放大可读数值）② 单隐藏神经元逐项计算（输入像素 + 权重模板 + Σ→ReLU 全展开）③ 10 类概率条（softmax 四步）④ dZ2/dZ1 反向追责（正负/推压）⑤ 总览训练曲线（正确类概率 + loss/acc）；共享轮次滑块，固定一张真实数字图（开局判错、训练后判对）。重跑：paddle-cpu 环境 `python topics/mlp-train/build_data.py` 后把新 JSON 内联进 HTML 的 `const DATA`（当前已内联）。注：早期做过等距 3D 版（mlp-3d-viz），因一屏塞太多看不清、像素网格投影错乱已删除，本页是取代方案。
 
 `topics/softmax/softmax.html`（softmax / sigmoid 分类输出层专题，从概念派生）——week-03 的附加专题，单文件自包含、0 外部依赖、离线可开。六个交互实验：互斥 vs 独立（为何 MNIST 用 softmax）、softmax 四步算术、one-hot 掩码、−log 罚分曲线（可拖 p）、梯度 dZ=probs−Y 正负（可换正确类/拖概率）、为什么配交叉熵不配 MSE（梯度强度曲线对比）。真相源是 `weekly/week-03/notes.md` + `notes_softmax_串讲.md`；所有概率/梯度/罚分由 JS 实时算、不写死（遵守数字一致性规则）。与 relu-viz / mnist-viz 并列，已在 `index.html`「衍生 · 专题可视化」区登记。
 

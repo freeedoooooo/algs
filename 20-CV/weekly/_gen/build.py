@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""生成 week-NN 的 README.md / notes.md / 练习脚本 / weekly-notes/week-NN/index.html
+"""生成 week-NN 的 README.md / notes.md / 练习脚本 / weekly-notes/week-NN.html
 用法：python build.py [数据模块名 ...]  如 python build.py data_p1de data_p2
 不传参数则生成所有已导入数据模块中的周。
 """
@@ -102,8 +102,8 @@ def build_one(w):
             if m not in scaffolds:
                 write(os.path.join(wd,m), build_scaffold(n,m,w)); scaffolds.append(m)
     # 派生 HTML
-    write(os.path.join(NOTES,f'week-{n:02d}','index.html'), build_html(w))
-    print(f'[ok] week-{n:02d}: README + notes.md + {exname} + {len(scaffolds)} 脚手架 + weekly-notes/week-{n:02d}/index.html')
+    write(os.path.join(NOTES,f'week-{n:02d}.html'), build_html(w))
+    print(f'[ok] week-{n:02d}: README + notes.md + {exname} + {len(scaffolds)} 脚手架 + weekly-notes/week-{n:02d}.html')
 
 if __name__ == '__main__':
     mods = sys.argv[1:] if len(sys.argv)>1 else DATA_MODULES

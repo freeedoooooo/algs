@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>第1周 · 环境 + PaddleOCR 跑通 · CV 学习笔记</title>
+<style>
+:root{--bg:#f7f8fa;--card:#fff;--ink:#1f2430;--ink2:#5b6474;--line:#e3e7ee;--accent:#2563eb;--accent-bg:#eaf1ff;--ok:#0f9d58;--ok-bg:#e6f6ed;--warn:#c77700;--warn-bg:#fff3e0;--err:#d93025;--err-bg:#fdecea;--code:#f2f4f8;--shadow:0 1px 3px rgba(16,24,40,.06),0 6px 20px rgba(16,24,40,.04);--mono:'SFMono-Regular',Consolas,monospace}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1218;--card:#181d26;--ink:#e6eaf2;--ink2:#9aa6b8;--line:#2b3340;--accent:#6ea8fe;--accent-bg:#1b2b45;--ok:#5bd6a0;--ok-bg:#14362a;--warn:#f0b35a;--warn-bg:#3a2c14;--err:#ff8a80;--err-bg:#3d1f1c;--code:#111620;--shadow:0 1px 2px rgba(0,0,0,.4)}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.75 -apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif}
+.wrap{max-width:1400px;margin:0 auto;padding:0 32px 80px;display:grid;grid-template-columns:230px minmax(0,1fr);gap:44px;align-items:start}
+header{grid-column:1/-1;padding:44px 0 26px;border-bottom:1px solid var(--line);margin-bottom:30px}
+@media(max-width:820px){.wrap{display:block;padding:0 20px 60px}header{margin-bottom:20px}}
+.kicker{color:var(--accent);font-weight:600;font-size:13px;letter-spacing:.06em}h1{font-size:30px;margin:8px 0 6px}.sub{color:var(--ink2);font-size:16px}
+.chips{margin-top:16px;display:flex;flex-wrap:wrap;gap:8px}.chip{font-size:12px;padding:4px 11px;border-radius:20px;background:var(--code);border:1px solid var(--line);color:var(--ink2)}.chip.ok{background:var(--ok-bg);color:var(--ok);border-color:transparent}.chip.warn{background:var(--warn-bg);color:var(--warn);border-color:transparent}
+.toc{position:sticky;top:24px;border:1px solid var(--line);border-radius:14px;background:var(--card);padding:14px 10px;box-shadow:var(--shadow)}
+.toc .cap{font-size:12px;color:var(--ink2);padding:0 10px 8px;margin:0;text-align:left;border-bottom:1px solid var(--line)}
+nav{display:flex;flex-direction:column;gap:2px;margin-top:8px;max-height:calc(100vh - 140px);overflow-y:auto}
+nav a{display:block;color:var(--ink2);text-decoration:none;font-size:13px;padding:8px 11px;border-radius:8px;line-height:1.45}
+nav a:hover{background:var(--code);color:var(--accent)}
+.main{min-width:0}
+@media(max-width:820px){.toc{position:static;margin-bottom:24px}nav{flex-direction:row;flex-wrap:wrap;max-height:none}nav a{white-space:nowrap}}
+h2{font-size:22px;margin:44px 0 4px;padding-top:8px;scroll-margin-top:60px}h2 .num{color:var(--accent);font-weight:700;margin-right:10px}h3{font-size:17px;margin:26px 0 8px}
+.lead{color:var(--ink2);margin:6px 0 18px}.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px 22px;margin:16px 0;box-shadow:var(--shadow)}
+.note{border-left:3px solid var(--accent);background:var(--accent-bg);border-radius:0 10px 10px 0;padding:12px 18px;margin:14px 0}.note.ok{border-color:var(--ok);background:var(--ok-bg)}.note.warn{border-color:var(--warn);background:var(--warn-bg)}.note.err{border-color:var(--err);background:var(--err-bg)}
+code{font-family:var(--mono);font-size:.9em;background:var(--code);padding:2px 6px;border-radius:5px}pre{background:var(--code);border:1px solid var(--line);border-radius:10px;padding:16px 18px;overflow:auto;font:13px/1.6 var(--mono);margin:12px 0}
+table{border-collapse:collapse;width:100%;margin:14px 0;font-size:14px}th,td{border:1px solid var(--line);padding:9px 12px;text-align:left}th{background:var(--code);font-weight:600}td.num,th.num{text-align:center;font-variant-numeric:tabular-nums}
+.figure{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin:18px 0;overflow:auto}.figure svg{display:block;width:100%;height:auto}.cap{color:var(--ink2);font-size:13px;text-align:center;margin-top:10px}
+details{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 18px;margin:12px 0}summary{cursor:pointer;font-weight:600;color:var(--accent)}
+.back{display:inline-block;margin-top:40px;color:var(--accent);text-decoration:none;font-size:14px}
+.steps{counter-reset:s;list-style:none;padding-left:0}.steps li{position:relative;padding:12px 0 12px 46px;border-bottom:1px solid var(--line)}.steps li:before{counter-increment:s;content:counter(s);position:absolute;left:0;top:12px;width:28px;height:28px;border-radius:50%;background:var(--accent-bg);color:var(--accent);display:grid;place-items:center;font-weight:700;font-size:13px}
+.two-col{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media(max-width:760px){.two-col{grid-template-columns:1fr}h1{font-size:24px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div class="kicker">CV 学习笔记 · P0 交付起步</div>
+  <h1>第 1 周 · 环境搭建 + PaddleOCR 跑通</h1>
+  <div class="sub">这是"开机周"。目标不是懂深度学习，而是把工具跑起来、建立"OCR 原来这么用"的第一直觉，并学会一个关键工程判断：这份 PDF 到底需不需要 OCR。</div>
+  <div class="chips"><span class="chip ok">四个脚本已跑通</span><span class="chip ok">批量流水线 5/5</span><span class="chip warn">环境名已迁移 paddle-cpu</span></div>
+  <div class="note" style="margin-bottom:0"><b>派生视图</b>　内容源自真相源 <code>../weekly/week-01/notes.md</code>，由 AI 派生、2026-12-13 生成。<b>知识以 MD 为准</b>；MD 变更后按 <a href="README.md" style="color:var(--accent)">notes/README.md</a> 规则重新生成，勿手工改知识点。</div>
+</header>
+
+<aside class="toc"><div class="cap">目录</div>
+<nav>
+  <a href="#arch">① 三层架构</a>
+  <a href="#ocr">② OCR = 检测+识别</a>
+  <a href="#env">③ 环境与版本坑</a>
+  <a href="#pdf">④ PDF 分流决策</a>
+  <a href="#boxes">⑤ CropBox 陷阱</a>
+  <a href="#table">⑥ 表格分层兜底</a>
+  <a href="#io">⑦ 输出与页码规范</a>
+  <a href="#bad">⑧ bad case 与疑问</a>
+</nav>
+</aside>
+
+<main class="main">
+<h2 id="arch"><span class="num">01</span>三层架构：本周最重要的概念</h2>
+<p class="lead">排错归属的关键：换模型、调阈值、模型下载、导出 HTML，90% 是 paddlex 的事，不是 paddleocr。认清三层，问题才知道去哪找。</p>
+<div class="figure">
+<svg viewBox="0 0 680 260" role="img" aria-label="Paddle三层架构图">
+  <title>paddlepaddle / paddlex / paddleocr 三层关系</title>
+  <g><rect x="60" y="24" width="560" height="56" rx="10" fill="var(--accent-bg)" stroke="var(--accent)"/>
+    <text x="340" y="47" fill="var(--ink)" font-size="15" font-weight="600" text-anchor="middle">paddleocr 3.7.0　开箱即用的类（整车）</text>
+    <text x="340" y="68" fill="var(--ink2)" font-size="13" text-anchor="middle">PaddleOCR() / PPStructureV3()　一行调用</text></g>
+  <g><rect x="60" y="100" width="560" height="56" rx="10" fill="var(--card)" stroke="var(--line)"/>
+    <text x="340" y="123" fill="var(--ink)" font-size="15" font-weight="600" text-anchor="middle">paddlex 3.7.2　产线编排 + 模型缓存 + 统一结果（变速箱 + 零件库）</text>
+    <text x="340" y="144" fill="var(--ink2)" font-size="13" text-anchor="middle">版面检测 → 表格分类 → 结构识别 → 单元格检测 → OCR</text></g>
+  <g><rect x="60" y="176" width="560" height="56" rx="10" fill="var(--card)" stroke="var(--line)"/>
+    <text x="340" y="199" fill="var(--ink)" font-size="15" font-weight="600" text-anchor="middle">paddlepaddle 3.2.0　深度学习框架（发动机）</text>
+    <text x="340" y="220" fill="var(--ink2)" font-size="13" text-anchor="middle">张量计算 / 模型推理 / CPU-GPU 调度</text></g>
+</svg>
+<div class="cap">图 1 · 三层架构：越往下越底层，排错时先判断问题落在哪一层</div>
+</div>
+<p>paddlex 具体管五件事：产线编排、单模型封装（加载/预处理/推理/后处理）、模型下载缓存（<code>~/.paddlex/official_models/</code>）、YAML 默认配置、统一结果对象（<code>save_to_html/json/img</code>）。</p>
+
+<h2 id="ocr"><span class="num">02</span>OCR = 检测 + 识别（两个独立模型）</h2>
+<div class="card">
+<p><b>检测（det）</b>回答"字在哪" → <code>rec_polys</code> 四点框；<b>识别（rec）</b>回答"是什么字" → <code>rec_texts</code> + <code>rec_scores</code>。两步是两个独立模型串起来，所以"漏检"和"认错"是两类完全不同的失败。</p>
+<p style="margin-bottom:0">表格更不是普通 OCR 能做的：还要版面检测 + 表格分类 + 结构识别 + 单元格检测，所以走 <code>PPStructureV3</code> 多模型产线，慢得多。<b>OCR 是"像素→文字"的有损重建</b>；PDF 有文本层时直接抽字又快又准，所以工程上先分流。</p>
+</div>
+
+<h2 id="env"><span class="num">03</span>环境与版本坑</h2>
+<div class="note warn"><b>环境路径已迁移</b>：笔记原文记的是 <code>D:\miniforge3\envs\paddle</code>（现已不存在）。当前 week-03 及之后统一用 <code>D:\miniforge3\envs\paddle-cpu</code>（torch 2.14.1 + paddlepaddle 已就位）。旧路径勿再用。</div>
+<h3>包管理三条规矩</h3>
+<ol class="steps">
+<li>不带版本号的 <code>pip install</code> <b>会升级</b>已装包 → 破坏已验证的配套。统一 <code>python -m pip install -r requirements.txt</code>。</li>
+<li>conda 环境里继续用 pip（<code>conda install</code> 的求解器可能顺手升降 numpy，把 paddle 弄坏）。</li>
+<li>用 <code>python -m pip</code> 保证装进当前解释器（本机曾存在 <code>python</code> 3.13 / <code>pip</code> 3.12 不一致）。</li>
+</ol>
+<h3>性能：根因不是加载慢，是 CPU 跑 server 大模型</h3>
+<table>
+<tr><th>模型</th><th class="num">加载</th><th class="num">单张推理</th><th class="num">总计</th></tr>
+<tr><td>PP-OCRv5_server</td><td class="num">17.3s</td><td class="num">103.8s</td><td class="num" style="color:var(--err)">121s</td></tr>
+<tr><td>PP-OCRv4_mobile</td><td class="num">3~7s</td><td class="num">3~5s</td><td class="num" style="color:var(--ok)">5.8~12.4s</td></tr>
+</table>
+<p>精度几乎无损（照样认出"招商银行"），快 10~27 倍。<code>3.2.0 outdated (latest 3.3.1)</code> 只是提醒、不是错误，已验证组合别动。</p>
+<h3>3.x API 四个坑</h3>
+<table>
+<tr><th>2.x 旧写法</th><th>3.x 新写法</th></tr>
+<tr><td><code>use_angle_cls</code></td><td><code>use_textline_orientation</code></td></tr>
+<tr><td><code>.ocr(cls=True)</code></td><td><code>.predict()</code> + <code>rec_texts/scores/polys</code></td></tr>
+<tr><td><code>PPStructure</code></td><td><code>PPStructureV3</code></td></tr>
+<tr><td><code>import fitz</code></td><td><code>import pymupdf</code></td></tr>
+</table>
+<div class="note err">结果多一层 <code>res.json['res']</code>；<code>save_to_html()</code> 缺 <code>&lt;meta charset&gt;</code> → 中文按 GBK 解码变乱码（和 GBK CSV 同源）。脚本里的 <code>ensure_readable_html()</code> 会补完整骨架，别删。</div>
+
+<h2 id="pdf"><span class="num">04</span>PDF 分流决策树（本周重头戏）</h2>
+<p class="lead">工程原则：<b>先分流，能用文本层就绝不用 OCR</b>。有文本层直接抽字（毫秒级、100% 准确、带坐标），扫描件才转图 OCR。实测 <code>test3.pdf</code> 0.9s vs 转图 OCR 63s，差两个数量级。</p>
+<div class="figure">
+<svg viewBox="0 0 680 300" role="img" aria-label="PDF 处理决策树">
+  <title>PDF 文本层判断分流图</title>
+  <defs><marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5"/></marker></defs>
+  <rect x="250" y="16" width="180" height="40" rx="8" fill="var(--code)" stroke="var(--line)"/>
+  <text x="340" y="41" fill="var(--ink)" font-size="14" text-anchor="middle">输入一个 PDF</text>
+  <line x1="340" y1="56" x2="340" y2="76" stroke="var(--ink2)" marker-end="url(#ar)"/>
+  <rect x="230" y="78" width="220" height="44" rx="8" fill="var(--accent-bg)" stroke="var(--accent)"/>
+  <text x="340" y="98" fill="var(--ink)" font-size="13" text-anchor="middle">前几页能抽到 &gt;50 字符？</text>
+  <text x="340" y="114" fill="var(--ink2)" font-size="11" text-anchor="middle">MIN_CHARS=50</text>
+  <line x1="270" y1="122" x2="170" y2="160" stroke="var(--ink2)" marker-end="url(#ar)"/>
+  <line x1="410" y1="122" x2="510" y2="160" stroke="var(--ink2)" marker-end="url(#ar)"/>
+  <text x="196" y="140" fill="var(--ok)" font-size="12">有</text><text x="470" y="140" fill="var(--warn)" font-size="12">无</text>
+  <rect x="70" y="162" width="210" height="56" rx="8" fill="var(--ok-bg)" stroke="var(--ok)"/>
+  <text x="175" y="184" fill="var(--ink)" font-size="13" text-anchor="middle" font-weight="600">pdfplumber 直接抽字</text>
+  <text x="175" y="204" fill="var(--ink2)" font-size="11" text-anchor="middle">精确 / 带坐标 / 毫秒级</text>
+  <rect x="400" y="162" width="210" height="56" rx="8" fill="var(--warn-bg)" stroke="var(--warn)"/>
+  <text x="505" y="184" fill="var(--ink)" font-size="13" text-anchor="middle" font-weight="600">PyMuPDF 转图 → OCR</text>
+  <text x="505" y="204" fill="var(--ink2)" font-size="11" text-anchor="middle">逐页渲染 dpi=200 再识别</text>
+  <line x1="340" y1="218" x2="340" y2="240" stroke="var(--ink2)" marker-end="url(#ar)"/>
+  <rect x="180" y="242" width="320" height="40" rx="8" fill="var(--card)" stroke="var(--line)"/>
+  <text x="340" y="267" fill="var(--ink)" font-size="12" text-anchor="middle">混合型 PDF 要逐页分流，整份只给一个结论会漏字</text>
+</svg>
+<div class="cap">图 2 · 判断载体决定路线：能抽字就别动模型</div>
+</div>
+<h3>同一份 PDF 四种读法，差别在"读可见区"还是"读全部内容流"</h3>
+<table>
+<tr><th>方式</th><th>读的范围</th><th class="num">结果</th></tr>
+<tr><td>pdfplumber extract_text()</td><td>全部内容流</td><td class="num">2054 字符</td></tr>
+<tr><td>pdfplumber crop(cropbox)</td><td>仅可见区</td><td class="num">143 字符</td></tr>
+<tr><td>pymupdf 默认 get_text()</td><td>可见区</td><td class="num">144 字符</td></tr>
+<tr><td>PaddleOCR 直喂 PDF</td><td>可见区</td><td class="num">145 字符</td></tr>
+<tr><td>CropBox 改整页后 OCR</td><td>整页</td><td class="num">1802 字符</td></tr>
+</table>
+
+<h2 id="boxes"><span class="num">05</span>MediaBox / CropBox：看到的 ≠ 抽到的</h2>
+<div class="card">
+<p><b>MediaBox</b> = 纸张尺寸 + 坐标系基准；<b>CropBox</b> = 显示/打印视口（缺省时 = MediaBox）。5 个 Box 全是元数据，改哪个都不动内容流。</p>
+<p><code>test3.pdf</code> 是 <code>/MediaBox [0 0 595 842]</code> 配 <code>/CropBox [0 699.482 595 842]</code>，只露出顶部 142.5pt（约 A4 的 1/6），下方 30+ 行流水仍完整留在文件里。判断是"程序化裁剪"而非人工裁坏：<code>%%EOF</code>/<code>startxref</code> 各 1 次、无 Producer/Creator、699.482 是非整数。</p>
+<p style="margin-bottom:0"><b>裁剪 = 隐藏，不等于删除</b>。涉密内容必须真删：设 CropBox 无效（<code>extract_text()</code> 仍抽得到）→ 要 redaction 擦除真删，或渲染成图再生成 PDF。</p>
+<pre>page.add_redact_annot(pymupdf.Rect(0, 0, 595, 699.482))
+page.apply_redactions(images=pymupdf.PDF_REDACT_IMAGE_REMOVE)
+doc.save('out.pdf', garbage=4, deflate=True)</pre>
+</div>
+
+<h2 id="table"><span class="num">06</span>有文本层 PDF 的表格：分层兜底</h2>
+<p class="lead">有文本层 ≠ 抽得到表格，但<b>不需要</b>为此转图走 OCR——字符本来就精确，转图反而引入误差、慢两个数量级。通用分层方案：</p>
+<ol class="steps">
+<li><b>判断载体</b>：表格是字符还是贴图？贴图 → 直接第 4 步。</li>
+<li><b>文本层解析（首选）</b>：lattice 型（有横竖网格）用 <code>lines</code> / find_tables；stream 型（无竖线）用 <code>text</code> 按文字对齐猜列。</li>
+<li><b>坐标级兜底</b>：chars/words 的 x0、top 聚类，或人工标定列边界。</li>
+<li><b>仅失败页转图</b> → PPStructureV3 / Table Transformer，不整份转。</li>
+<li><b>业务校验</b>：行数、列数、金额能否 float、余额连续性、跨页表头 → 算置信度，低分才触发下一层。</li>
+</ol>
+<div class="note warn"><b>实测教训</b>：自动按 x0 聚类推断列边界会失败（把页眉混进表头、填充率仅 0.28~0.39）；<b>人工标定 9 条竖线</b>反而一次拆对 8 列表头。固定版式（流水/对账单/发票）用"模板 + 人工坐标"最稳。<code>test3.pdf</code> 那页有 208 条横线、<b>0 条竖线</b>，默认 <code>extract_tables()</code> 静默返回 0 张表。</div>
+
+<h2 id="io"><span class="num">07</span>输出隔离与页码规范（全仓约定）</h2>
+<div class="two-col">
+<div class="card"><h3 style="margin-top:0">两层输出隔离</h3><p style="margin-bottom:0">产物统一 <code>output/&lt;脚本名&gt;/&lt;输入名&gt;/</code>，中间页图再单独一层子目录（<code>pages/</code>、<code>_tmp_pages/</code>），跑完保留供核对。每个 case 目录自包含（留 <code>source.&lt;ext&gt;</code> 副本）。</p></div>
+<div class="card"><h3 style="margin-top:0">页码从 1 起</h3><p style="margin-bottom:0">可见页码一律 1 起，和 PDF 阅读器一致，禁止 <code>+1</code> 换算。PDF 第 2 页 → <code>pipeline_table_p2.html</code> / <code>"page":2</code> / <code>c_page_2.png</code>，全部对齐。重跑先清旧编号文件。</p></div>
+</div>
+<pre>output/
+  b_ocr_image/test2/        b_ocr_result.txt + b_ocr_boxes.png + b_ocr_report.html
+  c_pdf_text_layer/test3_image/pages/   c_page_1~5.png（中间产物）
+  weekend_pipeline/
+    batch_summary.json / .txt           ← 所有 case 的总览
+    test3_image/  output.json + _tmp_pages/_tmp_page_1~5.png</pre>
+<div class="note">批量脚本一次跑完 <code>input/</code> 全部 case，不让用户改输入路径。中间页图"跑完保留、重跑前清旧"，出错时页图也留着排查。</div>
+
+<h2 id="bad"><span class="num">08</span>bad case 观察与遗留疑问</h2>
+<table>
+<tr><th>样本</th><th>现象</th><th>认识</th></tr>
+<tr><td>test1.jpg 亮字暗底</td><td>第1周默认模型全乱码、置信度约 0.2</td><td>week-02 换 v4 mobile + 方向分类后 6 行 / 0.90——模型和预处理开关会显著改变结果，不能写"必然失败"</td></tr>
+<tr><td>有文本层却走 OCR</td><td>只拿到约 8% 内容，<code>15:47</code> 被认成 <code>15：47</code></td><td>半角→全角是 OCR 的常见副作用；密集小字整行漏检</td></tr>
+</table>
+<details><summary>遗留疑问（留到后面阶段）</summary>
+<ul>
+<li>为什么亮字暗底几乎全军覆没？检测阶段在看什么特征？（P4）</li>
+<li>调低 <code>text_det_thresh</code> 为什么救漏检又带来误检？DBNet 概率图是什么？（P4）</li>
+<li>同一 PDF 的"全部内容流"和"肉眼可见区"，业务上该取哪个？目前取前者并打了 <code>cropbox_limited</code> 标记。</li>
+</ul></details>
+<a class="back" href="../index.html">← 返回学习笔记首页</a>
+</main>
+</div>
+</body>
+</html>

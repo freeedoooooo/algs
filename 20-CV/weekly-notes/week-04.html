@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>第4周 · 手写神经网络（MLP 前向与反向）· CV 学习笔记</title>
+<style>
+:root{
+  --bg:#f7f8fa; --card:#fff; --ink:#1f2430; --ink2:#5b6474; --line:#e3e7ee;
+  --accent:#2563eb; --accent-bg:#eaf1ff; --ok:#0f9d58; --ok-bg:#e6f6ed;
+  --warn:#c77700; --warn-bg:#fff3e0; --err:#d93025; --err-bg:#fdecea;
+  --code:#f2f4f8; --shadow:0 1px 3px rgba(16,24,40,.06),0 6px 20px rgba(16,24,40,.04);
+  --border:#dde2ea; --muted:#eceff4; --muted-foreground:#6b7484;
+  --viz-series-1:#3b82f6; --viz-series-7:#16a34a; --viz-series-8:#ef4444;
+  --mono:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;
+}
+@media(prefers-color-scheme:dark){
+  :root{--bg:#0f1218;--card:#181d26;--ink:#e6eaf2;--ink2:#9aa6b8;--line:#2b3340;
+  --accent:#6ea8fe;--accent-bg:#1b2b45;--ok:#5bd6a0;--ok-bg:#14362a;--warn:#f0b35a;--warn-bg:#3a2c14;
+  --err:#ff8a80;--err-bg:#3d1f1c;--code:#111620;--shadow:0 1px 2px rgba(0,0,0,.4);
+  --border:#2b3340;--muted:#232a35;--muted-foreground:#9aa6b8;
+  --viz-series-1:#6ea8fe;--viz-series-7:#5bd6a0;--viz-series-8:#ff8a80}
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.75 -apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif}
+.wrap{max-width:1400px;margin:0 auto;padding:0 32px 80px;display:grid;grid-template-columns:230px minmax(0,1fr);gap:44px;align-items:start}
+header{grid-column:1/-1;padding:44px 0 26px;border-bottom:1px solid var(--line);margin-bottom:30px}
+@media(max-width:820px){.wrap{display:block;padding:0 20px 60px}header{margin-bottom:20px}}
+.kicker{color:var(--accent);font-weight:600;font-size:13px;letter-spacing:.06em}
+h1{font-size:30px;margin:8px 0 6px;line-height:1.3}
+.sub{color:var(--ink2);font-size:16px}
+.chips{margin-top:16px;display:flex;flex-wrap:wrap;gap:8px}
+.chip{font-size:12px;padding:4px 11px;border-radius:20px;background:var(--code);border:1px solid var(--line);color:var(--ink2)}
+.chip.ok{background:var(--ok-bg);color:var(--ok);border-color:transparent}
+.chip.warn{background:var(--warn-bg);color:var(--warn);border-color:transparent}
+.toc{position:sticky;top:24px;border:1px solid var(--line);border-radius:14px;background:var(--card);padding:14px 10px;box-shadow:var(--shadow)}
+.toc .cap{font-size:12px;color:var(--ink2);padding:0 10px 8px;margin:0;text-align:left;border-bottom:1px solid var(--line)}
+nav{display:flex;flex-direction:column;gap:2px;margin-top:8px;max-height:calc(100vh - 140px);overflow-y:auto}
+nav a{display:block;color:var(--ink2);text-decoration:none;font-size:13px;padding:8px 11px;border-radius:8px;line-height:1.45}
+nav a:hover{background:var(--code);color:var(--accent)}
+.main{min-width:0}
+@media(max-width:820px){.toc{position:static;margin-bottom:24px}nav{flex-direction:row;flex-wrap:wrap;max-height:none}nav a{white-space:nowrap}}
+h2{font-size:22px;margin:44px 0 4px;padding-top:8px;scroll-margin-top:60px}
+h2 .num{color:var(--accent);font-weight:700;margin-right:10px}
+h3{font-size:17px;margin:26px 0 8px}
+.lead{color:var(--ink2);margin:6px 0 18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px 22px;margin:16px 0;box-shadow:var(--shadow)}
+.note{border-left:3px solid var(--accent);background:var(--accent-bg);border-radius:0 10px 10px 0;padding:12px 18px;margin:14px 0}
+.note.ok{border-color:var(--ok);background:var(--ok-bg)}
+.note.warn{border-color:var(--warn);background:var(--warn-bg)}
+code{font-family:var(--mono);font-size:.9em;background:var(--code);padding:2px 6px;border-radius:5px}
+pre{background:var(--code);border:1px solid var(--line);border-radius:10px;padding:16px 18px;overflow:auto;font:13px/1.6 var(--mono);margin:12px 0}
+table{border-collapse:collapse;width:100%;margin:14px 0;font-size:14px}
+th,td{border:1px solid var(--line);padding:8px 11px;text-align:left}
+th{background:var(--code);font-weight:600}
+.figure{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin:18px 0;overflow:auto}
+.figure svg{display:block;width:100%;height:auto}
+.cap{color:var(--ink2);font-size:13px;text-align:center;margin-top:10px}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}
+button{font:inherit;font-size:13px;padding:7px 14px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:9px;cursor:pointer}
+button:hover{border-color:var(--accent);color:var(--accent)}
+button.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+input[type=range]{width:100%;accent-color:var(--accent)}
+.readout{background:var(--code);border-radius:10px;padding:12px 16px;font-size:14px;line-height:1.9;margin-top:14px}
+details{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 18px;margin:12px 0}
+summary{cursor:pointer;font-weight:600;color:var(--accent)}
+.back{display:inline-block;margin-top:40px;color:var(--accent);text-decoration:none;font-size:14px}
+.mgrid{border-collapse:separate;border-spacing:3px;margin:8px 0}
+.mgrid td{border:none;padding:0;width:52px;height:38px;text-align:center;font:13px var(--mono);border-radius:6px;background:var(--muted);color:var(--muted-foreground)}
+.mgrid td.pos{color:var(--viz-series-1);background:color-mix(in srgb,var(--viz-series-1) 14%,var(--card))}
+.mgrid td.neg{color:var(--viz-series-8);background:color-mix(in srgb,var(--viz-series-8) 14%,var(--card))}
+.mgrid td.true{outline:2px solid var(--viz-series-7);outline-offset:-2px}
+.mgrid td.zero{color:var(--muted-foreground)}
+.stepwrap{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:22px;align-items:start}
+@media(max-width:760px){.stepwrap{grid-template-columns:1fr}}
+.mname{font-weight:600;font-size:15px;margin-bottom:4px}
+.mshape{font:12px var(--mono);color:var(--ink2);margin-bottom:8px}
+.mdesc{font-size:14px;line-height:1.85}
+.mdesc b{color:var(--accent)}
+.axis{color:var(--ink2);font-size:11px}
+.gate-grid{display:grid;grid-template-columns:120px 1fr;gap:10px;align-items:center;margin:8px 0}
+.slider-row{display:flex;align-items:center;gap:14px;margin:12px 0}
+.slider-row span{min-width:110px;font-variant-numeric:tabular-nums}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div class="kicker">CV 学习笔记 · P1-A 深度学习地基（下 · 里程碑）</div>
+  <h1>第 4 周 · 手写两层神经网络（MLP）</h1>
+  <div class="sub">把 week-03 的"单层加权求和"扩展成"隐藏层 + ReLU + 输出层"，亲手把反向传播写一遍。这一站过后，PyTorch 对你就不再是黑箱。</div>
+  <div class="chips">
+    <span class="chip ok">真相源 weekly/week-04/notes.md</span>
+    <span class="chip ok">P1-A 毕业作品</span>
+    <span class="chip warn">实测数据待回填</span>
+  </div>
+  <div class="note" style="margin-bottom:0"><b>派生视图</b>　本页内容源自真相源 <code>../weekly/week-04/notes.md</code>，由 AI 派生、2026-12-13 生成。<b>知识以 MD 为准</b>；所有梯度数字由下方 JS 从固定小例子实时算出，不在正文写死（规则见 <a href="README.md" style="color:var(--accent)">notes/README.md</a>）。</div>
+</header>
+
+<aside class="toc"><div class="cap">目录</div>
+<nav>
+  <a href="#map">① 全局地图</a>
+  <a href="#shape">② shape 流转</a>
+  <a href="#fwd">③ 前向四步</a>
+  <a href="#bw">④ 反向逐站（核心）</a>
+  <a href="#gate">⑤ ReLU 闸门</a>
+  <a href="#cmp">⑥ 对照 week-03</a>
+  <a href="#quiz">⑦ 自测题</a>
+  <a href="#next">⑧ 通向 week-05</a>
+</nav>
+</aside>
+
+<main class="main">
+<div class="card" style="border-left:3px solid var(--warn);border-radius:0 12px 12px 0">
+  <b style="font-size:16px">第一次学？按这条路线看（点标题直接跳）</b>
+  <ol style="margin:10px 0 0;padding-left:22px;line-height:1.9">
+    <li><a href="#map" style="color:var(--accent);text-decoration:none">01 全局地图</a>　先看那张全链路图（前向4步+反向4步），建立"前向答题、反向追责"的整体印象</li>
+    <li><a href="#fwd" style="color:var(--accent);text-decoration:none">03 前向四步</a>　点按钮，看数据怎么从 784 变成 10 个概率</li>
+    <li><a href="#gate" style="color:var(--accent);text-decoration:none">05 ReLU 闸门</a>　拖滑块，负数关、正数放行（你已经会的）</li>
+    <li><a href="#shape" style="color:var(--accent);text-decoration:none">02 shape 流转</a>　现在再看这张表，每个梯度为什么是那个形状就顺了</li>
+    <li><a href="#cmp" style="color:var(--accent);text-decoration:none">06 对照 week-03</a>　看清"单层到两层到底多了什么"</li>
+    <li><a href="#bw" style="color:var(--accent);text-decoration:none">04 反向逐站</a>　明天再攻——本周验收核心，别今天塞</li>
+  </ol>
+  <div style="margin-top:10px;color:var(--ink2);font-size:13px">今天看到第 5 步就停。<b>章节的物理顺序</b>是"知识逻辑顺序"（先给工具再给应用），供复习时按编号快速定位；<b>这条路线</b>是"第一次学习的认知顺序",两者不冲突。</div>
+</div>
+<h2 id="map"><span class="num">01</span>全局地图：两层网络的前向与反向</h2>
+<p class="lead">前向（上半）把数据从 784 维算成 10 个概率；反向（下半）从 loss 出发把"责任"逐层往回传。反向每一层都重复同一个模式：<b>乘 Wᵀ 送回上层 + 乘激活导数过闸门</b>。</p>
+<div class="figure">
+<svg viewBox="0 0 680 430" role="img" aria-label="两层网络前向四步反向四步全链路图">
+  <defs><marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round"/></marker></defs>
+  <text x="24" y="26" fill="var(--accent)" font-size="13" font-weight="700">前向（答题）</text>
+  <g><rect x="24" y="36" width="150" height="54" rx="10" fill="var(--accent-bg)" stroke="var(--accent)"/>
+    <text x="99" y="58" fill="var(--ink)" font-size="14" font-weight="600" text-anchor="middle">① 线性层 1</text>
+    <text x="99" y="78" fill="var(--ink2)" font-size="12" text-anchor="middle">Z1 = X@W1+b1</text></g>
+  <line x1="176" y1="63" x2="208" y2="63" stroke="var(--ink2)" marker-end="url(#ar)"/>
+  <g><rect x="210" y="36" width="150" height="54" rx="10" fill="var(--card)" stroke="var(--line)"/>
+    <text x="285" y="58" fill="var(--ink)" font-size="14" font-weight="600" text-anchor="middle">② ReLU</text>
+    <text x="285" y="78" fill="var(--ink2)" font-size="12" text-anchor="middle">A1 = relu(Z1)</text></g>
+  <line x1="362" y1="63" x2="394" y2="63" stroke="var(--ink2)" marker-end="url(#ar)"/>
+  <g><rect x="396" y="36" width="150" height="54" rx="10" fill="var(--card)" stroke="var(--line)"/>
+    <text x="471" y="58" fill="var(--ink)" font-size="14" font-weight="600" text-anchor="middle">③ 线性层 2</text>
+    <text x="471" y="78" fill="var(--ink2)" font-size="12" text-anchor="middle">Z2 = A1@W2+b2</text></g>
+  <line x1="548" y1="63" x2="580" y2="63" stroke="var(--ink2)" marker-end="url(#ar)"/>
+  <g><rect x="582" y="36" width="74" height="54" rx="10" fill="var(--card)" stroke="var(--line)"/>
+    <text x="619" y="58" fill="var(--ink)" font-size="13" font-weight="600" text-anchor="middle">④ softmax</text>
+    <text x="619" y="78" fill="var(--ink2)" font-size="11" text-anchor="middle">A2</text></g>
+  <path d="M619 90 L619 118 L526 118 L526 156" fill="none" stroke="var(--ink2)" stroke-width="1.5" marker-end="url(#ar)"/>
+  <text x="526" y="112" fill="var(--ink2)" font-size="11" text-anchor="middle">A2 打分 → 追责</text>
+  <text x="24" y="146" fill="var(--warn)" font-size="13" font-weight="700">反向（追责）← 本周最值钱</text>
+  <g><rect x="396" y="158" width="260" height="50" rx="10" fill="var(--warn-bg)" stroke="var(--warn)"/>
+    <text x="526" y="180" fill="var(--ink)" font-size="13" font-weight="600" text-anchor="middle">⑤ dZ2 = (A2−Y)/N　→　dW2 = A1ᵀ@dZ2</text>
+    <text x="526" y="198" fill="var(--ink2)" font-size="11" text-anchor="middle">输出层责任（复用 week-03 结论）+ 就地更新 W2</text></g>
+  <line x1="396" y1="183" x2="364" y2="183" stroke="var(--ink2)" marker-end="url(#ar)"/>
+  <g><rect x="182" y="158" width="180" height="50" rx="10" fill="var(--warn-bg)" stroke="var(--warn)"/>
+    <text x="272" y="180" fill="var(--ink)" font-size="13" font-weight="600" text-anchor="middle">⑥ dA1 = dZ2@W2ᵀ</text>
+    <text x="272" y="198" fill="var(--ink2)" font-size="11" text-anchor="middle">把责任送回隐藏层</text></g>
+  <line x1="182" y1="183" x2="150" y2="183" stroke="var(--ink2)" marker-end="url(#ar)"/>
+  <g><rect x="24" y="158" width="124" height="50" rx="10" fill="var(--warn-bg)" stroke="var(--warn)"/>
+    <text x="86" y="180" fill="var(--ink)" font-size="11" font-weight="600" text-anchor="middle">⑦ dZ1 = dA1·(Z1&gt;0)</text>
+    <text x="86" y="198" fill="var(--ink2)" font-size="11" text-anchor="middle">ReLU 闸门</text></g>
+  <line x1="86" y1="208" x2="86" y2="256" stroke="var(--ink2)" marker-end="url(#ar)"/>
+  <g><rect x="24" y="258" width="200" height="50" rx="10" fill="var(--warn-bg)" stroke="var(--warn)"/>
+    <text x="124" y="280" fill="var(--ink)" font-size="13" font-weight="600" text-anchor="middle">⑧ dW1 = Xᵀ@dZ1</text>
+    <text x="124" y="298" fill="var(--ink2)" font-size="11" text-anchor="middle">就地更新 W1</text></g>
+  <line x1="224" y1="283" x2="262" y2="283" stroke="var(--ink2)" marker-end="url(#ar)"/>
+  <g><rect x="264" y="258" width="392" height="50" rx="10" fill="var(--code)" stroke="var(--line)"/>
+    <text x="460" y="278" fill="var(--ink)" font-size="13" font-weight="600" text-anchor="middle">更新：W −= lr·dW，b −= lr·db（四个参数各拧各的）</text>
+    <text x="460" y="297" fill="var(--ink2)" font-size="11" text-anchor="middle">db2 = ΣdZ2 (1,10)、db1 = ΣdZ1 (1,128) ← dZ 逐列求和</text></g>
+  <text x="264" y="325" fill="var(--ink2)" font-size="11">负梯度方向 = loss 下降最快方向</text>
+  <text x="24" y="345" fill="var(--ink2)" font-size="13">主线：答题 → 打分 → 追责 → 拧旋钮，循环往复。反向只做两件事：送责任、过闸门。</text>
+  <text x="24" y="372" fill="var(--ink2)" font-size="13">多一层 = 多一次"Wᵀ 送回 + 激活闸门"；层数变了，规则不变。</text>
+  <text x="24" y="408" fill="var(--accent)" font-size="14" font-weight="700">下方交互用一个迷你的 4→3→2 网络，把所有矩阵真实算给你看。</text>
+</svg>
+<div class="cap">图 1 · 两层网络前向 4 步 + 反向 4 步全链路图</div>
+</div>
+
+<h2 id="shape"><span class="num">02</span>shape 流转：为什么每个梯度是那个形状</h2>
+<p class="lead">梯度必须和对应参数同形，才能 <code>W -= lr*dW</code>、<code>b -= lr*db</code>。记住矩阵乘法 <code>(a,b)@(b,c)=(a,c)</code>，中间维必须相等；<code>db</code> 是 dZ 逐列求和，形状等于偏置 b 的 <code>(1, 隐藏维)</code> / <code>(1, 类别数)</code>。下表用 mini 例子（N=2 样本、输入 4 维、隐藏 3、输出 2 类）核对——结构同 784→128→10，只是缩小到能看见。</p>
+<table>
+<tr><th>量</th><th>公式</th><th>shape</th><th>说明</th></tr>
+<tr><td>X</td><td>输入 batch</td><td>(2, 4)</td><td>2 样本 × 4 特征</td></tr>
+<tr><td>W1 / b1</td><td>第一层参数</td><td>(4, 3) / (1, 3)</td><td>4 特征连 3 隐藏元</td></tr>
+<tr><td>Z1</td><td>X@W1+b1</td><td>(2, 3)</td><td>(2,4)@(4,3)</td></tr>
+<tr><td>A1</td><td>relu(Z1)</td><td>(2, 3)</td><td>形状不变</td></tr>
+<tr><td>W2 / b2</td><td>第二层参数</td><td>(3, 2) / (1, 2)</td><td>3 隐藏元连 2 类</td></tr>
+<tr><td>Z2</td><td>A1@W2+b2</td><td>(2, 2)</td><td>(2,3)@(3,2)</td></tr>
+<tr><td>A2</td><td>softmax(Z2)</td><td>(2, 2)</td><td>每行和=1</td></tr>
+<tr><td>dZ2</td><td>(A2−Y)/N</td><td>(2, 2)</td><td>与 A2 同形</td></tr>
+<tr><td>dW2</td><td>A1ᵀ@dZ2</td><td>(3, 2)</td><td><b>= W2 形状</b></td></tr>
+<tr><td>db2</td><td>dZ2 逐列求和</td><td>(1, 2)</td><td><b>= b2 形状</b>，更新 b2 用</td></tr>
+<tr><td>dA1</td><td>dZ2@W2ᵀ</td><td>(2, 3)</td><td>送回隐藏层</td></tr>
+<tr><td>dZ1</td><td>dA1·(Z1&gt;0)</td><td>(2, 3)</td><td>ReLU 闸门</td></tr>
+<tr><td>dW1</td><td>Xᵀ@dZ1</td><td>(4, 3)</td><td><b>= W1 形状</b></td></tr>
+<tr><td>db1</td><td>dZ1 逐列求和</td><td>(1, 3)</td><td><b>= b1 形状</b>，更新 b1 用</td></tr>
+</table>
+<div class="note ok"><b>自检口诀</b>：权重的梯度形状 = 权重自己的形状。想验证 <code>dW=Aᵀ@dZ</code>，就看 Aᵀ 的行数=权重输入维、dZ 的列数=权重输出维。shape 对不上，十有八九是转置写反了。</div>
+
+<h2 id="fwd"><span class="num">03</span>前向四步：点按钮看每一步的真实矩阵</h2>
+<p class="lead">固定一个 mini 输入 <code>X</code> 和初始化权重，下面逐步算出中间量。点按钮切换查看——所有数字由 JS 现算，改代码里的输入就会变。</p>
+<div class="card">
+  <div class="btns" id="fwdBtns"></div>
+  <div id="fwdView"></div>
+</div>
+
+<h2 id="bw"><span class="num">04</span>反向逐站（⭐本周验收核心）</h2>
+<p class="lead">从 loss 往回，七个梯度一次点开一个。每一站都写清：公式、shape、以及"为什么"。格子颜色：<span style="color:var(--viz-series-1)">蓝=正</span>、<span style="color:var(--viz-series-8)">红=负</span>、绿框=真实类别位置。</p>
+<div class="card">
+  <div class="btns" id="bwBtns"></div>
+  <div id="bwView"></div>
+</div>
+<div class="note warn"><b>为什么输出层梯度这么简洁</b>：softmax + 交叉熵组合求导时，指数与对数约分，结果就是 <code>A2 − Y</code>（再除以 N）。这是 week-03 已推过的结论，week-04 直接复用——单层到两层，<b>输出层这一站完全不变</b>。变的是后面多出来的"往隐藏层回传 + ReLU 闸门"。</div>
+
+<h2 id="gate"><span class="num">05</span>ReLU 闸门：为什么负数梯度被抹掉</h2>
+<p class="lead"><code>dZ1 = dA1 · (Z1 &gt; 0)</code>：ReLU 在 Z1&gt;0 处导数为 1（放行），Z1≤0 处导数为 0（关掉）。拖动下面的 Z1 值，看同一个上游梯度 dA1 在闸门前后怎么变。</p>
+<div class="card">
+  <div class="slider-row"><span>上游梯度 dA1（固定）</span><b id="gateUp">+0.60</b></div>
+  <div class="slider-row"><span>拖 Z1：</span><input type="range" id="zSlider" min="-100" max="100" value="40"><span id="zVal"></span></div>
+  <div class="gate-grid">
+    <div class="mname">Z1（神经元激活前）</div><div id="gateZ" class="readout" style="margin:0"></div>
+    <div class="mname">(Z1&gt;0) 闸门</div><div id="gateMask" class="readout" style="margin:0"></div>
+    <div class="mname">dZ1 = dA1·闸门</div><div id="gateOut" class="readout" style="margin:0"></div>
+  </div>
+  <div class="note"><b>直觉</b>：Z1≤0 的神经元当时被 ReLU 关掉、没参与答题，所以"责任"为 0，不该更新它对应的权重。闸门就是"没出力的不背锅"。</div>
+</div>
+
+<h2 id="cmp"><span class="num">06</span>对照 week-03：到底多了什么</h2>
+<table>
+<tr><th></th><th>week-03 softmax 回归</th><th>week-04 两层 MLP</th></tr>
+<tr><td>层数</td><td>单层 X→10</td><td>两层 X→128→10</td></tr>
+<tr><td>激活</td><td>无（线性）</td><td>隐藏层 ReLU ⭐</td></tr>
+<tr><td>输出层梯度</td><td>probs − Y</td><td>(A2−Y)/N　同款</td></tr>
+<tr><td>权重梯度</td><td>Xᵀ@dZ</td><td>A1ᵀ@dZ2、Xᵀ@dZ1　同款模式</td></tr>
+<tr><td>回传步骤</td><td>一步到位</td><td>多 dA1=dZ2@W2ᵀ 与 ReLU 闸门</td></tr>
+<tr><td>能力</td><td>只能画直线边界</td><td>能拟合复杂非线性模式</td></tr>
+</table>
+
+<h2 id="quiz"><span class="num">07</span>自测题（先自己答，再展开对答案）</h2>
+<div class="card">
+<details><summary>1. 为什么 dZ2 = A2 − Y 这么简洁？</summary><div class="mdesc">softmax + 交叉熵求导时指数与对数约分，梯度 = 预测概率 − one-hot。week-03 已推过，这里原样复用。</div></details>
+<details><summary>2. dW2 = A1ᵀ@dZ2 为什么是 (128,10)？为何用 A1ᵀ 而非 Xᵀ？</summary><div class="mdesc">W2 连接隐藏层与输出层，它的上游是 A1（隐藏层激活）不是原始 X。(128,N)@(N,10)=(128,10)，与 W2 同形。</div></details>
+<details><summary>3. dZ1 = dA1·(Z1&gt;0) 里的闸门在干什么？去掉会怎样？</summary><div class="mdesc">ReLU 在负区间导数为 0，闸门把当时没出力的神经元的梯度抹成 0。去掉等于假设 ReLU 处处导数为 1，会错误更新那些被关掉的神经元。</div></details>
+<details><summary>4. dA1 = dZ2@W2ᵀ 这一步 week-03 有吗？为什么？</summary><div class="mdesc">没有。week-03 只有一层，梯度直接落到 W。week-04 多了隐藏层，必须先把输出层的责任按 W2 分摊回隐藏层，才轮到算 W1 的梯度。</div></details>
+<details><summary>5. 没有 ReLU，两层网络等价于什么？</summary><div class="mdesc">X@W1@W2 = X@(W1@W2)，塌缩成单层线性模型，解决问题的能力不比 week-03 强。</div></details>
+<details><summary>6. 测试集低、训练集高，是什么问题？</summary><div class="mdesc">过拟合。week-03 第9概念已定义；本周达标即可，正则化（dropout/weight_decay）在 week-06 学。别用测试集调参。</div></details>
+<details><summary>7. 更新框里的 db 从哪来？db2 / db1 各是什么形状？</summary><div class="mdesc">db = dZ 逐列（沿样本维）求和：db2 = dZ2.sum(axis=0) 得 (1,10)，db1 = dZ1.sum(axis=0) 得 (1,128)——都与对应的 b 同形。直觉：偏置对全 batch 共享一个值，它的梯度就是把所有样本的责任累加（loss 里的 /N 已在 dZ 中除过，这里不再平均）。</div></details>
+</div>
+
+<h2 id="next"><span class="num">08</span>通向 week-05（PyTorch）</h2>
+<div class="note ok">本周你手写了 forward/backward/更新。下周 <b>autograd</b> 会自动算梯度（= 你写的 backward）、<code>nn.Linear</code> = 你写的 <code>X@W+b</code>、<code>optimizer.step()</code> = 你写的 <code>W -= lr*dW</code>。正因为你手写过，下周才看得懂框架替你做了什么——这是 P1 最值的两周一。</div>
+<a class="back" href="../index.html">← 返回笔记总入口</a>
+</main>
+</div>
+
+<script>
+const PREC=2, fmt=x=>(+x).toFixed(PREC);
+// ---- mini 网络固定数据 ----
+const X=[[1,0,1,0],[0,1,0,1]];
+const W1=[[0.1,0.2,-0.1],[0.3,-0.2,0.1],[-0.1,0.1,0.2],[0.2,0.1,-0.3]];
+const b1=[0,0,0];
+const W2=[[0.1,0.2],[0.3,-0.1],[-0.2,0.1]];
+const b2=[0,0];
+const Y=[0,1], N=2;
+const T=A=>A[0].map((_,j)=>A.map(r=>r[j]));
+const mul=(A,B)=>A.map(r=>B[0].map((_,j)=>r.reduce((s,v,k)=>s+v*B[k][j],0)));
+const addb=(A,b)=>A.map(r=>r.map((v,j)=>v+b[j]));
+const relu=A=>A.map(r=>r.map(v=>Math.max(0,v)));
+const rsoftmax=A=>{const z=A.map(r=>{const m=Math.max(...r),e=r.map(v=>Math.exp(v-m)),s=e.reduce((a,b)=>a+b,0);return e.map(v=>v/s);});return z;};
+const onehot=(y,n)=>y.map(t=>Array.from({length:n},(_,j)=>j===t?1:0));
+const sum0=A=>[A[0].map((_,j)=>A.reduce((s,r)=>s+r[j],0))];
+// ---- 前向 ----
+const Z1=addb(mul(X,W1),b1), A1=relu(Z1), Z2=addb(mul(A1,W2),b2), A2=rsoftmax(Z2), Yoh=onehot(Y,2);
+// ---- 反向 ----
+const dZ2=A2.map((r,i)=>r.map((v,j)=>(v-Yoh[i][j])/N));
+const dW2=mul(T(A1),dZ2), db2=sum0(dZ2);
+const dA1=mul(dZ2,T(W2));
+const dZ1=dA1.map((r,i)=>r.map((v,j)=>Z1[i][j]>0?v:0));
+const dW1=mul(T(X),dZ1), db1=sum0(dZ1);
+// ---- 矩阵渲染 ----
+function mat(M,trueRow){
+  let h='<table class="mgrid">';
+  for(let i=0;i<M.length;i++){h+='<tr>';for(let j=0;j<M[i].length;j++){
+    const v=M[i][j],cls=v>1e-9?'pos':(v<-1e-9?'neg':'zero'),tr=(trueRow!=null&&i===trueRow)?' true':'';
+    h+=`<td class="${cls}${tr}" title="${fmt(v)}">${fmt(v)}</td>`;
+  }h+='</tr>';}
+  return h+'</table>';
+}
+// ---- 前向查看器 ----
+const fwdSteps=[
+  {n:'X 输入',m:X,s:'(2, 4)',d:'2 个样本，每个 4 个特征（对应真实任务的 784 像素）。'},
+  {n:'Z1 = X@W1 + b1',m:Z1,s:'(2, 3)',d:'第一层线性输出：4 维 → 3 维（对应 784→128）。'},
+  {n:'A1 = relu(Z1)',m:A1,s:'(2, 3)',d:'负数归零、正数放行——引入非线性。<b>注意第 2 行的负值被抹成 0。</b>'},
+  {n:'Z2 = A1@W2 + b2',m:Z2,s:'(2, 2)',d:'第二层线性输出 = 每类分数（logits）。'},
+  {n:'A2 = softmax(Z2)',m:A2,s:'(2, 2)',d:'每行转成概率、和为 1。绿框是真实类别所在列。'},
+];
+const fwdBtns=document.getElementById('fwdBtns'),fwdView=document.getElementById('fwdView');
+fwdSteps.forEach((st,i)=>{const b=document.createElement('button');b.textContent=st.n;b.onclick=()=>showFwd(i,b);fwdBtns.appendChild(b);});
+function showFwd(i,btn){[...fwdBtns.children].forEach(b=>b.classList.remove('on'));btn.classList.add('on');
+  const st=fwdSteps[i];fwdView.innerHTML=`<div class="stepwrap"><div><div class="mname">${st.n}</div><div class="mshape">shape ${st.s}</div>${mat(st.m,st.n.startsWith('A2')?0:null)}</div><div class="mdesc"><b>${st.n}</b><br>${st.d}</div></div>`;}
+// ---- 反向查看器 ----
+const bwSteps=[
+  {n:'dZ2 = (A2−Y)/N',m:dZ2,s:'(2, 2)',trueRow:null,d:'输出层责任 = 预测概率 − one-hot，再除以 N。<b>真实类为负（往上推），错误类为正（往下压）。</b>这是 week-03 的结论原样复用。'},
+  {n:'dW2 = A1ᵀ@dZ2',m:dW2,s:'(3, 2)',d:'W2 的梯度 = 上一层激活转置 @ 输出层责任。形状 (3,2) 与 W2 相同，才能 W2−=lr·dW2。每个格子 = 某隐藏特征 × 某类责任，对样本求和。'},
+  {n:'dA1 = dZ2@W2ᵀ',m:dA1,s:'(2, 3)',d:'把责任从输出层送回隐藏层：乘 W2 的转置。<b>这是 week-03 单层模型没有的新步骤</b>——多一层就多一次往回传。'},
+  {n:'dZ1 = dA1·(Z1>0)',m:dZ1,s:'(2, 3)',d:'ReLU 闸门：Z1≤0 的位置梯度被抹成 0（上方 dA1 里有值、这里变 0）。没出力的神经元不背锅。'},
+  {n:'dW1 = Xᵀ@dZ1',m:dW1,s:'(4, 3)',d:'W1 的梯度 = 输入转置 @ 隐藏层责任。形状 (4,3) 与 W1 相同。与 dW2 同款模式，只是输入换成 X。'},
+  {n:'db2 = dZ2 逐列求和',m:db2,s:'(1, 2)',d:'偏置 b2 对全 batch 共享，梯度 = dZ2 沿样本维求和（= b2 形状）。<b>这就是更新框里 b2−=lr·db2 的 db2 来源。</b>'},
+  {n:'db1 = dZ1 逐列求和',m:db1,s:'(1, 3)',d:'同理，b1 的梯度 = dZ1 沿样本维求和，形状 (1,3) = b1。<b>七个梯度齐了：dZ2/dW2/db2/dA1/dZ1/dW1/db1。</b>'},
+];
+const bwBtns=document.getElementById('bwBtns'),bwView=document.getElementById('bwView');
+bwSteps.forEach((st,i)=>{const b=document.createElement('button');b.textContent=st.n.split('=')[0].trim();b.onclick=()=>showBw(i,b);bwBtns.appendChild(b);});
+function showBw(i,btn){[...bwBtns.children].forEach(b=>b.classList.remove('on'));btn.classList.add('on');
+  const st=bwSteps[i];bwView.innerHTML=`<div class="stepwrap"><div><div class="mname">${st.n}</div><div class="mshape">shape ${st.s}</div>${mat(st.m,null)}${st.trueRow!=null?'':''}</div><div class="mdesc"><b>${st.n}</b><br>${st.d}</div></div>`;}
+// ---- ReLU 闸门 ----
+const zS=document.getElementById('zSlider');
+function gate(){const z=(+zS.value)/100, up=0.60, open=z>0;
+  document.getElementById('zVal').textContent=fmt(z);
+  document.getElementById('gateZ').innerHTML=`Z1 = <b style="color:${open?'var(--viz-series-1)':'var(--viz-series-8)'}">${fmt(z)}</b> ${open?'（&gt;0，神经元激活）':'（≤0，神经元关闭）'}`;
+  document.getElementById('gateMask').innerHTML=`(Z1&gt;0) = <b>${open?'1 放行':'0 关掉'}</b>`;
+  const out=open?up:0;
+  document.getElementById('gateOut').innerHTML=`dZ1 = ${fmt(up)} × ${open?'1':'0'} = <b style="color:${open?'var(--viz-series-1)':'var(--viz-series-8)'}">${fmt(out)}</b>`;
+}
+zS.addEventListener('input',gate);
+// init
+showFwd(0,fwdBtns.children[0]);showBw(0,bwBtns.children[0]);gate();
+</script>
+</body>
+</html>

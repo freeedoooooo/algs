@@ -1,6 +1,6 @@
 # 第 1 周笔记（P0 · 环境 + PaddleOCR）
 
-> 📄 **派生阅读视图**：[`weekly-notes/week-01/index.html`](../../weekly-notes/week-01/index.html) —— 由本 MD 派生的完整网页版（三层架构 / PDF 分流决策树 / CropBox 陷阱等配流程图与对比表），离线可开。
+> 📄 **派生阅读视图**：[`weekly-notes/week-01.html`](../../weekly-notes/week-01.html) —— 由本 MD 派生的完整网页版（三层架构 / PDF 分流决策树 / CropBox 陷阱等配流程图与对比表），离线可开。
 > **本 MD 是真相源**：所有知识点以这里为准；网页是派生视图，内容变更后按 `weekly-notes/README.md` 规则重新生成，不手工双份维护。
 >
 > 边学边记。卡住的点、试出来的经验、对 OCR 的新认识，都写这里。

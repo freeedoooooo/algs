@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>第8周 · PyTorch CNN + LeNet · CV 学习笔记</title>
+<style>
+:root{
+  --bg:#f7f8fa;--card:#fff;--ink:#1f2430;--ink2:#5b6474;--line:#e3e7ee;
+  --accent:#2563eb;--accent-bg:#eaf1ff;--ok:#0f9d58;--ok-bg:#e6f6ed;--warn:#c77700;--warn-bg:#fff3e0;--err:#d93025;--err-bg:#fdecea;
+  --code:#f2f4f8;--shadow:0 1px 3px rgba(16,24,40,.06),0 6px 20px rgba(16,24,40,.04);
+  --border:#dde2ea;--muted:#eceff4;--muted-foreground:#6b7484;--viz-series-1:#3b82f6;--viz-series-7:#16a34a;--viz-series-8:#ef4444;
+  --mono:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;
+}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1218;--card:#181d26;--ink:#e6eaf2;--ink2:#9aa6b8;--line:#2b3340;
+  --accent:#6ea8fe;--accent-bg:#1b2b45;--ok:#5bd6a0;--ok-bg:#14362a;--warn:#f0b35a;--warn-bg:#3a2c14;--err:#ff8a80;--err-bg:#3d1f1c;--code:#111620;--shadow:0 1px 2px rgba(0,0,0,.4);
+  --border:#2b3340;--muted:#232a35;--muted-foreground:#9aa6b8;--viz-series-1:#6ea8fe;--viz-series-7:#5bd6a0;--viz-series-8:#ff8a80}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.75 -apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif}
+.wrap{max-width:1400px;margin:0 auto;padding:0 32px 80px;display:grid;grid-template-columns:230px minmax(0,1fr);gap:44px;align-items:start}
+header{grid-column:1/-1;padding:44px 0 26px;border-bottom:1px solid var(--line);margin-bottom:30px}
+@media(max-width:820px){.wrap{display:block;padding:0 20px 60px}header{margin-bottom:20px}}
+.kicker{color:var(--accent);font-weight:600;font-size:13px;letter-spacing:.06em}
+h1{font-size:30px;margin:8px 0 6px;line-height:1.3}.sub{color:var(--ink2);font-size:16px}
+.chips{margin-top:16px;display:flex;flex-wrap:wrap;gap:8px}
+.chip{font-size:12px;padding:4px 11px;border-radius:20px;background:var(--code);border:1px solid var(--line);color:var(--ink2)}
+.chip.ok{background:var(--ok-bg);color:var(--ok);border-color:transparent}.chip.warn{background:var(--warn-bg);color:var(--warn);border-color:transparent}
+.toc{position:sticky;top:24px;border:1px solid var(--line);border-radius:14px;background:var(--card);padding:14px 10px;box-shadow:var(--shadow)}
+.toc .cap{font-size:12px;color:var(--ink2);padding:0 10px 8px;margin:0;border-bottom:1px solid var(--line)}
+nav{display:flex;flex-direction:column;gap:2px;margin-top:8px;max-height:calc(100vh - 140px);overflow-y:auto}
+nav a{display:block;color:var(--ink2);text-decoration:none;font-size:13px;padding:8px 11px;border-radius:8px;line-height:1.45}
+nav a:hover{background:var(--code);color:var(--accent)}
+.main{min-width:0}@media(max-width:820px){.toc{position:static;margin-bottom:24px}nav{flex-direction:row;flex-wrap:wrap;max-height:none}nav a{white-space:nowrap}}
+h2{font-size:22px;margin:44px 0 4px;padding-top:8px;scroll-margin-top:60px}h2 .num{color:var(--accent);font-weight:700;margin-right:10px}
+h3{font-size:17px;margin:26px 0 8px}.lead{color:var(--ink2);margin:6px 0 18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px 22px;margin:16px 0;box-shadow:var(--shadow)}
+.note{border-left:3px solid var(--accent);background:var(--accent-bg);border-radius:0 10px 10px 0;padding:12px 18px;margin:14px 0}
+.note.ok{border-color:var(--ok);background:var(--ok-bg)}.note.warn{border-color:var(--warn);background:var(--warn-bg)}
+code{font-family:var(--mono);font-size:.9em;background:var(--code);padding:2px 6px;border-radius:5px}
+pre{background:var(--code);border:1px solid var(--line);border-radius:10px;padding:16px 18px;overflow:auto;font:13px/1.6 var(--mono);margin:12px 0}
+table{border-collapse:collapse;width:100%;margin:14px 0;font-size:14px}th,td{border:1px solid var(--line);padding:8px 11px;text-align:left}th{background:var(--code);font-weight:600}
+.figure{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin:18px 0;overflow:auto}.figure svg{display:block;width:100%;height:auto}
+.cap{color:var(--ink2);font-size:13px;text-align:center;margin-top:10px}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}button{font:inherit;font-size:13px;padding:7px 14px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:9px;cursor:pointer}
+button:hover{border-color:var(--accent);color:var(--accent)}button.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+.readout{background:var(--code);border-radius:10px;padding:12px 16px;font-size:14px;line-height:1.9;margin-top:14px}
+details{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 18px;margin:12px 0}summary{cursor:pointer;font-weight:600;color:var(--accent)}
+.back{display:inline-block;margin-top:40px;color:var(--accent);text-decoration:none;font-size:14px}
+.shape-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:10px 0}
+.shape-node{background:var(--accent-bg);color:var(--accent);border:1px solid var(--accent);border-radius:9px;padding:8px 12px;font:13px var(--mono);text-align:center}
+.shape-arrow{color:var(--ink2);font-size:13px}
+.qgrid{display:grid;grid-template-columns:repeat(5,1fr);gap:3px;max-width:260px}.qcell{aspect-ratio:1;display:flex;align-items:center;justify-content:center;font:11px var(--mono);border-radius:4px}
+.ck{list-style:none;padding:0}.ck li{padding:6px 0 6px 28px;position:relative}.ck li:before{content:'⬜';position:absolute;left:0;color:var(--ink2)}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div class="kicker">CV 学习笔记 · P1-C 深度学习地基（下 · 里程碑）</div>
+  <h1>第 8 周 · PyTorch CNN（LeNet）</h1>
+  <div class="sub">用 nn.Conv2d 搭 LeNet——内部就是你上周手写的滑窗加权求和。达成 P1-C 里程碑：能搭、能推 shape、能讲清"卷积/感受野/为何适合图像"。</div>
+  <div class="chips">
+    <span class="chip ok">真相源 weekly/week-08/notes.md</span>
+    <span class="chip ok">P1-C 里程碑</span>
+    <span class="chip warn">实测数据待回填</span>
+  </div>
+  <div class="note" style="margin-bottom:0"><b>派生视图</b>　源自 <code>../weekly/week-08/notes.md</code>，AI 派生、2026-12-13 生成。<b>知识以 MD 为准</b>；shape 由 JS 按尺寸公式实时算，规则见 <a href="README.md" style="color:var(--accent)">notes/README.md</a>。</div>
+</header>
+<aside class="toc"><div class="cap">目录</div><nav>
+  <a href="#arch">① LeNet 结构</a>
+  <a href="#shape">② 逐层 shape 推演</a>
+  <a href="#why">③ 为什么 CNN 适合图像</a>
+  <a href="#vs">④ CNN vs MLP</a>
+  <a href="#kernel">⑤ 卷积核可视化</a>
+  <a href="#mile">⑥ 里程碑自测</a>
+  <a href="#next">⑦ 通向 week-09</a>
+</nav></aside>
+
+<main class="main">
+<h2 id="arch"><span class="num">01</span>LeNet 结构（输入不展平）</h2>
+<pre>输入 (B,1,28,28)
+→ Conv1(1→6, k5) + ReLU + Pool(2)   → (B,6,12,12)
+→ Conv2(6→16, k5) + ReLU + Pool(2)  → (B,16,4,4)
+→ Flatten → 256
+→ FC(256→120) → FC(120→84) → FC(84→10) → logits</pre>
+<div class="note"><b>关键</b>：图像全程保留 <code>(通道,高,宽)</code> 空间结构，只在进全连接前 Flatten 一次。这和 week-06 MLP 一上来就把 28×28 拉成 784 有本质区别。</div>
+
+<h2 id="shape"><span class="num">02</span>逐层 shape 推演（点每层看公式）</h2>
+<p class="lead">用 week-07 公式 <code>out=(in−k)/s+1</code> 逐层算。拖动 conv 的 kernel / pool 大小看 shape 怎么变。</p>
+<div class="card">
+  <div class="slider-row"><span>卷积核 kernel：</span><input type="range" id="kS" min="3" max="5" value="5"><span id="kV"></span></div>
+  <div class="slider-row"><span>池化 pool：</span><input type="range" id="pS" min="2" max="2" value="2"><span id="pV"></span></div>
+  <div class="shape-row" id="shapeRow"></div>
+  <div class="readout" id="shapeRead"></div>
+</div>
+
+<h2 id="why"><span class="num">03</span>为什么 CNN 适合图像（验收核心三句话）</h2>
+<div class="card">
+  <details open><summary>① 卷积在做什么</summary><div class="mdesc">滑动窗口加权求和，用小核提取局部特征（边缘、笔画）。核 = 特征检测器，全图复用。</div></details>
+  <details open><summary>② 感受野是什么</summary><div class="mdesc">一个神经元看原图多大区域。n 层 3×3 → 2n+1。层数越深看得越广，从边缘到部件到整体。</div></details>
+  <details open><summary>③ 为什么适合图像</summary><div class="mdesc">局部性（语义是局部的）+ 权值共享（省参数、平移不变）+ 层次特征（边缘→纹理→部件→物体）。刚好匹配图像/文字的结构。</div></details>
+</div>
+
+<h2 id="vs"><span class="num">04</span>CNN vs MLP（同 FashionMNIST）</h2>
+<table>
+<tr><th>维度</th><th>week-06 MLP</th><th>week-08 CNN</th></tr>
+<tr><td>输入处理</td><td>展平成 (B,784)</td><td>保留 (B,1,28,28)</td></tr>
+<tr><td>参数量</td><td>784×128 ≈ 10万 起</td><td>卷积层 156 + 2416，全连接才占大头</td></tr>
+<tr><td>空间结构</td><td>丢失</td><td>保留</td></tr>
+<tr><td>收敛/准确率</td><td>基线</td><td>更快、更高（预期）</td></tr>
+</table>
+<div class="note ok">本周要做对比实验：同数据下 CNN 应优于 week-06 MLP。若没有，检查是否误展平、epoch 是否够。</div>
+
+<h2 id="kernel"><span class="num">05</span>第一层卷积核可视化（看它学到什么）</h2>
+<p class="lead">第一层 5×5 核 reshape 后看图案：有的像竖边缘、有的像横边缘、有的像斑点。下面是示意（真实图案由 d_feature_viz.py 从训练后的模型导出）。</p>
+<div class="card">
+  <div class="btns" id="kernBtns"></div>
+  <div style="display:flex;gap:24px;align-items:center;flex-wrap:wrap">
+    <div><div class="blabel" style="font-size:12px;color:var(--ink2)">5×5 核</div><div class="qgrid" id="kernGrid"></div></div>
+    <div class="readout" id="kernRead" style="flex:1;min-width:200px;margin:0"></div>
+  </div>
+  <div class="note">跟 week-03 的"权重模板图"对比：MLP 的 W1 没这么直观，CNN 的核有清晰空间含义（边缘/方向检测器）。</div>
+</div>
+
+<h2 id="mile"><span class="num">06</span>P1-C 里程碑自测</h2>
+<div class="card">
+<ul class="ck">
+  <li>CNN 测试准确率优于 week-06 MLP，画出曲线</li>
+  <li>能口头讲清"卷积 / 感受野 / 为什么适合图像"三句话</li>
+  <li>逐层 shape 28→24→12→8→4 能自己推</li>
+  <li>看完卷积核/特征图，写了 bad case 回看</li>
+</ul>
+<div class="note warn">P1-C 通关 = 上面四条全打勾。P1-B/C 合起来支撑 P1 总验收："独立搭 PyTorch pipeline 并口头解释每一步"。</div>
+</div>
+
+<h2 id="next"><span class="num">07</span>通向 week-09（P1-D 实战）</h2>
+<div class="note ok">P1 地基从"会搭"走向"会调、会诊"：ResNet 残差连接解决深层退化、批量归一化、CIFAR-10 冲 90%+、数据增强、混淆矩阵评估。</div>
+<a class="back" href="../index.html">← 返回笔记总入口</a>
+</main>
+</div>
+<script>
+const PREC=2;
+// shape 推演
+const kS=document.getElementById('kS'),pS=document.getElementById('pS');
+function o(inp,k){return Math.floor((inp-k)/1)+1;}
+function shapes(){const k=+kS.value,p=+pS.value;document.getElementById('kV').textContent=k;document.getElementById('pV').textContent=p;
+  let h=28;const steps=[['输入',1,h,h]];
+  h=o(h,k);steps.push(['Conv1',6,h,h]);h=Math.floor(h/p);steps.push(['Pool1',6,h,h]);
+  h=o(h,k);steps.push(['Conv2',16,h,h]);h=Math.floor(h/p);steps.push(['Pool2',16,h,h]);
+  const flat=16*h*h;
+  document.getElementById('shapeRow').innerHTML=steps.map((s,i)=>`${i?'<span class="shape-arrow">→</span>':''}<div class="shape-node">${s[0]}<br>${s[1]}×${s[2]}×${s[3]}</div>`).join('')+`<span class="shape-arrow">→</span><div class="shape-node">Flatten<br>${flat}</div>`;
+  document.getElementById('shapeRead').innerHTML=`28 →(k${k}) ${o(28,k)} →(pool${p}) ${Math.floor(o(28,k)/p)} →(k${k}) ${o(Math.floor(o(28,k)/p),k)} →(pool${p}) ${h}　最终 Flatten = 16×${h}×${h} = <b>${flat}</b> → FC 第一层输入维度就是 ${flat}`;
+}
+[kS,pS].forEach(e=>e.addEventListener('input',shapes));shapes();
+// 卷积核示意
+const kernels=[
+  {name:'竖边缘检测器',g:[0,0,1,0,0, 0,0,1,0,0, 0,0,1,0,0, 0,0,1,0,0, 0,0,1,0,0],desc:'中间一列为正、两侧为 0：遇到竖直边缘（左暗右亮）时响应最强。'},
+  {name:'横边缘检测器',g:[0,0,0,0,0, 0,0,0,0,0, 1,1,1,1,1, 0,0,0,0,0, 0,0,0,0,0],desc:'中间一行为正：检测水平方向的边缘。'},
+  {name:'斑点/角点',g:[0,1,1,1,0, 1,0,0,0,1, 1,0,1,0,1, 1,0,0,0,1, 0,1,1,1,0],desc:'环状/斑状响应：检测局部亮点或角点。'},
+];
+const kb=document.getElementById('kernBtns'),kg=document.getElementById('kernGrid'),kr=document.getElementById('kernRead');
+kernels.forEach((k,i)=>{const b=document.createElement('button');b.textContent=k.name;b.onclick=()=>showK(i,b);kb.appendChild(b);});
+function showK(i,btn){[...kb.children].forEach(b=>b.classList.remove('on'));btn.classList.add('on');
+  kg.innerHTML='';kernels[i].g.forEach(v=>{const d=document.createElement('div');d.className='qcell';d.textContent=v;d.style.background=v>0?'var(--accent-bg)':(v<0?'var(--err-bg)':'var(--muted)');d.style.color=v>0?'var(--accent)':(v<0?'var(--err)':'var(--muted-foreground)');kg.appendChild(d);});
+  kr.innerHTML=`<b>${kernels[i].name}</b><br>${kernels[i].desc}`;}
+showK(0,kb.children[0]);
+</script>
+</body>
+</html>

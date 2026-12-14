@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>第7周 · CNN 原理（卷积/池化/感受野）· CV 学习笔记</title>
+<style>
+:root{
+  --bg:#f7f8fa;--card:#fff;--ink:#1f2430;--ink2:#5b6474;--line:#e3e7ee;
+  --accent:#2563eb;--accent-bg:#eaf1ff;--ok:#0f9d58;--ok-bg:#e6f6ed;--warn:#c77700;--warn-bg:#fff3e0;--err:#d93025;--err-bg:#fdecea;
+  --code:#f2f4f8;--shadow:0 1px 3px rgba(16,24,40,.06),0 6px 20px rgba(16,24,40,.04);
+  --border:#dde2ea;--muted:#eceff4;--muted-foreground:#6b7484;--viz-series-1:#3b82f6;--viz-series-7:#16a34a;--viz-series-8:#ef4444;
+  --mono:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;
+}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1218;--card:#181d26;--ink:#e6eaf2;--ink2:#9aa6b8;--line:#2b3340;
+  --accent:#6ea8fe;--accent-bg:#1b2b45;--ok:#5bd6a0;--ok-bg:#14362a;--warn:#f0b35a;--warn-bg:#3a2c14;--err:#ff8a80;--err-bg:#3d1f1c;--code:#111620;--shadow:0 1px 2px rgba(0,0,0,.4);
+  --border:#2b3340;--muted:#232a35;--muted-foreground:#9aa6b8;--viz-series-1:#6ea8fe;--viz-series-7:#5bd6a0;--viz-series-8:#ff8a80}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.75 -apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif}
+.wrap{max-width:1400px;margin:0 auto;padding:0 32px 80px;display:grid;grid-template-columns:230px minmax(0,1fr);gap:44px;align-items:start}
+header{grid-column:1/-1;padding:44px 0 26px;border-bottom:1px solid var(--line);margin-bottom:30px}
+@media(max-width:820px){.wrap{display:block;padding:0 20px 60px}header{margin-bottom:20px}}
+.kicker{color:var(--accent);font-weight:600;font-size:13px;letter-spacing:.06em}
+h1{font-size:30px;margin:8px 0 6px;line-height:1.3}.sub{color:var(--ink2);font-size:16px}
+.chips{margin-top:16px;display:flex;flex-wrap:wrap;gap:8px}
+.chip{font-size:12px;padding:4px 11px;border-radius:20px;background:var(--code);border:1px solid var(--line);color:var(--ink2)}
+.chip.ok{background:var(--ok-bg);color:var(--ok);border-color:transparent}.chip.warn{background:var(--warn-bg);color:var(--warn);border-color:transparent}
+.toc{position:sticky;top:24px;border:1px solid var(--line);border-radius:14px;background:var(--card);padding:14px 10px;box-shadow:var(--shadow)}
+.toc .cap{font-size:12px;color:var(--ink2);padding:0 10px 8px;margin:0;border-bottom:1px solid var(--line)}
+nav{display:flex;flex-direction:column;gap:2px;margin-top:8px;max-height:calc(100vh - 140px);overflow-y:auto}
+nav a{display:block;color:var(--ink2);text-decoration:none;font-size:13px;padding:8px 11px;border-radius:8px;line-height:1.45}
+nav a:hover{background:var(--code);color:var(--accent)}
+.main{min-width:0}@media(max-width:820px){.toc{position:static;margin-bottom:24px}nav{flex-direction:row;flex-wrap:wrap;max-height:none}nav a{white-space:nowrap}}
+h2{font-size:22px;margin:44px 0 4px;padding-top:8px;scroll-margin-top:60px}h2 .num{color:var(--accent);font-weight:700;margin-right:10px}
+h3{font-size:17px;margin:26px 0 8px}.lead{color:var(--ink2);margin:6px 0 18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px 22px;margin:16px 0;box-shadow:var(--shadow)}
+.note{border-left:3px solid var(--accent);background:var(--accent-bg);border-radius:0 10px 10px 0;padding:12px 18px;margin:14px 0}
+.note.ok{border-color:var(--ok);background:var(--ok-bg)}.note.warn{border-color:var(--warn);background:var(--warn-bg)}
+code{font-family:var(--mono);font-size:.9em;background:var(--code);padding:2px 6px;border-radius:5px}
+pre{background:var(--code);border:1px solid var(--line);border-radius:10px;padding:16px 18px;overflow:auto;font:13px/1.6 var(--mono);margin:12px 0}
+table{border-collapse:collapse;width:100%;margin:14px 0;font-size:14px}th,td{border:1px solid var(--line);padding:8px 11px;text-align:left}th{background:var(--code);font-weight:600}
+.figure{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin:18px 0;overflow:auto}.figure svg{display:block;width:100%;height:auto}
+.cap{color:var(--ink2);font-size:13px;text-align:center;margin-top:10px}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}button{font:inherit;font-size:13px;padding:7px 14px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:9px;cursor:pointer}
+button:hover{border-color:var(--accent);color:var(--accent)}button.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+input[type=range]{width:100%;accent-color:var(--accent)}
+.readout{background:var(--code);border-radius:10px;padding:12px 16px;font-size:14px;line-height:1.9;margin-top:14px}
+details{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 18px;margin:12px 0}summary{cursor:pointer;font-weight:600;color:var(--accent)}
+.back{display:inline-block;margin-top:40px;color:var(--accent);text-decoration:none;font-size:14px}
+.slider-row{display:flex;align-items:center;gap:14px;margin:12px 0}.slider-row span{min-width:110px;font-variant-numeric:tabular-nums}
+.gridbox{display:grid;gap:3px;margin:8px 0}.gc{aspect-ratio:1;display:flex;align-items:center;justify-content:center;border-radius:5px;font:12px var(--mono);border:1px solid var(--line)}
+.gc.win{outline:2px solid var(--warn);outline-offset:-1px;z-index:1}.gc.hl{background:var(--accent-bg)!important;color:var(--accent)!important}
+.convwrap{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;align-items:start}
+@media(max-width:760px){.convwrap{grid-template-columns:1fr}}
+.blabel{font-size:12px;color:var(--ink2);font-weight:600;margin-bottom:4px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div class="kicker">CV 学习笔记 · P1-C 深度学习地基（上）</div>
+  <h1>第 7 周 · CNN 原理（numpy 手写）</h1>
+  <div class="sub">卷积 = 滑动窗口加权求和。用 numpy 手写一次，理解 shape 怎么变、为什么省参数、为什么适合图像——这是 OCR 的地基。</div>
+  <div class="chips">
+    <span class="chip ok">真相源 weekly/week-07/notes.md</span>
+    <span class="chip ok">d2l 第 6 章</span>
+    <span class="chip warn">实测数据待回填</span>
+  </div>
+  <div class="note" style="margin-bottom:0"><b>派生视图</b>　源自 <code>../weekly/week-07/notes.md</code>，AI 派生、2026-12-13 生成。<b>知识以 MD 为准</b>；卷积结果由 JS 实时算，规则见 <a href="README.md" style="color:var(--accent)">notes/README.md</a>。</div>
+</header>
+<aside class="toc"><div class="cap">目录</div><nav>
+  <a href="#idea">① 卷积在做什么</a>
+  <a href="#slide">② 滑动窗口动画</a>
+  <a href="#formula">③ 输出尺寸公式</a>
+  <a href="#pool">④ 最大池化</a>
+  <a href="#multi">⑤ 多通道与参数量</a>
+  <a href="#rf">⑥ 感受野</a>
+  <a href="#next">⑦ 通向 week-08</a>
+</nav></aside>
+
+<main class="main">
+<h2 id="idea"><span class="num">01</span>卷积在做什么：局部性 + 权值共享</h2>
+<p class="lead">一个小核（3×3）在图上滑动，每处算"窗口像素 × 核"的和。核 = 特征检测器（如竖边缘）。同一个核全图复用 = 权值共享，参数暴少且平移不变。</p>
+<table>
+<tr><th>特性</th><th>含义</th><th>好处</th></tr>
+<tr><td>局部性</td><td>每个输出只看输入一小块</td><td>不看无关远处像素</td></tr>
+<tr><td>权值共享</td><td>同一核全图复用</td><td>参数从每位置一套→每核一套</td></tr>
+<tr><td>平移不变</td><td>特征在哪都能被同核检测</td><td>物体移动不影响识别</td></tr>
+</table>
+
+<h2 id="slide"><span class="num">02</span>滑动窗口动画（点单步 / 自动）</h2>
+<p class="lead">5×5 输入、3×3 核，逐步滑动。橙色框 = 当前窗口，右侧输出格实时填入卷积结果。所有数字 JS 现算。</p>
+<div class="card">
+  <div class="btns">
+    <button id="stepBtn">单步 →</button><button id="autoBtn">自动播放</button><button id="resetBtn">重置</button>
+  </div>
+  <div class="convwrap">
+    <div><div class="blabel">输入 (5×5)</div><div class="gridbox" id="inGrid"></div></div>
+    <div><div class="blabel">卷积核 (3×3)</div><div class="gridbox" id="kernGrid"></div></div>
+    <div><div class="blabel">输出 (3×3)</div><div class="gridbox" id="outGrid"></div></div>
+  </div>
+  <div class="readout" id="convRead"></div>
+</div>
+
+<h2 id="formula"><span class="num">03</span>输出尺寸公式（week-08 搭网络全靠它）</h2>
+<div class="card">
+  <pre>out = floor((in + 2*padding - kernel) / stride) + 1</pre>
+  <div class="slider-row"><span>in（输入边长）：</span><input type="range" id="inS" min="4" max="32" value="28"><span id="inV"></span></div>
+  <div class="slider-row"><span>kernel：</span><input type="range" id="kS" min="1" max="7" value="5"><span id="kV"></span></div>
+  <div class="slider-row"><span>padding：</span><input type="range" id="padS" min="0" max="3" value="0"><span id="padV"></span></div>
+  <div class="slider-row"><span>stride：</span><input type="range" id="strS" min="1" max="3" value="1"><span id="strV"></span></div>
+  <div class="readout" id="sizeRead"></div>
+</div>
+<div class="note">常见组合：<code>28 --(k5)--> 24 --(pool2)--> 12 --(k5)--> 8 --(pool2)--> 4</code>。这就是 week-08 LeNet 的逐层尺寸。</div>
+
+<h2 id="pool"><span class="num">04</span>最大池化：丢弃细节、保留显著</h2>
+<p class="lead">每个 2×2 窗口取最大值，分辨率减半。点"切换窗口"看每块取了谁。</p>
+<div class="card">
+  <div class="btns"><button id="poolBtn">切换窗口 →</button></div>
+  <div class="convwrap" style="grid-template-columns:1fr 1fr">
+    <div><div class="blabel">输入 (4×4)</div><div class="gridbox" id="poolIn"></div></div>
+    <div><div class="blabel">输出 (2×2)</div><div class="gridbox" id="poolOut"></div></div>
+  </div>
+  <div class="readout" id="poolRead"></div>
+  <div class="note"><b>丢弃</b>：具体哪个像素最大；<b>保留</b>：特征有没有出现 + 一点平移容忍。</div>
+</div>
+
+<h2 id="multi"><span class="num">05</span>多通道卷积与参数量</h2>
+<p class="lead">核形状 <code>(C_out, C_in, kh, kw)</code>：每个输出通道对应一组 C_in 个核，逐通道卷积后相加。<b>输出通道数由 C_out 决定</b>。</p>
+<table>
+<tr><th>结构</th><th>参数量</th></tr>
+<tr><td>全连接 784→128</td><td>784×128 ≈ 10 万</td></tr>
+<tr><td>卷积 1→6 个 5×5 核</td><td>6×(1×25+1) = 156</td></tr>
+</table>
+<div class="note ok">少几个数量级，还保留空间结构——这就是"图大参数多"的正解（呼应 week-03 的疑问：隐藏层增加参数，CNN 权值共享才省参数）。</div>
+
+<h2 id="rf"><span class="num">06</span>感受野</h2>
+<p class="lead">一个神经元"看"原图多大区域。逐层叠加，感受野变大，看到的东西从"边缘"变成"部件/整体"。</p>
+<div class="card">
+  <div class="slider-row"><span>3×3 卷积层数：</span><input type="range" id="rfS" min="1" max="5" value="2"><span id="rfV"></span></div>
+  <div class="readout" id="rfRead"></div>
+  <div class="note">n 层 3×3 堆叠，感受野 = 2n+1：1 层→3×3、2 层→5×5、3 层→7×7。越深看得越广。</div>
+</div>
+
+<h2 id="next"><span class="num">07</span>通向 week-08</h2>
+<div class="note ok">下周用 <code>nn.Conv2d / nn.MaxPool2d</code> 搭 LeNet——内部就是你手写的滑窗加权求和。并用特征图可视化看第一层卷积核学到了什么。</div>
+<a class="back" href="../index.html">← 返回笔记总入口</a>
+</main>
+</div>
+<script>
+const PREC=2,fmt=x=>(+x).toFixed(PREC);
+// ---------- 滑动窗口卷积 ----------
+const IMG=[[1,2,0,3,1],[0,1,4,2,0],[3,0,2,1,4],[1,5,0,3,2],[2,1,3,0,1]];
+const KER=[[1,0,-1],[1,0,-1],[1,0,-1]]; // 竖边缘检测
+let cur=0;
+function mkGrid(el,rows,cols){el.style.gridTemplateColumns=`repeat(${cols},1fr)`;el.innerHTML='';const cells=[];
+  for(let i=0;i<rows;i++)for(let j=0;j<cols;j++){const d=document.createElement('div');d.className='gc';el.appendChild(d);cells.push(d);}return cells;}
+const inC=mkGrid(document.getElementById('inGrid'),5,5);
+const kC=mkGrid(document.getElementById('kernGrid'),3,3);
+const outC=mkGrid(document.getElementById('outGrid'),3,3);
+IMG.flat().forEach((v,i)=>inC[i].textContent=v);
+KER.flat().forEach((v,i)=>{kC[i].textContent=v;kC[i].style.background=v>0?'var(--accent-bg)':(v<0?'var(--err-bg)':'var(--muted)');});
+outC.forEach(c=>c.textContent='·');
+function convAt(r,c){let s=0,terms=[];for(let a=0;a<3;a++)for(let b=0;b<3;b++){const v=IMG[r+a][c+b]*KER[a][b];s+=v;terms.push(IMG[r+a][c+b]+'×'+KER[a][b]);}return {s,terms};}
+function paintConv(){
+  inC.forEach((c,i)=>c.classList.remove('win'));kC.forEach(c=>c.classList.remove('hl'));
+  if(cur<9){const r=Math.floor(cur/3),c=cur%3;for(let a=0;a<3;a++)for(let b=0;b<3;b++)inC[(r+a)*5+(c+b)].classList.add('win');
+    kC.forEach(x=>x.classList.add('hl'));
+    const {s,terms}=convAt(r,c);outC[cur].textContent=s;
+    outC[cur].style.background=s>0?'var(--accent-bg)':(s<0?'var(--err-bg)':'var(--muted)');
+    outC[cur].style.color=s>0?'var(--accent)':(s<0?'var(--err)':'var(--ink2)');
+    document.getElementById('convRead').innerHTML=`位置 (${r},${c})：${terms.join(' + ')} = <b>${fmt(s)}</b>　（输出 ${cur+1}/9）`;
+  } else {
+    document.getElementById('convRead').innerHTML='<b>完成！</b> 3×3 输出填满。这个核是竖边缘检测器——竖线处响应高。';
+  }
+}
+document.getElementById('stepBtn').onclick=()=>{if(cur<9){cur++;paintConv();}};
+document.getElementById('resetBtn').onclick=()=>{cur=0;outC.forEach(c=>{c.textContent='·';c.style.background='';c.style.color='';});paintConv();if(auto){clearInterval(auto);auto=null;}};
+let auto=null;
+document.getElementById('autoBtn').onclick=()=>{if(auto){clearInterval(auto);auto=null;return;}
+  if(cur>=9)cur=0;auto=setInterval(()=>{if(cur>=9){clearInterval(auto);auto=null;return;}cur++;paintConv();},700);};
+paintConv();
+// ---------- 尺寸公式 ----------
+function sizeCalc(){const i=+document.getElementById('inS').value,k=+document.getElementById('kS').value,p=+document.getElementById('padS').value,s=+document.getElementById('strS').value;
+  document.getElementById('inV').textContent=i;document.getElementById('kV').textContent=k;document.getElementById('padV').textContent=p;document.getElementById('strV').textContent=s;
+  const out=Math.floor((i+2*p-k)/s)+1;
+  document.getElementById('sizeRead').innerHTML=`out = floor((${i} + 2×${p} − ${k}) / ${s}) + 1 = floor(${i+2*p-k}/${s}) + 1 = <b>${out}</b>　→ 输出 ${out}×${out}`;
+}
+['inS','kS','padS','strS'].forEach(id=>document.getElementById(id).addEventListener('input',sizeCalc));sizeCalc();
+// ---------- 池化 ----------
+const PM=[[5,2,0,3],[1,4,6,1],[3,0,7,2],[2,8,1,4]];
+const pIn=mkGrid(document.getElementById('poolIn'),4,4),pOut=mkGrid(document.getElementById('poolOut'),2,2);
+PM.flat().forEach((v,i)=>pIn[i].textContent=v);
+let pw=0;
+function paintPool(){pIn.forEach(c=>c.classList.remove('win'));const r=Math.floor(pw/2),c=pw%2;
+  for(let a=0;a<2;a++)for(let b=0;b<2;b++)pIn[(r*2+a)*4+(c*2+b)].classList.add('win');
+  const vals=[PM[r*2][c*2],PM[r*2][c*2+1],PM[r*2+1][c*2],PM[r*2+1][c*2+1]],mx=Math.max(...vals);
+  [...pOut].forEach((x,i)=>{x.textContent=i===pw?mx:(x.textContent==='·'||x.dataset.done?'·':x.textContent);});
+  pOut[pw].textContent=mx;pOut[pw].dataset.done=1;pOut[pw].style.background='var(--accent-bg)';pOut[pw].style.color='var(--accent)';
+  document.getElementById('poolRead').innerHTML=`窗口 (${r},${c})：max(${vals.join(', ')}) = <b>${mx}</b>　（${pw+1}/4）`;
+}
+document.getElementById('poolBtn').onclick=()=>{pw=(pw+1)%4;pOut.forEach(x=>{x.style.background='';x.style.color='';});paintPool();};paintPool();
+// ---------- 感受野 ----------
+const rfS=document.getElementById('rfS');
+function rf(){const n=+rfS.value,size=2*n+1;document.getElementById('rfV').textContent=n+' 层';
+  document.getElementById('rfRead').innerHTML=`${n} 层 3×3 卷积 → 感受野 <b>${size}×${size}</b>（2×${n}+1=${size}）。第 ${n} 层一个神经元能看到原图 ${size}×${size} 的区域。`;}
+rfS.addEventListener('input',rf);rf();
+</script>
+</body>
+</html>
