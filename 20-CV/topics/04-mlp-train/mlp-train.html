@@ -210,17 +210,17 @@ function drawNodes(){
     const y=75+o*36,isT=o===f.label;
     const showing=step===3;
     const p=showing?nxt.A2[o]:f.A2[o];
-    const w=p*118;
+    const w=p*95;
     const dz=(step===2||step===3)?f.dZ2[o]:0, strong=Math.abs(dz)>0.03;
     let barFill=isT?cc('--green'):cc('--blue');
     if(step===2)barFill=strong?(dz<0?cc('--green'):cc('--red')):barFill;
     if(showing){const diff=nxt.A2[o]-f.A2[o];barFill=diff>0.005?cc('--green'):(diff<-0.005?cc('--red'):barFill);}
     ob.appendChild(el('rect',{x:902,y:y,width:Math.max(2,w).toFixed(1),height:22,rx:4,fill:barFill,opacity:isT?0.95:0.72}));
     const lab=el('text',{x:892,y:y+16,'text-anchor':'end','font-size':12,fill:isT?cc('--green'):cc('--ink2'),'font-weight':isT?700:400});lab.textContent=o;ob.appendChild(lab);
-    if(isT)ob.appendChild(el('rect',{x:898,y:y-3,width:126,height:28,rx:6,fill:'none',stroke:cc('--green'),'stroke-width':1.5}));
+    if(isT)ob.appendChild(el('rect',{x:898,y:y-3,width:188,height:28,rx:6,fill:'none',stroke:cc('--green'),'stroke-width':1.5}));
     let valTxt=p.toFixed(2), valCol=cc('--ink'), valW=400;
     if(showing){const diff=nxt.A2[o]-f.A2[o];
-      valTxt=f.A2[o].toFixed(2)+'→'+p.toFixed(2);
+      valTxt=f.A2[o].toFixed(2)+' → '+p.toFixed(2);
       valCol=diff>0.005?cc('--green'):(diff<-0.005?cc('--red'):cc('--ink'));
       valW=600;
     }else if(step===2&&strong){valTxt=p.toFixed(2)+(dz<0?' ↑':' ↓');valCol=dz<0?cc('--green'):cc('--red');valW=600;}
