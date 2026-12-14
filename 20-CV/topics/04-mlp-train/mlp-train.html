@@ -3,169 +3,154 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>MLP 训练 · 聚焦式可视化 · CV 学习笔记</title>
+<title>一次训练，看懂神经网络 · MLP 单图叙事 · CV 学习笔记</title>
 <style>
 :root{
   --bg:#f7f8fa; --card:#fff; --ink:#1f2430; --ink2:#5b6474; --line:#e3e7ee;
   --accent:#2563eb; --accent-bg:#eaf1ff; --ok:#0f9d58; --ok-bg:#e6f6ed;
-  --warn:#c77700; --warn-bg:#fff3e0; --code:#f2f4f8;
+  --warn:#c77700; --warn-bg:#fff3e0; --err-bg:#fdecea; --code:#f2f4f8;
   --border:#dde2ea; --muted:#eceff4; --muted-foreground:#6b7484;
-  --viz-series-1:#3b82f6; --viz-series-2:#14b8a6; --viz-series-3:#f97316;
-  --viz-series-4:#8b5cf6; --viz-series-6:#d97706; --viz-series-7:#16a34a; --viz-series-8:#ef4444;
+  --blue:#3b82f6; --coral:#f97316; --purple:#8b5cf6; --green:#16a34a; --red:#ef4444;
   --mono:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;
 }
 @media(prefers-color-scheme:dark){
   :root{--bg:#0f1218;--card:#181d26;--ink:#e6eaf2;--ink2:#9aa6b8;--line:#2b3340;
   --accent:#6ea8fe;--accent-bg:#1b2b45;--ok:#5bd6a0;--ok-bg:#14362a;--warn:#f0b35a;--warn-bg:#3a2c14;
-  --code:#111620;--border:#2b3340;--muted:#232a35;--muted-foreground:#9aa6b8;
-  --viz-series-1:#6ea8fe;--viz-series-2:#5eead4;--viz-series-3:#fb923c;--viz-series-4:#a78bfa;
-  --viz-series-6:#fbbf24;--viz-series-7:#5bd6a0;--viz-series-8:#ff8a80}
+  --err-bg:#3d1f1c;--code:#111620;--border:#2b3340;--muted:#232a35;--muted-foreground:#9aa6b8;
+  --blue:#6ea8fe;--coral:#fb923c;--purple:#a78bfa;--green:#5bd6a0;--red:#ff8a80}
 }
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.7 -apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif}
-.wrap{max-width:1400px;margin:0 auto;padding:0 32px 70px}
-header{padding:40px 0 24px;border-bottom:1px solid var(--line);margin-bottom:26px}
+.wrap{max-width:1200px;margin:0 auto;padding:0 28px 70px}
+header{padding:36px 0 22px;border-bottom:1px solid var(--line);margin-bottom:22px}
 .kicker{color:var(--accent);font-weight:600;font-size:13px;letter-spacing:.06em}
-h1{font-size:30px;margin:8px 0 6px;line-height:1.3}
-.sub{color:var(--ink2);font-size:16px}
+h1{font-size:28px;margin:8px 0 6px;line-height:1.3}
+.sub{color:var(--ink2);font-size:15px}
 .chips{margin-top:14px;display:flex;flex-wrap:wrap;gap:8px}
 .chip{font-size:12px;padding:4px 11px;border-radius:20px;background:var(--code);border:1px solid var(--line);color:var(--ink2)}
 .chip.ok{background:var(--ok-bg);color:var(--ok);border-color:transparent}
-.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 20px;margin:16px 0;box-shadow:0 1px 3px rgba(16,24,40,.04)}
-h2{font-size:19px;margin:30px 0 4px}
-.lead{color:var(--ink2);margin:4px 0 14px;font-size:14px}
+.hero{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px 22px;margin:16px 0;box-shadow:0 1px 3px rgba(16,24,40,.04)}
+.hero .q{font-size:16px;font-weight:600}
+.hero .q .hl{color:var(--accent)}
+.headrow{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-bottom:8px}
+.ctrl{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+button{font:inherit;font-size:13px;padding:8px 15px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:9px;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);color:#fff;border-color:var(--accent);font-weight:600}
+input[type=range]{accent-color:var(--accent)}
+.stagebox{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-top:12px;overflow:auto}
+svg{display:block;width:100%;height:auto}
+.stepbar{display:flex;gap:8px;margin:14px 0;flex-wrap:wrap}
+.step{flex:1;min-width:130px;border:1.5px solid var(--line);border-radius:11px;padding:10px 12px;cursor:pointer;transition:.15s;background:var(--card)}
+.step:hover{border-color:var(--accent)}
+.step.active{border-color:var(--accent);background:var(--accent-bg)}
+.step .n{font-size:11px;color:var(--muted-foreground)}
+.step .t{font-size:14px;font-weight:600;margin:2px 0}
+.step .d{font-size:12px;color:var(--ink2)}
+.explain{border-radius:11px;padding:14px 18px;margin:12px 0;font-size:14px;line-height:1.8;min-height:96px}
+.explain .big{font-size:16px;font-weight:600}
 .note{border-left:3px solid var(--accent);background:var(--accent-bg);border-radius:0 10px 10px 0;padding:10px 16px;margin:12px 0;font-size:13px}
 .note.ok{border-color:var(--ok);background:var(--ok-bg)}
 code{font-family:var(--mono);font-size:.9em;background:var(--code);padding:2px 6px;border-radius:5px}
-button{font:inherit;font-size:13px;padding:7px 14px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:9px;cursor:pointer}
-button:hover{border-color:var(--accent);color:var(--accent)}
-button.on{background:var(--accent);color:#fff;border-color:var(--accent)}
-input[type=range]{accent-color:var(--accent);width:100%}
-select{font:inherit;font-size:13px;padding:6px 10px;border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--ink)}
-.tabs{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}
-.view{display:none}
-.view.on{display:block}
-.bar{height:12px;border-radius:3px}
-.g8{display:grid;grid-template-columns:repeat(8,1fr);gap:3px;max-width:340px}
-.cell{aspect-ratio:1;display:flex;align-items:center;justify-content:center;border-radius:4px;font:11px var(--mono);cursor:default;transition:transform .1s}
-.cell:hover{transform:scale(1.12);z-index:2}
-.gridwrap{background:var(--muted);border-radius:12px;padding:12px}
-.hud{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px;margin:12px 0}
-.metric{background:var(--muted);border-radius:9px;padding:9px 12px}
-.metric .lbl{font-size:11px;color:var(--muted-foreground)}
-.metric .val{font-size:18px;font-weight:600;font-variant-numeric:tabular-nums}
-.zoom{display:flex;gap:8px;align-items:center;margin:8px 0;font-size:12px;color:var(--ink2)}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:12px;color:var(--ink2);margin-top:10px}
+.dot{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:5px;vertical-align:-1px}
 table{border-collapse:collapse;width:100%;margin:12px 0;font-size:13px}
 th,td{border:1px solid var(--line);padding:7px 10px;text-align:left}
 th{background:var(--code);font-weight:600}
-.term{font-family:var(--mono);background:var(--code);padding:10px 12px;border-radius:8px;font-size:13px;line-height:1.9}
-.back{display:inline-block;margin-top:36px;color:var(--accent);text-decoration:none;font-size:14px}
-.ctrlrow{display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin:12px 0}
+.back{display:inline-block;margin-top:34px;color:var(--accent);text-decoration:none;font-size:14px}
+.guide{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center}
+.guide button{font-size:12px;padding:5px 11px}
 </style>
 </head>
 <body>
 <div class="wrap">
 <header>
   <div class="kicker">附加专题可视化 · P1-A 神经网络地基</div>
-  <h1>MLP 训练 · 聚焦式可视化</h1>
-  <div class="sub">五个视图，一次只看清一件事。同一张手写数字，从开局判错到训练后答对——每个数字都来自真实训练。</div>
+  <h1>一次训练，看懂神经网络</h1>
+  <div class="sub">同一张网络图，跟着播放头走四步：它怎么猜 → 错在哪 → 想怎么改 → 改完往前。一个循环，看清训练的全过程。</div>
   <div class="chips">
     <span class="chip ok">真相源 weekly/week-04/notes.md</span>
-    <span class="chip ok">真实 MNIST 训练导出</span>
-    <span class="chip">64→12→10 结构同构缩小版</span>
-    <span class="chip">无外部依赖 · 离线可开</span>
+    <span class="chip ok">真实 MNIST 训练 64→12→10</span>
+    <span class="chip">一张主图 · 四步叙事</span>
+    <span class="chip">自包含 · 离线可开</span>
   </div>
 </header>
 
-<div class="card">
-  <div class="ctrlrow">
-    <button id="playBtn" class="on">⏸ 暂停</button>
-    <label style="font-size:13px">训练轮次 <b id="epLabel" style="color:var(--accent)">0</b> / 14</label>
-  </div>
-  <input type="range" id="epoch" min="0" max="14" value="0">
-  <div class="hud">
-    <div class="metric"><div class="lbl">真实数字</div><div class="val" id="hLabel">—</div></div>
-    <div class="metric"><div class="lbl">模型预测</div><div class="val" id="hPred">—</div></div>
-    <div class="metric"><div class="lbl">正确类概率</div><div class="val" id="hP">—</div></div>
-    <div class="metric"><div class="lbl">全测试集 acc</div><div class="val" id="hAcc">—</div></div>
-  </div>
-</div>
-
-<div class="tabs">
-  <button class="tab on" data-v="input">① 输入：这张图长什么样</button>
-  <button class="tab" data-v="neuron">② 单神经元：它怎么算</button>
-  <button class="tab" data-v="output">③ 输出：10 类概率怎么来</button>
-  <button class="tab" data-v="back">④ 反向：错在哪、怎么怪</button>
-  <button class="tab" data-v="overview">⑤ 总览：从瞎猜到答对</button>
-</div>
-
-<div class="view on" id="v-input">
-<div class="card">
-  <h2>① 输入层：真实的 8×8 像素板</h2>
-  <p class="lead">MNIST 原图 28×28，降采样到 8×8 喂给网络——每格是一个真实像素值（0~1）。格子放大后能逐格看清，点格子看数值。</p>
-  <div class="zoom">格子缩放 <input type="range" id="zInput" min="240" max="560" value="480" style="width:180px;vertical-align:middle"></div>
-  <div class="gridwrap"><div class="g8" id="inGrid" style="width:340px"></div></div>
-  <div class="note" id="inNote">点任意格子看它的像素值。</div>
-</div>
-</div>
-
-<div class="view" id="v-neuron">
-<div class="card">
-  <h2>② 一个隐藏神经元：64 个像素 → 一个数</h2>
-  <p class="lead">选中隐藏元 <select id="hidSel"></select>，看它的 8×8 权重模板（绿=正权重，红=负权重），再逐项核对 `Z = Σ(像素×权重) + b` 怎么算出激活。</p>
-  <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;flex-wrap:wrap">
-    <div>
-      <div style="font-size:12px;color:var(--viz-series-1);margin-bottom:6px">输入像素 x</div>
-      <div class="gridwrap"><div class="g8" id="nPix" style="width:300px"></div></div>
-    </div>
-    <div>
-      <div style="font-size:12px;color:var(--viz-series-3);margin-bottom:6px">权重模板 W1[:,j]</div>
-      <div class="gridwrap"><div class="g8" id="nWt" style="width:300px"></div></div>
+<div class="hero">
+  <div class="headrow">
+    <div class="q">这张手写数字是 <span class="hl" id="qLabel">1</span>。网络现在认为它是 <span class="hl" id="qPred">9</span>。它错在哪、要怎么改？</div>
+    <div class="ctrl">
+      <button id="playBtn" class="primary">▶ 自动播放</button>
+      <button id="prevBtn">← 上一步</button>
+      <button id="nextBtn">下一步 →</button>
+      <label style="font-size:13px">轮次 <input type="range" id="epoch" min="0" max="14" value="0" style="width:140px;vertical-align:middle"> <b id="epLabel">0</b></label>
     </div>
   </div>
-  <div class="hud" style="margin-top:14px">
-    <div class="metric"><div class="lbl">Σ(像素×权重)</div><div class="val" id="mSum">—</div></div>
-    <div class="metric"><div class="lbl">偏置 b（反推）</div><div class="val" id="mBias">—</div></div>
-    <div class="metric"><div class="lbl">Z1[j] 真值</div><div class="val" id="mZ">—</div></div>
-    <div class="metric"><div class="lbl">A1 = ReLU(Z)</div><div class="val" id="mA">—</div></div>
+  <div class="guide">
+    <span style="font-size:12px;color:var(--ink2)">快速看：</span>
+    <button class="gb" data-e="0">开局（判错）</button>
+    <button class="gb" data-e="7">中途</button>
+    <button class="gb" data-e="14">训练后（判对）</button>
   </div>
-  <div class="term" id="nExpand">逐项展开：</div>
-  <div class="note">b 由 `Z1[j] − Σ(像素×权重)` 反推得到（训练脚本未单独导出 b）；Z1[j]、权重、像素都是真实训练值。这就是 week-04 <code>Z1 = X@W1 + b1</code> 一个元素的完整计算。</div>
+</div>
+
+<div class="note" style="border-color:var(--accent)"><b>怎么用</b>　① 点「▶ 自动播放」，四步会自动循环演示（每步约 1.6 秒）；② 或点下方四张步骤卡片，单独跳到某一步慢慢看；③ 拖「轮次」滑块，看同一张图在训练早/中/后期的变化；④ 想直接看结论，点「开局 / 中途 / 训练后」。每一步下方都有文字解释，图中元素与公式的对应写在解释末尾的「图 ↔ 式」里。</div>
+
+<div class="stepbar">
+  <div class="step active" data-s="0"><div class="n">STEP 1</div><div class="t" style="color:var(--blue)">① 猜 · 前向</div><div class="d">数据从左流到右，10 类亮起来</div></div>
+  <div class="step" data-s="1"><div class="n">STEP 2</div><div class="t" style="color:var(--red)">② 错 · 打分</div><div class="d">对答案、算 loss，看差多少</div></div>
+  <div class="step" data-s="2"><div class="n">STEP 3</div><div class="t" style="color:var(--purple)">③ 改 · 愿望回传</div><div class="d">网络希望谁升、谁降</div></div>
+  <div class="step" data-s="3"><div class="n">STEP 4</div><div class="t" style="color:var(--green)">④ 进 · 更新</div><div class="d">权重微调，loss 掉一格</div></div>
+</div>
+
+<div class="stagebox">
+<svg id="scene" viewBox="0 0 1100 470" role="img" aria-label="64 像素到 12 隐藏到 10 类的网络主图，四步动画演示">
+  <g id="edgesIn" opacity="0.32"></g>
+  <g id="edgesOut" opacity="0.32"></g>
+  <text x="120" y="30" text-anchor="middle" font-size="14" font-weight="600" fill="var(--blue)">输入 · 8×8 像素</text>
+  <text x="550" y="30" text-anchor="middle" font-size="14" font-weight="600" fill="var(--purple)">隐藏 · 12 个特征</text>
+  <text x="980" y="30" text-anchor="middle" font-size="14" font-weight="600" fill="var(--green)">输出 · 10 类概率</text>
+  <rect x="42" y="42" width="156" height="384" rx="12" fill="var(--card)" stroke="var(--border)"/>
+  <rect x="458" y="42" width="184" height="384" rx="12" fill="var(--card)" stroke="var(--border)"/>
+  <rect x="872" y="42" width="216" height="384" rx="12" fill="var(--card)" stroke="var(--border)"/>
+  <g id="pixGrid"></g>
+  <g id="hiddenNodes"></g>
+  <g id="outBars"></g>
+  <g id="flowFwd" opacity="0"></g>
+  <g id="wishOut" opacity="0"></g>
+  <g id="wishIn" opacity="0"></g>
+  <text x="120" y="446" text-anchor="middle" font-size="12" fill="var(--ink2)">格子亮 = 像素值高</text>
+  <text x="550" y="446" text-anchor="middle" font-size="12" fill="var(--ink2)">圆点亮 = 该特征被激活</text>
+  <text x="980" y="446" text-anchor="middle" font-size="12" fill="var(--ink2)">条长 = 该类概率</text>
+</svg>
+<div class="legend">
+  <span><i class="dot" style="background:var(--blue)"></i>蓝：正权重 / 激活</span>
+  <span><i class="dot" style="background:var(--coral)"></i>橙：负权重</span>
+  <span><i class="dot" style="background:var(--green)"></i>绿框：真实类别</span>
+  <span><i class="dot" style="background:var(--red)"></i>红：希望降低</span>
+  <span><i class="dot" style="background:var(--purple)"></i>紫：愿望回传</span>
 </div>
 </div>
 
-<div class="view" id="v-output">
-<div class="card">
-  <h2>③ 输出层：10 个类别概率</h2>
-  <p class="lead">隐藏层激活乘 W2 得 10 个分数 Z2，再经 softmax 变成和为 1 的概率。绿条是真实类别，看它随轮次怎么长起来。</p>
-  <div id="outBars" style="margin:14px 0"></div>
-  <div class="term" id="outDetail">Z2 → softmax 计算：</div>
-  <div class="note">输出层梯度 <code>dZ2 = A2 − Y_oh</code> 是 week-03 的结论原样复用——真实类必负（欠多少，往上推），错误类为正（多占多少，往下压）。</div>
-</div>
+<div class="explain" id="explain"></div>
+
+<div style="margin-top:16px">
+  <div style="font-size:13px;font-weight:600;margin-bottom:6px">训练时间线 · 每完成一次「④ 更新」，loss 掉一格</div>
+  <svg id="curve" viewBox="0 0 1100 130" role="img" aria-label="loss 随训练轮次下降"></svg>
 </div>
 
-<div class="view" id="v-back">
-<div class="card">
-  <h2>④ 反向传播：错在哪、怪谁</h2>
-  <p class="lead">从 loss 往回追责。下面两张表是真实的 dZ2（输出层责任）和 dZ1（隐藏层责任）：负=往上推（欠），正=往下压（多占）。</p>
-  <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;flex-wrap:wrap">
-    <div><div style="font-size:13px;font-weight:600;margin-bottom:8px">dZ2 = A2 − Y（10 类）</div><div id="dz2List"></div></div>
-    <div><div style="font-size:13px;font-weight:600;margin-bottom:8px">dZ1 = dA1 · (Z1&gt;0)（12 元）</div><div id="dz1List"></div></div>
-  </div>
-  <div class="term" style="margin-top:14px">反传全链路：loss → dZ2 → 分两路（dW2=A1ᵀ@dZ2 就地更新 W2）／（dA1=dZ2@W2ᵀ → dZ1=dA1·(Z1&gt;0) → dW1=Xᵀ@dZ1 更新 W1）</div>
-</div>
-</div>
+<div class="note ok"><b>为什么这样看</b>　这是 week-04 那个 <code>784→128→10</code> 网络的同构缩小版（<code>64→12→10</code>）：激活、softmax、交叉熵、反向 7 步梯度全同款，只是矩阵变小好画。数字全部来自本地 MNIST 真实训练（test acc 87.2%），不是编的。图中「愿望」就是梯度 <code>dZ2=p−y</code> 的人话版：正确类 p−1 为负（希望升高），错误类 p 为正（希望压低）。</div>
 
-<div class="view" id="v-overview">
-<div class="card">
-  <h2>⑤ 总览：同一张图，从瞎猜到答对</h2>
-  <p class="lead">主角是真实数字 <b id="tLabel">—</b>。开局判成 <b id="tPred0">—</b>（正确类概率 <b id="tP0">—</b>），训练后判对（概率 <b id="tP1">—</b>）。拖顶部轮次滑块，看它一步步被学对。</p>
-  <div style="font-size:13px;font-weight:600;margin:14px 0 6px">正确类概率随轮次</div>
-  <svg id="pCurve" viewBox="0 0 900 240" width="100%" role="img" aria-label="正确类概率随训练轮次上升"></svg>
-  <div style="font-size:13px;font-weight:600;margin:14px 0 6px">全测试集 loss 与 accuracy</div>
-  <svg id="lcCurve" viewBox="0 0 900 240" width="100%" role="img" aria-label="loss 下降与 accuracy 上升曲线"></svg>
-</div>
-</div>
+<h2>四步分别对应 week-04 的哪一行</h2>
+<table>
+<tr><th>画面步骤</th><th>代码里的量</th><th>你会看到</th></tr>
+<tr><td>① 猜 · 前向</td><td><code>Z1=X@W1+b1</code> → <code>A1=relu(Z1)</code> → <code>Z2=A1@W2+b2</code> → <code>A2=softmax(Z2)</code></td><td>像素格 → 隐藏圆点依次点亮 → 10 根概率条成形</td></tr>
+<tr><td>② 错 · 打分</td><td><code>loss=−log(A2[正确类])</code></td><td>真实类被绿框标出，loss 与「差多少」</td></tr>
+<tr><td>③ 改 · 愿望回传</td><td><code>dZ2=A2−Y</code> → <code>dA1=dZ2@W2ᵀ</code> → <code>dZ1=dA1·(Z1&gt;0)</code></td><td>输出层标该升/该降，紫色愿望沿连接回流</td></tr>
+<tr><td>④ 进 · 更新</td><td><code>dW2=A1ᵀ@dZ2</code> / <code>dW1=Xᵀ@dZ1</code> → <code>W-=lr*dW</code></td><td>权重微调，下一轮 loss 掉一格</td></tr>
+</table>
+
+<div class="note">数据重跑（paddle-cpu 环境）：<code>python topics/04-mlp-train/build_data.py</code> 重新训练并把 <code>viz_data.json</code> 内联进本页 <code>const DATA</code>。真相源与派生规则见 <code>../../weekly-html/README.md</code>。</div>
 
 <a class="back" href="../../index.html">← 返回笔记总入口</a>
 </div>
@@ -176,141 +161,127 @@ const DATA={"meta":{"n_in":64,"n_hid":12,"n_out":10,"epochs":15,"lr":0.5,"batch"
 'use strict';
 const F=DATA.frames,H=DATA.hist,M=DATA.meta;
 const NH=M.n_hid,NO=M.n_out;
-let ep=0,playing=false,timer=null,zoom=480,selHid=3,cellInfo=-1;
+let ep=0,step=0,timer=null;
 const $=id=>document.getElementById(id);
-function cv(n){return getComputedStyle(document.documentElement).getPropertyValue(n).trim();}
-
-function grid(el,arr,mode,highlight){
-  const w=el.style.width?parseInt(el.style.width):300,fs=Math.max(9,Math.min(16,w/8-8));
-  el.style.width=w+'px';
-  let html='';
-  for(let i=0;i<arr.length;i++){
-    const v=arr[i];
-    if(mode==='pix'){
-      const a=Math.max(0.1,Math.min(1,v));
-      html+='<div class="cell" data-i="'+i+'" style="background:'+cv('--viz-series-1')+';opacity:'+a+';color:var(--card);font-size:'+fs+'px">'+(v>0.15?Math.round(v*9):'')+'</div>';
-    }else{
-      const pos=v>=0,a=0.16+Math.min(1,Math.abs(v)*1.6)*0.84;
-      html+='<div class="cell" data-i="'+i+'" title="'+v.toFixed(3)+'" style="background:'+(pos?cv('--viz-series-7'):cv('--viz-series-8'))+';opacity:'+a+';color:var(--card);font-size:'+fs+'px">'+v.toFixed(1)+'</div>';
+const NS='http://www.w3.org/2000/svg';
+function el(tag,at){const e=document.createElementNS(NS,tag);for(const k in at)e.setAttribute(k,at[k]);return e;}
+function cc(n){return getComputedStyle(document.documentElement).getPropertyValue(n).trim();}
+function defs(){
+  const s=$('scene');let d=document.getElementById('sceneDefs');
+  if(!d){d=el('defs',{id:'sceneDefs'});s.insertBefore(d,s.firstChild);}
+  d.innerHTML='';
+  [['ma-up',cc('--green')],['ma-down',cc('--red')],['ma-back',cc('--purple')],['ma-fwd',cc('--blue')]].forEach(function(p){
+    const m=el('marker',{id:p[0],viewBox:'0 0 10 10',refX:8,refY:5,markerWidth:6,markerHeight:6,orient:'auto-start-reverse'});
+    m.appendChild(el('path',{d:'M2 1L8 5L2 9',fill:'none',stroke:p[1],'stroke-width':1.6,'stroke-linecap':'round'}));d.appendChild(m);
+  });
+}
+function hz(j){const col=j%2,row=Math.floor(j/2);return [col?582:518, 100+row*54];}
+function px(k){const r=Math.floor(k/8),c=k%8;return [52+c*17+7, 166+r*17+7];}
+function oz(o){return [972, 75+o*36];}
+function drawEdges(){
+  const f=F[ep],gi=$('edgesIn'),go=$('edgesOut');gi.innerHTML='';go.innerHTML='';
+  for(let j=0;j<NH;j++){
+    const wts=[];for(let k=0;k<64;k++)wts.push([Math.abs(f.W1[k*NH+j]),k]);
+    wts.sort((a,b)=>b[0]-a[0]);
+    for(let m=0;m<3;m++){
+      const k=wts[m][1],w=f.W1[k*NH+j],p=px(k),q=hz(j);
+      gi.appendChild(el('line',{x1:p[0],y1:p[1],x2:q[0],y2:q[1],stroke:w>=0?cc('--blue'):cc('--coral'),'stroke-width':Math.min(2.4,0.4+wts[m][0]*2.5).toFixed(2)}));
     }
   }
-  el.innerHTML=html;
-  if(highlight!==undefined&&highlight>=0&&el.children[highlight]){
-    el.children[highlight].style.outline='2px solid '+cv('--accent');
-    el.children[highlight].style.outlineOffset='-2px';
+  for(let j=0;j<NH;j++)for(let o=0;o<NO;o++){
+    const w=f.W2[j*NO+o],p=hz(j),q=oz(o);
+    go.appendChild(el('line',{x1:p[0],y1:p[1],x2:q[0],y2:q[1],stroke:w>=0?cc('--blue'):cc('--coral'),'stroke-width':Math.min(1.5,0.25+Math.abs(w)*2).toFixed(2)}));
   }
 }
-
-function setView(name){
-  document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+name));
-  document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('on',b.dataset.v===name));
-  render();
+function drawNodes(){
+  const f=F[ep],pg=$('pixGrid'),hn=$('hiddenNodes'),ob=$('outBars');
+  pg.innerHTML='';hn.innerHTML='';ob.innerHTML='';
+  for(let k=0;k<64;k++){
+    const r=Math.floor(k/8),c=k%8,v=f.sample[k],a=0.1+Math.min(1,v)*0.9;
+    pg.appendChild(el('rect',{x:52+c*17,y:166+r*17,width:15,height:15,rx:3,fill:cc('--blue'),opacity:a.toFixed(2)}));
+  }
+  for(let j=0;j<NH;j++){
+    const a=0.12+Math.min(1,f.A1[j]*2.2)*0.88,q=hz(j);
+    hn.appendChild(el('circle',{cx:q[0],cy:q[1],r:13,fill:cc('--purple'),opacity:a.toFixed(2)}));
+    const t=el('text',{x:q[0],y:q[1]+4,'text-anchor':'middle','font-size':10,fill:'var(--card)','font-weight':600});t.textContent=f.A1[j].toFixed(1);hn.appendChild(t);
+  }
+  for(let o=0;o<NO;o++){
+    const p=f.A2[o],w=p*170,y=75+o*36,isT=o===f.label;
+    const dz=step===2?f.dZ2[o]:0, strong=Math.abs(dz)>0.03;
+    const barFill=strong?(dz<0?cc('--green'):cc('--red')):(isT?cc('--green'):cc('--blue'));
+    ob.appendChild(el('rect',{x:902,y:y,width:Math.max(2,w).toFixed(1),height:22,rx:4,fill:barFill,opacity:strong?0.95:(isT?0.95:0.7)}));
+    const lab=el('text',{x:892,y:y+16,'text-anchor':'end','font-size':12,fill:isT?cc('--green'):cc('--ink2'),'font-weight':isT?700:400});lab.textContent=o;ob.appendChild(lab);
+    const val=el('text',{x:1080,y:y+16,'text-anchor':'end','font-size':12,fill:strong?(dz<0?cc('--green'):cc('--red')):cc('--ink'),'font-family':'var(--mono)','font-weight':strong?700:400});
+    val.textContent=p.toFixed(2)+(strong?(dz<0?' ↑':' ↓'):'');ob.appendChild(val);
+    if(isT)ob.appendChild(el('rect',{x:898,y:y-3,width:180,height:28,rx:6,fill:'none',stroke:cc('--green'),'stroke-width':1.5}));
+  }
 }
-document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>setView(b.dataset.v));
-
+function drawFlow(){
+  const g=$('flowFwd');g.innerHTML='';g.setAttribute('opacity',step===0?1:0);
+  if(step!==0)return;
+  g.appendChild(el('line',{x1:200,y1:235,x2:458,y2:235,stroke:cc('--blue'),'stroke-width':3,'marker-end':'url(#ma-fwd)'}));
+  g.appendChild(el('line',{x1:642,y1:235,x2:872,y2:235,stroke:cc('--blue'),'stroke-width':3,'marker-end':'url(#ma-fwd)'}));
+}
+function drawWish(){
+  const f=F[ep],gi=$('wishIn'),go=$('wishOut');gi.innerHTML='';go.innerHTML='';
+  const on=step===2;
+  $('wishIn').setAttribute('opacity',on?1:0);$('wishOut').setAttribute('opacity',on?1:0);
+  if(!on)return;
+  // 输出愿望已在概率条上用绿↑/红↓+颜色表达，这里不再画横向箭头（避免压住条与数字）
+  // 紫色回流虚线放在两层之间的空隙 y=235，避开隐藏节点(行 y=208/262)与输出条(y≥75)
+  go.appendChild(el('line',{x1:872,y1:235,x2:648,y2:235,stroke:cc('--purple'),'stroke-width':2.5,'stroke-dasharray':'7 5','marker-end':'url(#ma-back)'}));
+  const t2=el('text',{x:760,y:227,'text-anchor':'middle','font-size':11,fill:cc('--purple'),'font-weight':600});t2.textContent='愿望按权重分配，往回传';go.appendChild(t2);
+  gi.appendChild(el('line',{x1:458,y1:235,x2:206,y2:235,stroke:cc('--purple'),'stroke-width':2.5,'stroke-dasharray':'7 5','marker-end':'url(#ma-back)'}));
+  const t3=el('text',{x:332,y:227,'text-anchor':'middle','font-size':11,fill:cc('--purple'),'font-weight':600});t3.textContent='一路传回输入';gi.appendChild(t3);
+}
+function drawCurve(){
+  const s=$('curve');s.innerHTML='';
+  const X=i=>50+i*1000/(H.length-1),Y=v=>115-v*90;
+  s.appendChild(el('line',{x1:50,y1:115,x2:1050,y2:115,stroke:cc('--muted-foreground')}));
+  let d='';H.forEach((h,i)=>{d+=(i?'L':'M')+X(i).toFixed(1)+' '+Y(h.loss).toFixed(1)+' ';});
+  s.appendChild(el('path',{d:d,fill:'none',stroke:cc('--red'),'stroke-width':2.5}));
+  H.forEach((h,i)=>{s.appendChild(el('circle',{cx:X(i),cy:Y(h.loss),r:i===ep?7:3,fill:i===ep?cc('--accent'):cc('--red')}));});
+  const t=el('text',{x:50,y:20,'font-size':13,fill:cc('--ink')});t.textContent='loss';s.appendChild(t);
+  const t2=el('text',{x:1050,y:20,'text-anchor':'end','font-size':12,fill:cc('--ink2')});t2.textContent='轮次 0 → 14';s.appendChild(t2);
+}
+function explain(){
+  const f=F[ep],y=f.label,box=$('explain');
+  const texts=[
+    '<span class="big" style="color:var(--blue)">① 它怎么猜</span><br>把这张图的 64 个像素喂进网络：亮的格子通过连线传到隐藏层，隐藏元亮起来表示「检测到某种特征」，再传到输出层得到 10 个概率条。此刻它最相信类 <b>'+f.pred+'</b>（'+f.A2[f.pred].toFixed(2)+'），真实却是 <b>'+y+'</b>（只有 '+f.A2[y].toFixed(2)+'）。',
+    '<span class="big" style="color:var(--red)">② 它错在哪</span><br>正确答案第 '+y+' 类被绿框标出，但概率只有 '+f.A2[y].toFixed(2)+'。交叉熵罚分 <code>−log('+f.A2[y].toFixed(2)+') = '+f.loss.toFixed(2)+'</code>——越自信地错，罚得越狠。这一格「欠」了 <b>'+(1-f.A2[y]).toFixed(2)+'</b>，就是接下来要补的量。',
+    '<span class="big" style="color:var(--purple)">③ 它想怎么改（愿望回传）</span><br>这一个样本对网络提要求：<b style="color:var(--green)">希望第 '+y+' 类升高</b>（还差 '+(1-f.A2[y]).toFixed(2)+'），<b style="color:var(--red)">希望其它类降低</b>（多占了概率）。这些愿望按连接权重大小分配，从输出沿原路传回隐藏层、再到输入——数学上就是 <code>dZ2=A2−Y</code> 逐层往回算。传的是「责任」，不是数据。',
+    '<span class="big" style="color:var(--green)">④ 改完，往前一步</span><br>按愿望算出每个权重该调多少（<code>dW=Aᵀ·dZ</code>），拧一小步 <code>W -= lr·dW</code>。回到主图：绿框那格概率会涨、错误类会跌，下方 loss 曲线掉一格。一次一小步，重复很多次，就训练完成了。'
+  ];
+  const colors=['var(--blue)','var(--red)','var(--purple)','var(--green)'];
+  const bgs=['var(--accent-bg)','var(--err-bg)','var(--accent-bg)','var(--ok-bg)'];
+  box.style.borderLeft='3px solid '+colors[step];box.style.background=bgs[step];
+  const maps=[
+    '图 ↔ 式：亮格子=<code>X</code>（64维输入）｜紫圆点里的数=<code>A1=relu(z1)</code>｜10根彩条=<code>A2=softmax(z2)</code>｜蓝/橙连线=<code>W1,W2</code> 正/负',
+    '图 ↔ 式：绿框=<code>Y_oh</code> 里那个 1（正确类）｜绿框条长=<code>A2[正确类]</code>｜罚分 = <code>−log(条长)</code>',
+    '图 ↔ 式：条旁 <span style="color:var(--green)">绿↑</span>=<code>dZ2[正确类]=p−1&lt;0</code>（想升）｜<span style="color:var(--red)">红↓</span>=<code>dZ2[错误类]=p&gt;0</code>（想降）｜紫虚线=<code>dA1=dZ2@W2ᵀ</code>→<code>dZ1=dA1·(z1&gt;0)</code>',
+    '图 ↔ 式：连线粗细=<code>|W|</code>｜更新 <code>W -= lr·dW</code>（<code>dW2=A1ᵀ@dZ2</code>, <code>dW1=Xᵀ@dZ1</code>）→ 粗细微调｜下方游标下降=<code>loss</code> 变小'
+  ];
+  box.innerHTML=texts[step]+'<div style="font-size:12px;color:var(--muted-foreground);margin-top:10px;padding-top:8px;border-top:0.5px solid var(--border)">'+maps[step]+'</div>';
+}
 function render(){
   const f=F[ep];
   $('epLabel').textContent=ep;$('epoch').value=ep;
-  $('hLabel').textContent=f.label;
-  $('hPred').textContent=f.pred;
-  $('hPred').style.color=f.pred===f.label?cv('--viz-series-7'):cv('--viz-series-8');
-  $('hP').textContent=f.A2[f.label].toFixed(2);
-  $('hAcc').textContent=(H[ep].test*100).toFixed(1)+'%';
-
-  const active=document.querySelector('.view.on').id;
-  if(active==='v-input'){
-    $('inGrid').style.width=zoom+'px';
-    grid($('inGrid'),f.sample,'pix',cellInfo);
-    if(cellInfo>=0)$('inNote').textContent='格子 #'+cellInfo+'：像素值 '+f.sample[cellInfo].toFixed(3)+'（0=黑，1=白）';
-  }
-  if(active==='v-neuron'){
-    const j=+($('hidSel').value||selHid);
-    const wt=[];for(let k=0;k<64;k++)wt.push(f.W1[k*NH+j]);
-    grid($('nPix'),f.sample,'pix');
-    grid($('nWt'),wt,'wt');
-    let sum=0,terms=[];
-    for(let k=0;k<64;k++){
-      const prod=f.sample[k]*wt[k];sum+=prod;
-      if(Math.abs(prod)>0.02)terms.push('x'+k+'('+f.sample[k].toFixed(2)+')×w('+wt[k].toFixed(2)+')='+prod.toFixed(3));
-    }
-    const bias=f.Z1[j]-sum;
-    $('mSum').textContent=sum.toFixed(3);
-    $('mBias').textContent=bias.toFixed(3);
-    $('mZ').textContent=f.Z1[j].toFixed(3);
-    $('mA').textContent=f.A1[j].toFixed(3);
-    $('nExpand').innerHTML='Σ(像素×权重) = '+sum.toFixed(3)+'　+ b '+bias.toFixed(3)+'　= Z '+f.Z1[j].toFixed(3)+'<br>→ ReLU（'+(f.Z1[j]>0?'Z&gt;0 放行':'Z≤0 归零')+'）→ A1['+j+'] = '+f.A1[j].toFixed(3)+'<br><span style="font-size:12px;color:var(--muted-foreground)">较大的项：'+terms.slice(0,4).join('　')+'</span>';
-  }
-  if(active==='v-output'){
-    let html='';
-    for(let o=0;o<NO;o++){
-      const p=f.A2[o],w=Math.max(1,p*620),isT=o===f.label;
-      html+='<div style="display:flex;align-items:center;gap:8px;margin:3px 0;font-size:12px">'
-        +'<span style="width:38px;color:'+(isT?cv('--viz-series-7'):cv('--ink2'))+'">类'+o+(isT?' ✓':'')+'</span>'
-        +'<div class="bar" style="width:'+w+'px;background:'+(isT?cv('--viz-series-7'):cv('--viz-series-1'))+'"></div>'
-        +'<span style="font-variant-numeric:tabular-nums">'+p.toFixed(3)+'</span></div>';
-    }
-    $('outBars').innerHTML=html;
-    const zmax=Math.max.apply(null,f.Z2);
-    $('outDetail').innerHTML='Z2 = ['+f.Z2.map(v=>v.toFixed(2)).join(', ')+']<br>softmax：减最大 '+zmax.toFixed(2)+' → exp → 归一 → A2 = ['+f.A2.map(v=>v.toFixed(2)).join(', ')+']（和 = '+f.A2.reduce((a,b)=>a+b,0).toFixed(2)+'）';
-  }
-  if(active==='v-back'){
-    const dlist=(arr,isOut)=>arr.slice(0,isOut?NO:NH).map((v,i)=>{
-      const c=v<0?cv('--viz-series-8'):cv('--viz-series-4');
-      return '<div style="display:flex;justify-content:space-between;font-size:12px;padding:2px 0;border-bottom:0.5px solid var(--line)"><span>'+i+'</span><b style="color:'+c+'">'+(v>=0?'+':'')+v.toFixed(3)+'</b><span style="color:var(--muted-foreground);font-size:11px">'+(v<0?'推↑':'压↓')+'</span></div>';
-    }).join('');
-    $('dz2List').innerHTML=dlist(f.dZ2,true);
-    $('dz1List').innerHTML=dlist(f.dZ1,false);
-  }
-  if(active==='v-overview')drawCurves();
+  $('qLabel').textContent=M.show_label;
+  $('qPred').textContent=f.pred;
+  $('qPred').style.color=f.pred===f.label?cc('--green'):cc('--red');
+  document.querySelectorAll('.step').forEach(function(s){s.classList.toggle('active',+s.dataset.s===step);});
+  defs();drawEdges();drawNodes();drawFlow();drawWish();drawCurve();explain();
 }
-
-function linePath(el,vals,color,ymin,ymax,xOf,yOf){
-  let d='';vals.forEach((v,i)=>{d+=(i?'L':'M')+xOf(i).toFixed(1)+' '+yOf(v).toFixed(1)+' ';});
-  const p=document.createElementNS('http://www.w3.org/2000/svg','path');
-  p.setAttribute('d',d);p.setAttribute('fill','none');p.setAttribute('stroke',color);p.setAttribute('stroke-width','2.5');
-  el.appendChild(p);
-}
-function axes(el,yLab){
-  el.innerHTML='';
-  const mk=(t,x1,y1,x2,y2)=>{const l=document.createElementNS('http://www.w3.org/2000/svg','line');
-    l.setAttribute('x1',x1);l.setAttribute('y1',y1);l.setAttribute('x2',x2);l.setAttribute('y2',y2);l.setAttribute('stroke',cv('--muted-foreground'));l.setAttribute('stroke-width','1');el.appendChild(l);};
-  mk('x',60,210,860,210);mk('y',60,15,60,210);
-  const tx=document.createElementNS('http://www.w3.org/2000/svg','text');
-  tx.setAttribute('x',8);tx.setAttribute('y',30);tx.setAttribute('fill',cv('--ink2'));tx.setAttribute('font-size','12');tx.textContent=yLab;el.appendChild(tx);
-}
-function drawCurves(){
-  const pc=$('pCurve'),N=H.length,x=i=>60+i*800/(N-1),yp=v=>210-v*180;
-  axes(pc,'正确类概率');
-  linePath(pc,F.map(f=>f.A2[f.label]),cv('--viz-series-1'),0,1,x,yp);
-  const mk=(cx,cy,c)=>{const q=document.createElementNS('http://www.w3.org/2000/svg','circle');q.setAttribute('cx',cx);q.setAttribute('cy',cy);q.setAttribute('r',6);q.setAttribute('fill',c);pc.appendChild(q);};
-  mk(x(ep),yp(F[ep].A2[F[ep].label]),cv('--viz-series-3'));
-
-  const lc=$('lcCurve'),yacc=v=>210-v*180,yloss=v=>210-v*60;
-  axes(lc,'acc / loss');
-  linePath(lc,H.map(h=>h.test),cv('--viz-series-7'),0,1,x,yacc);
-  linePath(lc,H.map(h=>h.loss),cv('--viz-series-8'),0,3,x,yloss);
-  mk(x(ep),yacc(H[ep].test),cv('--viz-series-7'));
-  const t1=document.createElementNS('http://www.w3.org/2000/svg','text');
-  t1.setAttribute('x',70);t1.setAttribute('y',32);t1.setAttribute('fill',cv('--viz-series-7'));t1.setAttribute('font-size','12');t1.textContent='绿 acc ↑';lc.appendChild(t1);
-  const t2=document.createElementNS('http://www.w3.org/2000/svg','text');
-  t2.setAttribute('x',150);t2.setAttribute('y',32);t2.setAttribute('fill',cv('--viz-series-8'));t2.setAttribute('font-size','12');t2.textContent='红 loss ↓';lc.appendChild(t2);
-}
-
-$('epoch').oninput=e=>{ep=+e.target.value;render();};
-$('playBtn').onclick=e=>{
-  playing=!playing;e.target.textContent=playing?'⏸ 暂停':'▶ 播放';e.target.classList.toggle('on',playing);
-  if(playing){timer=setInterval(()=>{ep=(ep+1)%F.length;render();},700);}else{clearInterval(timer);}
+function setStep(s){step=(s+4)%4;render();}
+$('nextBtn').onclick=function(){if(step===3)ep=(ep+1)%F.length;setStep((step+1)%4);};
+$('prevBtn').onclick=function(){if(step===0)ep=(ep-1+F.length)%F.length;setStep((step+3)%4);};
+$('playBtn').onclick=function(e){
+  if(timer){clearInterval(timer);timer=null;e.target.textContent='▶ 自动播放';e.target.classList.add('primary');}
+  else{timer=setInterval(function(){if(step===3)ep=(ep+1)%F.length;setStep((step+1)%4);},1600);e.target.textContent='⏸ 暂停';e.target.classList.remove('primary');}
 };
-$('zInput').oninput=e=>{zoom=+e.target.value;render();};
-$('hidSel').onchange=e=>{selHid=+e.target.value;render();};
-$('inGrid').onclick=e=>{const c=e.target.closest('.cell');if(c)cellInfo=+c.dataset.i;render();};
-
-let sh='';for(let j=0;j<NH;j++)sh+='<option value="'+j+'"'+(j===selHid?' selected':'')+'>#'+j+'</option>';
-$('hidSel').innerHTML=sh;
-$('tLabel').textContent=M.show_label;
-$('tPred0').textContent=M.initial_pred;
-$('tP0').textContent=F[0].A2[M.show_label].toFixed(2);
-$('tP1').textContent=F[F.length-1].A2[M.show_label].toFixed(2);
+$('epoch').oninput=function(e){ep=+e.target.value;render();};
+document.querySelectorAll('.step').forEach(function(s){s.onclick=function(){step=+s.dataset.s;render();};});
+document.querySelectorAll('.gb').forEach(function(b){b.onclick=function(){ep=+b.dataset.e;step=ep===0?0:(ep===14?1:2);render();};});
 render();
 })();
 </script>
