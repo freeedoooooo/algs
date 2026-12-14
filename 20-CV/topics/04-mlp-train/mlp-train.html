@@ -135,7 +135,7 @@ th{background:var(--code);font-weight:600}
 <div class="explain" id="explain"></div>
 
 <div style="margin-top:16px">
-  <div style="font-size:13px;font-weight:600;margin-bottom:6px">训练时间线 · 每完成一次「④ 更新」，loss 掉一格</div>
+  <div style="font-size:13px;font-weight:600;margin-bottom:6px">训练时间线 · step④ 显示更新后的下一轮真实概率，loss 掉一格</div>
   <svg id="curve" viewBox="0 0 1100 130" role="img" aria-label="loss 随训练轮次下降"></svg>
 </div>
 
@@ -205,15 +205,27 @@ function drawNodes(){
     hn.appendChild(el('circle',{cx:q[0],cy:q[1],r:13,fill:cc('--purple'),opacity:a.toFixed(2)}));
     const t=el('text',{x:q[0],y:q[1]+4,'text-anchor':'middle','font-size':10,fill:'var(--card)','font-weight':600});t.textContent=f.A1[j].toFixed(1);hn.appendChild(t);
   }
+  const nxt=F[(ep+1)%F.length];
   for(let o=0;o<NO;o++){
-    const p=f.A2[o],w=p*170,y=75+o*36,isT=o===f.label;
-    const dz=step===2?f.dZ2[o]:0, strong=Math.abs(dz)>0.03;
-    const barFill=strong?(dz<0?cc('--green'):cc('--red')):(isT?cc('--green'):cc('--blue'));
-    ob.appendChild(el('rect',{x:902,y:y,width:Math.max(2,w).toFixed(1),height:22,rx:4,fill:barFill,opacity:strong?0.95:(isT?0.95:0.7)}));
+    const y=75+o*36,isT=o===f.label;
+    const showing=step===3;
+    const p=showing?nxt.A2[o]:f.A2[o];
+    const w=p*118;
+    const dz=(step===2||step===3)?f.dZ2[o]:0, strong=Math.abs(dz)>0.03;
+    let barFill=isT?cc('--green'):cc('--blue');
+    if(step===2)barFill=strong?(dz<0?cc('--green'):cc('--red')):barFill;
+    if(showing){const diff=nxt.A2[o]-f.A2[o];barFill=diff>0.005?cc('--green'):(diff<-0.005?cc('--red'):barFill);}
+    ob.appendChild(el('rect',{x:902,y:y,width:Math.max(2,w).toFixed(1),height:22,rx:4,fill:barFill,opacity:isT?0.95:0.72}));
     const lab=el('text',{x:892,y:y+16,'text-anchor':'end','font-size':12,fill:isT?cc('--green'):cc('--ink2'),'font-weight':isT?700:400});lab.textContent=o;ob.appendChild(lab);
-    const val=el('text',{x:1080,y:y+16,'text-anchor':'end','font-size':12,fill:strong?(dz<0?cc('--green'):cc('--red')):cc('--ink'),'font-family':'var(--mono)','font-weight':strong?700:400});
-    val.textContent=p.toFixed(2)+(strong?(dz<0?' ↑':' ↓'):'');ob.appendChild(val);
-    if(isT)ob.appendChild(el('rect',{x:898,y:y-3,width:180,height:28,rx:6,fill:'none',stroke:cc('--green'),'stroke-width':1.5}));
+    if(isT)ob.appendChild(el('rect',{x:898,y:y-3,width:126,height:28,rx:6,fill:'none',stroke:cc('--green'),'stroke-width':1.5}));
+    let valTxt=p.toFixed(2), valCol=cc('--ink'), valW=400;
+    if(showing){const diff=nxt.A2[o]-f.A2[o];
+      valTxt=f.A2[o].toFixed(2)+'→'+p.toFixed(2);
+      valCol=diff>0.005?cc('--green'):(diff<-0.005?cc('--red'):cc('--ink'));
+      valW=600;
+    }else if(step===2&&strong){valTxt=p.toFixed(2)+(dz<0?' ↑':' ↓');valCol=dz<0?cc('--green'):cc('--red');valW=600;}
+    const val=el('text',{x:1080,y:y+16,'text-anchor':'end','font-size':11,fill:valCol,'font-family':'var(--mono)','font-weight':valW});
+    val.textContent=valTxt;ob.appendChild(val);
   }
 }
 function drawFlow(){
@@ -250,7 +262,7 @@ function explain(){
     '<span class="big" style="color:var(--blue)">① 它怎么猜</span><br>把这张图的 64 个像素喂进网络：亮的格子通过连线传到隐藏层，隐藏元亮起来表示「检测到某种特征」，再传到输出层得到 10 个概率条。此刻它最相信类 <b>'+f.pred+'</b>（'+f.A2[f.pred].toFixed(2)+'），真实却是 <b>'+y+'</b>（只有 '+f.A2[y].toFixed(2)+'）。',
     '<span class="big" style="color:var(--red)">② 它错在哪</span><br>正确答案第 '+y+' 类被绿框标出，但概率只有 '+f.A2[y].toFixed(2)+'。交叉熵罚分 <code>−log('+f.A2[y].toFixed(2)+') = '+f.loss.toFixed(2)+'</code>——越自信地错，罚得越狠。这一格「欠」了 <b>'+(1-f.A2[y]).toFixed(2)+'</b>，就是接下来要补的量。',
     '<span class="big" style="color:var(--purple)">③ 它想怎么改（愿望回传）</span><br>这一个样本对网络提要求：<b style="color:var(--green)">希望第 '+y+' 类升高</b>（还差 '+(1-f.A2[y]).toFixed(2)+'），<b style="color:var(--red)">希望其它类降低</b>（多占了概率）。这些愿望按连接权重大小分配，从输出沿原路传回隐藏层、再到输入——数学上就是 <code>dZ2=A2−Y</code> 逐层往回算。传的是「责任」，不是数据。',
-    '<span class="big" style="color:var(--green)">④ 改完，往前一步</span><br>按愿望算出每个权重该调多少（<code>dW=Aᵀ·dZ</code>），拧一小步 <code>W -= lr·dW</code>。回到主图：绿框那格概率会涨、错误类会跌，下方 loss 曲线掉一格。一次一小步，重复很多次，就训练完成了。'
+    '<span class="big" style="color:var(--green)">④ 改完，往前一步</span><br>按愿望算出每个权重该调多少（<code>dW=Aᵀ·dZ</code>），按 <code>W -= lr·dW</code> 更新。看右侧概率条——已切到这一轮训练结束后的真实值（一轮=全训练集走一遍、许多次小步累积）：真值 '+y+' 从 <b>'+f.A2[y].toFixed(2)+'</b> 涨到 <b style="color:var(--green)">'+F[(ep+1)%F.length].A2[y].toFixed(2)+'</b>，预测从 <b>'+f.pred+'</b> 变成 <b>'+F[(ep+1)%F.length].pred+'</b>。下方 loss 曲线也降了一格。一次一小步，重复很多次，就训练完成了。'
   ];
   const colors=['var(--blue)','var(--red)','var(--purple)','var(--green)'];
   const bgs=['var(--accent-bg)','var(--err-bg)','var(--accent-bg)','var(--ok-bg)'];
