@@ -177,7 +177,7 @@ select{font:inherit;font-size:13px;padding:6px 10px;border:1px solid var(--line)
 </div>
 
 <h2 id="mse"><span class="num">06</span>为什么配交叉熵不配 MSE</h2>
-<p class="lead">分类不用均方误差（MSE）。因为 softmax 的导数带 <code>p(1−p)</code> 因子：p 接近 0 或 1 时这个因子趋近 0，梯度消失——恰好在"错得最离谱"（自信地错）时学不动。交叉熵把这个因子约掉，梯度只剩 <code>p−y</code>，错得越离谱推得越猛。</p>
+<p class="lead">分类不用均方误差（MSE）。MSE 配 softmax 时，链式法则会多出 softmax 的局部导数 <code>p(1−p)</code>：正确类梯度大小变成 <code>(1−p)·p(1−p) = p(1−p)²</code>，p 接近 0 或 1 时趋近 0——恰好在"错得最离谱"（自信地错）时学不动。交叉熵配 softmax 时指数与对数约分，这个因子被消掉，梯度只剩 <code>p−y</code>（正确类 y=1，即 <code>p−1</code>，大小 <code>1−p</code>），错得越离谱推得越猛。</p>
 <div class="card">
   <div style="font-size:13px;margin-bottom:8px">拖动正确类概率 p，对比两种 loss 的梯度强度</div>
   <label style="font-size:13px">p = <b id="mp" style="color:var(--viz-series-3)">0.10</b></label>
@@ -191,15 +191,15 @@ select{font:inherit;font-size:13px;padding:6px 10px;border:1px solid var(--line)
     <line id="mMark" y1="30" y2="240" stroke="var(--viz-series-3)" stroke-width="1.5" stroke-dasharray="4 3"/>
     <circle id="cePt" r="6" fill="var(--viz-series-1)"/>
     <circle id="msePt" r="6" fill="var(--viz-series-8)"/>
-    <text x="330" y="52" fill="var(--viz-series-1)" font-size="12">蓝 交叉熵 |p−y|：错越狠推越猛</text>
-    <text x="330" y="72" fill="var(--viz-series-8)" font-size="12">红 MSE |p(1−p)·…|：两端消失</text>
+    <text x="330" y="52" fill="var(--viz-series-1)" font-size="12">蓝 交叉熵梯度 |dZ| = 1−p：错越狠越猛</text>
+    <text x="330" y="72" fill="var(--viz-series-8)" font-size="12">红 MSE 梯度 |dZ| = p(1−p)²：两端消失</text>
   </svg>
   </div>
   <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
-    <div class="metric"><div class="lbl">交叉熵梯度强度 |1−p|</div><div class="val" id="mce">0.90</div></div>
-    <div class="metric"><div class="lbl">MSE 梯度强度（示意）</div><div class="val" id="mmse">0.09</div></div>
+    <div class="metric"><div class="lbl">交叉熵梯度 |dZ| = 1−p</div><div class="val" id="mce">0.90</div></div>
+    <div class="metric"><div class="lbl">MSE 梯度 |dZ| = p(1−p)²</div><div class="val" id="mmse">0.08</div></div>
   </div>
-  <div class="note" style="font-size:13px">p=0.1 时交叉熵推力约 0.90，MSE 只剩约 0.09——差 10 倍。分类任务一律 softmax + 交叉熵（week-03 已判卷过关），这是 week-04 MLP 输出层的标配。</div>
+  <div class="note" style="font-size:13px">p=0.1 时交叉熵推力 1−p=0.90，MSE 只剩 p(1−p)²=0.08——差约 11 倍；p 更小（自信地错）时差距更悬殊。分类任务一律 softmax + 交叉熵（week-03 已判卷过关），这是 week-04 MLP 输出层的标配。</div>
 </div>
 
 <a class="back" href="../index.html">← 返回笔记总入口</a>
@@ -308,7 +308,7 @@ calcGrad();
 var mx=function(p){return 60+p*570;}, my=function(v){return 240-v*200;};
 (function(){
   var ce='',ms='';
-  for(var i=1;i<=200;i++){var p=i/200;ce+=(i>1?'L':'M')+mx(p).toFixed(1)+' '+my(1-p).toFixed(1)+' ';ms+=(i>1?'L':'M')+mx(p).toFixed(1)+' '+my(p*(1-p)).toFixed(1)+' ';}
+  for(var i=1;i<=200;i++){var p=i/200;ce+=(i>1?'L':'M')+mx(p).toFixed(1)+' '+my(1-p).toFixed(1)+' ';ms+=(i>1?'L':'M')+mx(p).toFixed(1)+' '+my(p*(1-p)*(1-p)).toFixed(1)+' ';}
   document.getElementById('ceCurve').setAttribute('d',ce);
   document.getElementById('mseCurve').setAttribute('d',ms);
 })();
@@ -316,10 +316,10 @@ function calcMse(){
   var p=+document.getElementById('mslider').value/100;
   document.getElementById('mp').textContent=p.toFixed(2);
   document.getElementById('mce').textContent=(1-p).toFixed(2);
-  document.getElementById('mmse').textContent=(p*(1-p)).toFixed(2);
+  document.getElementById('mmse').textContent=(p*(1-p)*(1-p)).toFixed(2);
   document.getElementById('mMark').setAttribute('x1',mx(p));document.getElementById('mMark').setAttribute('x2',mx(p));
   document.getElementById('cePt').setAttribute('cx',mx(p));document.getElementById('cePt').setAttribute('cy',my(1-p));
-  document.getElementById('msePt').setAttribute('cx',mx(p));document.getElementById('msePt').setAttribute('cy',my(p*(1-p)));
+  document.getElementById('msePt').setAttribute('cx',mx(p));document.getElementById('msePt').setAttribute('cy',my(p*(1-p)*(1-p)));
 }
 document.getElementById('mslider').addEventListener('input',calcMse);
 calcMse();
