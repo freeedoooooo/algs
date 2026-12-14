@@ -3,6 +3,7 @@
 > 📄 **派生练习视图**：[`weekly-html/week-04.html`](../../weekly-html/week-04.html) —— 由本 MD 派生的完整网页版，含两层网络前向/反向逐层动画、shape 流转核对、ReLU 闸门交互、dZ2 简洁性推导、反向传播自测，离线可开。
 > 🔬 **附加专题**：[`topics/03-relu/relu.html`](../../topics/03-relu/relu.html) —— ReLU 非线性专题，七个交互实验（环形分布/闸门/一处折/三 ReLU 叠加成山峰/逐点相加/ReLU 加权和逼近具体函数/为何选 ReLU），从本 MD 概念派生。
 > 🎬 **训练全过程**：[`topics/04-mlp-train/mlp-train.html`](../../topics/04-mlp-train/mlp-train.html) —— 真实 MNIST 训练 64→12→10（与本週 784→128→10 同构缩小版）的聚焦式 2D 可视化，五个视图（输入像素板 / 单神经元逐项计算 / 10 类概率 / dZ 反向追责 / 训练曲线）共享轮次滑块，同一张图从判错到判对，数字由 `topics/04-mlp-train/build_data.py` 真实训练导出。
+> 🎬 **决策边界 2D 可视化**：[`topics/05-boundary-2d/boundary-2d.html`](../../topics/05-boundary-2d/boundary-2d.html) —— 80 个二维点、10 类，真实训练 2→12→10（与本章同构、输入降为 2 以便画出边界），看决策边界从混乱到清晰把每类点圈住（acc 13.8%→98.8%），数字由 `topics/05-boundary-2d/build_data.py` 训练导出。
 > **本 MD 是真相源**：所有知识点以这里为准；网页是派生视图，内容变更后按 `weekly-html/README.md` 规则重新生成，不手工双份维护。
 >
 > ⚠️ **数字口径**：本 MD 只写公式、shape 与规律；会随演示案例变的梯度数字**不在这里固化**，由派生视图用 JS 实时算出（规则见 `weekly-html/README.md`「数字一致性规则」）。**实测准确率等个人数据留占位，学到时回填，不编造。**

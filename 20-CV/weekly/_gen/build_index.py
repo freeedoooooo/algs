@@ -170,7 +170,7 @@ def build():
             + f'<div class="stage-desc">{desc}</div>\n'
             + '\n'.join(card(n, tone) for n in nums)
         )
-    toc_items.append('<a href="#gextra"><span class="t-code">附</span><span class="t-name">衍生可视化</span><span class="t-wk">4 项</span></a>')
+    toc_items.append('<a href="#gextra"><span class="t-code">附</span><span class="t-name">衍生可视化</span><span class="t-wk">5 项</span></a>')
     sections='\n'.join(section_parts)
     # 专题可视化卡片加到末尾
     sections += '''
@@ -194,6 +194,11 @@ def build():
   <div class="top"><h3>MLP 训练 · 聚焦式全过程</h3><span class="wk">W04 衍生</span></div>
   <p>真实 MNIST 训练 64→12→10（结构同构缩小版），五个可切换视图：输入像素板 / 单神经元逐项计算 / 10 类概率 / dZ 反向追责 / 训练曲线；共享轮次滑块，同一张图从瞎猜到答对。大图清晰、数字真实。</p>
   <div class="tags"><span class="tag ok">真实训练导出</span><span class="tag">自包含离线可开</span></div>
+</a>
+<a class="card" href="topics/05-boundary-2d/boundary-2d.html">
+  <div class="top"><h3>决策边界怎么长出来 · 2D 训练</h3><span class="wk">W04 衍生</span></div>
+  <p>80 个二维点、10 类，真实训练 2→12→10：看决策边界从一团乱色块，一步步长成 10 块清晰区域，把每类点圈进自己地盘。Playground 式，一键播放/单步/拖进度。</p>
+  <div class="tags"><span class="tag ok">真实训练 13.8%→98.8%</span><span class="tag">自包含离线可开</span></div>
 </a>'''
 
     html=f'''<!DOCTYPE html>
