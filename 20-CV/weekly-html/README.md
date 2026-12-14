@@ -69,6 +69,8 @@ python build_index.py      # 从真相源重生成根 index.html 总入口（带
 
 `topics/05-boundary-2d/boundary-2d.html`（决策边界怎么长出来 · 2D 训练）——week-04 的附加专题，由 `topics/05-boundary-2d/build_data.py` 真实训练 2→12→10 MLP（与 week-04 同构，输入从 64 降到 2 以便把边界画出来）导出 `viz_data.json`，HTML 内联成自包含页。80 个二维点、10 类围成一圈；Canvas 逐格算 `softmax(A1@W2+b2)` 按类别给背景上色 = 决策边界，黑叉标判错的点。可播放/单步/拖进度，看边界从开局一团乱（acc 13.8%）长成 10 块清晰扇形区域（98.8%）。重跑：`python topics/05-boundary-2d/build_data.py` 后把新 JSON 内联进 HTML 的 `const DATA`（当前已内联）。
 
+`../weekly/week-04/code-walkthrough.html`（逐行读懂 week-04 代码 · 矩阵方块图）——**代码理解专用**，与训练可视化不同：把 `b_ex_mlp_mnist.py` 的每一步画成矩阵方块（缩小为 2 样本 / 3→4→3，数值由同款公式现算）。四个 tab：①初始化三种方块的形状与 He 初始化 ②forward 四步逐步 ③relu 逐格 / softmax 逐行 ④backward 七行逐行变换；点任意格子展开该格的计算来源。配套真相源 `weekly/week-04/notes.md` 与补全的练习脚本。
+
 `topics/01-softmax/softmax.html`（softmax / sigmoid 分类输出层专题，从概念派生）——week-03 的附加专题，单文件自包含、0 外部依赖、离线可开。六个交互实验：互斥 vs 独立（为何 MNIST 用 softmax）、softmax 四步算术、one-hot 掩码、−log 罚分曲线（可拖 p）、梯度 dZ=probs−Y 正负（可换正确类/拖概率）、为什么配交叉熵不配 MSE（梯度强度曲线对比）。真相源是 `weekly/week-03/notes.md` + `notes_softmax_串讲.md`；所有概率/梯度/罚分由 JS 实时算、不写死（遵守数字一致性规则）。与 `topics/03-relu/relu.html` / `topics/02-mnist/mnist.html` 并列，已在 `index.html`「衍生 · 专题可视化」区登记。
 
 `topics/03-relu/relu.html`（ReLU 非线性专题，从概念派生）——week-04 的附加专题，单文件自包含、无外部依赖、离线可开。七个交互实验：环形分布为何直线切不开、ReLU 闸门、一处折即非线性、三个 ReLU 叠加成山峰（f1/f2/f3 用蓝实线/红长划虚线/琥珀点线三色三型区分）、逐点相加切片、用真实 ReLU 加权和逼近具体函数（选函数+拖折点数、系数=折点斜率跳变、公式实时显示）、为什么选 ReLU。真相源是 `weekly/week-04/notes.md`；所有曲线与系数由 JS 实时算、不写死（遵守数字一致性规则）。这是"从概念派生可视化"的形式，与 `topics/02-mnist/mnist.html` 的"从数据派生"并列，均已在 `index.html` 的「衍生 · 专题可视化」区登记。
