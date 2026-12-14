@@ -172,7 +172,7 @@ def build():
         )
     toc_items.append('<a href="#gextra"><span class="t-code">附</span><span class="t-name">衍生可视化</span><span class="t-wk">4 项</span></a>')
     sections='\n'.join(section_parts)
-    # mnist-viz 作为衍生加到最后
+    # 专题可视化卡片加到末尾
     sections += '''
 <h2 id="gextra">衍生 · 专题可视化</h2>
 <a class="card" href="topics/mlp-train/mlp-train.html">

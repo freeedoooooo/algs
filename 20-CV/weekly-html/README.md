@@ -12,7 +12,7 @@ weekly/week-0X/notes.md   （真相源：所有知识点/公式/结论只在这�
         │
         │  AI 按需派生（只挑「需要反复练」的主题）
         ▼
-weekly-html/week-0X/index.html  （派生视图：交互练习页，可随时从 MD 重新生成；总入口 index.html 带阶段目录）
+weekly-html/week-0X.html  （派生视图：交互练习页，可随时从 MD 重新生成；根 index.html 带阶段目录）
 ```
 
 - **MD 作真相源**：所有知识点、公式、结论先用 MD 记录，保持单一可维护版本。
@@ -38,21 +38,21 @@ weekly-html/week-0X/index.html  （派生视图：交互练习页，可随时从
 
 | 阅读视图 | 真相源 MD | 交互点 |
 |---|---|---|
-| `week-01/index.html` | `../weekly/week-01/notes.md` | 三层架构图、PDF 分流决策树（静态可视化，内容为查阅型） |
-| `week-02/index.html` | `../weekly/week-02/notes.md` | 压测矩阵、两次纠正时间线、坐标回溯方案图（静态可视化） |
-| `week-03/index.html` | `../weekly/week-03/notes.md` + `notes_softmax_串讲.md` | ① one-hot×softmax 配对翻译器 ② softmax 四步算术（可改分数）③ −log 罚分曲线（可拖 p）④ dZ 正负号（讲解数字实时渲染）④⁺ 推力步进动画（欠越多推越猛）④² **端到端训练动画**（8×8 像素矩阵→10 类概率，可改图/单步/自动训练/loss 曲线）⑤ 九题折叠自测 |
-| `week-04/index.html` | `../weekly/week-04/notes.md` | ① 两层网络前向/反向六站图 ② shape 流转表 ③ 前向四步矩阵（点选切换）④ 反向逐站（dZ2→dW2→dA1→dZ1→dW1，数字 JS 实算）⑤ ReLU 闸门滑块 ⑥ 对照 week-03 ⑦ 六题折叠自测 |
-| `week-05/index.html` | `../weekly/week-05/notes.md` | ① 手写↔框架映射图 ② autograd 计算图（拖 x 看导数）③ numpy↔PyTorch 组件对照（可展开）④ Tensor/image shape 表 ⑤ 训练循环五步（点选）⑥ 四题自测 |
-| `week-06/index.html` | `../weekly/week-06/notes.md` | ① 过拟合机制 ② train/val 曲线（拖正则强度看 gap，机制示意）③ 两种正则折叠 ④ train/val/test 分工表 ⑤ GPU/state_dict 代码 ⑥ 五题自测 |
-| `week-07/index.html` | `../weekly/week-07/notes.md` | ① 卷积三特性表 ② **卷积滑动窗口动画**（单步/自动/重置，5×5 输入+3×3 核）③ 输出尺寸公式（四滑块实时算）④ 最大池化窗口切换 ⑤ 多通道参数量 ⑥ 感受野滑块 ⑦ 通向 week-08 |
-| `week-08/index.html` | `../weekly/week-08/notes.md` | ① LeNet 结构 ② 逐层 shape 推演（k/pool 滑块实时算 28→…→4）③ 验收三句话折叠 ④ CNN vs MLP 对照 ⑤ 卷积核可视化（三种示意核点选）⑥ P1-C 里程碑自测 ⑦ 通向 week-09 |
-| `week-09~12/index.html` | `../weekly/week-09~12/notes.md` | P1-D/E：BN/残差、混淆矩阵诊断、预训练微调、P1 通关。每周含阶段流程图 + 概念折叠卡 + 结业自测 |
-| `week-13~18/index.html` | `../weekly/week-13~18/notes.md` | P2：bbox/IoU/NMS/mAP、YOLO 训练、mAP 深入、U-Net、文本行分割、分割项目。含流程图 + 概念卡 + 自测 |
-| `week-19~22/index.html` | `../weekly/week-19~22/notes.md` | P3：RNN、LSTM 三门、Attention 加权求和、Transformer/ViT/CRNN。含三流图 + 门控/注意力概念卡 + P3 自测 |
-| `week-23~30/index.html` | `../weekly/week-23~30/notes.md` | P4（重头戏）：EAST、DBNet 可微二值化、检测微调、CRNN、⭐CTC（路径 collapse 步骤交互）、SVTR、端到端、鲁棒性 |
-| `week-31~36/index.html` | `../weekly/week-31~36/notes.md` | P5：数据工程、ONNX、TensorRT 量化、FastAPI、Docker、结业项目。含部署链路图 + 工程要点卡 + L1-L4 自评 |
+| `week-01.html` | `../weekly/week-01/notes.md` | 三层架构图、PDF 分流决策树（静态可视化，内容为查阅型） |
+| `week-02.html` | `../weekly/week-02/notes.md` | 压测矩阵、两次纠正时间线、坐标回溯方案图（静态可视化） |
+| `week-03.html` | `../weekly/week-03/notes.md` + `notes_softmax_串讲.md` | ① one-hot×softmax 配对翻译器 ② softmax 四步算术（可改分数）③ −log 罚分曲线（可拖 p）④ dZ 正负号（讲解数字实时渲染）④⁺ 推力步进动画（欠越多推越猛）④² **端到端训练动画**（8×8 像素矩阵→10 类概率，可改图/单步/自动训练/loss 曲线）⑤ 九题折叠自测 |
+| `week-04.html` | `../weekly/week-04/notes.md` | ① 两层网络前向/反向六站图 ② shape 流转表 ③ 前向四步矩阵（点选切换）④ 反向逐站（dZ2→dW2→dA1→dZ1→dW1，数字 JS 实算）⑤ ReLU 闸门滑块 ⑥ 对照 week-03 ⑦ 六题折叠自测 |
+| `week-05.html` | `../weekly/week-05/notes.md` | ① 手写↔框架映射图 ② autograd 计算图（拖 x 看导数）③ numpy↔PyTorch 组件对照（可展开）④ Tensor/image shape 表 ⑤ 训练循环五步（点选）⑥ 四题自测 |
+| `week-06.html` | `../weekly/week-06/notes.md` | ① 过拟合机制 ② train/val 曲线（拖正则强度看 gap，机制示意）③ 两种正则折叠 ④ train/val/test 分工表 ⑤ GPU/state_dict 代码 ⑥ 五题自测 |
+| `week-07.html` | `../weekly/week-07/notes.md` | ① 卷积三特性表 ② **卷积滑动窗口动画**（单步/自动/重置，5×5 输入+3×3 核）③ 输出尺寸公式（四滑块实时算）④ 最大池化窗口切换 ⑤ 多通道参数量 ⑥ 感受野滑块 ⑦ 通向 week-08 |
+| `week-08.html` | `../weekly/week-08/notes.md` | ① LeNet 结构 ② 逐层 shape 推演（k/pool 滑块实时算 28→…→4）③ 验收三句话折叠 ④ CNN vs MLP 对照 ⑤ 卷积核可视化（三种示意核点选）⑥ P1-C 里程碑自测 ⑦ 通向 week-09 |
+| `week-09~12.html` | `../weekly/week-09~12/notes.md` | P1-D/E：BN/残差、混淆矩阵诊断、预训练微调、P1 通关。每周含阶段流程图 + 概念折叠卡 + 结业自测 |
+| `week-13~18.html` | `../weekly/week-13~18/notes.md` | P2：bbox/IoU/NMS/mAP、YOLO 训练、mAP 深入、U-Net、文本行分割、分割项目。含流程图 + 概念卡 + 自测 |
+| `week-19~22.html` | `../weekly/week-19~22/notes.md` | P3：RNN、LSTM 三门、Attention 加权求和、Transformer/ViT/CRNN。含三流图 + 门控/注意力概念卡 + P3 自测 |
+| `week-23~30.html` | `../weekly/week-23~30/notes.md` | P4（重头戏）：EAST、DBNet 可微二值化、检测微调、CRNN、⭐CTC（路径 collapse 步骤交互）、SVTR、端到端、鲁棒性 |
+| `week-31~36.html` | `../weekly/week-31~36/notes.md` | P5：数据工程、ONNX、TensorRT 量化、FastAPI、Docker、结业项目。含部署链路图 + 工程要点卡 + L1-L4 自评 |
 
-week-01/03 三页（含 mnist-viz）是**已实跑回填**的完整笔记；week-04~36 是**提前派生**的预习视图——知识讲解完整，但**实测准确率/个人理解留占位**（学到时回填），所有随演示变化的数字由 JS 实时算、不在正文写死（见「数字一致性规则」）。week-01/02 以流程图和表格辅助阅读即可。
+week-01/03 三页（含 `topics/mnist/mnist.html`）是**已实跑回填**的完整笔记；week-04~36 是**提前派生**的预习视图——知识讲解完整，但**实测准确率/个人理解留占位**（学到时回填），所有随演示变化的数字由 JS 实时算、不在正文写死（见「数字一致性规则」）。week-01/02 以流程图和表格辅助阅读即可。
 
 **全 36 周已一次性生成完毕**（2026-12-13）。week-09~36 的派生 HTML 由 `weekly/_gen/` 下的**数据驱动生成器**产出：各周差异化内容集中在 `data_p1de.py` / `data_p2.py` / `data_p3.py` / `data_p4.py` / `data_p5.py`，公共模板在 `common.py`。MD 变更后的重新生成流程：
 
@@ -67,15 +67,15 @@ python build_index.py      # 从真相源重生成根 index.html 总入口（带
 
 `topics/mlp-train/mlp-train.html`（MLP 训练 · 聚焦式全过程）——week-04 的附加专题，由 `topics/mlp-train/build_data.py` 从本地 MNIST 真实训练 64→12→10 MLP（与 week-04 的 784→128→10 结构同构、公式同款，仅维度缩小）导出 `viz_data.json`，HTML 内联成单文件自包含页、0 外部依赖、离线可开。**聚焦式 2D 五视图**（一次只看清一件事）：① 8×8 输入像素板（格子放大可读数值）② 单隐藏神经元逐项计算（输入像素 + 权重模板 + Σ→ReLU 全展开）③ 10 类概率条（softmax 四步）④ dZ2/dZ1 反向追责（正负/推压）⑤ 总览训练曲线（正确类概率 + loss/acc）；共享轮次滑块，固定一张真实数字图（开局判错、训练后判对）。重跑：paddle-cpu 环境 `python topics/mlp-train/build_data.py` 后把新 JSON 内联进 HTML 的 `const DATA`（当前已内联）。注：早期做过等距 3D 版（mlp-3d-viz），因一屏塞太多看不清、像素网格投影错乱已删除，本页是取代方案。
 
-`topics/softmax/softmax.html`（softmax / sigmoid 分类输出层专题，从概念派生）——week-03 的附加专题，单文件自包含、0 外部依赖、离线可开。六个交互实验：互斥 vs 独立（为何 MNIST 用 softmax）、softmax 四步算术、one-hot 掩码、−log 罚分曲线（可拖 p）、梯度 dZ=probs−Y 正负（可换正确类/拖概率）、为什么配交叉熵不配 MSE（梯度强度曲线对比）。真相源是 `weekly/week-03/notes.md` + `notes_softmax_串讲.md`；所有概率/梯度/罚分由 JS 实时算、不写死（遵守数字一致性规则）。与 relu-viz / mnist-viz 并列，已在 `index.html`「衍生 · 专题可视化」区登记。
+`topics/softmax/softmax.html`（softmax / sigmoid 分类输出层专题，从概念派生）——week-03 的附加专题，单文件自包含、0 外部依赖、离线可开。六个交互实验：互斥 vs 独立（为何 MNIST 用 softmax）、softmax 四步算术、one-hot 掩码、−log 罚分曲线（可拖 p）、梯度 dZ=probs−Y 正负（可换正确类/拖概率）、为什么配交叉熵不配 MSE（梯度强度曲线对比）。真相源是 `weekly/week-03/notes.md` + `notes_softmax_串讲.md`；所有概率/梯度/罚分由 JS 实时算、不写死（遵守数字一致性规则）。与 `topics/relu/relu.html` / `topics/mnist/mnist.html` 并列，已在 `index.html`「衍生 · 专题可视化」区登记。
 
-`topics/relu/relu.html`（ReLU 非线性专题，从概念派生）——week-04 的附加专题，单文件自包含、无外部依赖、离线可开。七个交互实验：环形分布为何直线切不开、ReLU 闸门、一处折即非线性、三个 ReLU 叠加成山峰（f1/f2/f3 用蓝实线/红长划虚线/琥珀点线三色三型区分）、逐点相加切片、用真实 ReLU 加权和逼近具体函数（选函数+拖折点数、系数=折点斜率跳变、公式实时显示）、为什么选 ReLU。真相源是 `weekly/week-04/notes.md`；所有曲线与系数由 JS 实时算、不写死（遵守数字一致性规则）。这是"从概念派生可视化"的形式，与 mnist-viz 的"从数据派生"并列，均已在 `index.html` 的「衍生 · 专题可视化」区登记。
+`topics/relu/relu.html`（ReLU 非线性专题，从概念派生）——week-04 的附加专题，单文件自包含、无外部依赖、离线可开。七个交互实验：环形分布为何直线切不开、ReLU 闸门、一处折即非线性、三个 ReLU 叠加成山峰（f1/f2/f3 用蓝实线/红长划虚线/琥珀点线三色三型区分）、逐点相加切片、用真实 ReLU 加权和逼近具体函数（选函数+拖折点数、系数=折点斜率跳变、公式实时显示）、为什么选 ReLU。真相源是 `weekly/week-04/notes.md`；所有曲线与系数由 JS 实时算、不写死（遵守数字一致性规则）。这是"从概念派生可视化"的形式，与 `topics/mnist/mnist.html` 的"从数据派生"并列，均已在 `index.html` 的「衍生 · 专题可视化」区登记。
 
 ## 重新生成流程（源变更时）
 
 当 `weekly/week-0X/notes.md` 修改后，对 AI 说：
 
-> 按 `weekly-html/README.md` 的规则，从 `weekly/week-0X/notes.md` 重新生成 `weekly-html/week-0X/index.html` 练习页。
+> 按 `weekly-html/README.md` 的规则，从 `weekly/week-0X/notes.md` 重新生成 `weekly-html/week-0X.html` 练习页。
 
 AI 执行要点：
 1. **只读 MD 真相源**（必要时含该周附属笔记），不读取旧 HTML 作为内容来源。
