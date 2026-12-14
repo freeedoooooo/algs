@@ -1,7 +1,7 @@
 # 第 8 周笔记（P1-C 下 · PyTorch CNN + 里程碑）
 
-> 📄 **派生练习视图**：[`weekly-notes/week-08.html`](../../weekly-notes/week-08.html) —— 由本 MD 派生的完整网页版，含 LeNet 逐层 shape 流转、输出尺寸推演、CNN vs MLP 参数与能力对照、卷积核可视化解读、P1-C 里程碑自测，离线可开。
-> **本 MD 是真相源**：所有知识点以这里为准；网页是派生视图，内容变更后按 `weekly-notes/README.md` 规则重新生成。
+> 📄 **派生练习视图**：[`weekly-html/week-08.html`](../../weekly-html/week-08.html) —— 由本 MD 派生的完整网页版，含 LeNet 逐层 shape 流转、输出尺寸推演、CNN vs MLP 参数与能力对照、卷积核可视化解读、P1-C 里程碑自测，离线可开。
+> **本 MD 是真相源**：所有知识点以这里为准；网页是派生视图，内容变更后按 `weekly-html/README.md` 规则重新生成。
 >
 > ⚠️ **数字口径**：shape 推演由派生视图 JS 按尺寸公式实时算，**不在 MD 固化案例数字**。个人实测准确率留占位。
 

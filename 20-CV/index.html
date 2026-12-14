@@ -64,198 +64,198 @@ code{font-family:'SFMono-Regular',Consolas,monospace;font-size:.9em;background:v
 </svg></div>
 <h2 id="g0">P0 · OCR 起步 <span style="font-size:13px;color:var(--ink2);font-weight:400">· 已跑通 · 真实笔记</span></h2>
 <div class="stage-desc">边用边学 PaddleOCR：跑通检测+识别 demo、判断 PDF 有无文本层、建 bad case 库，达到 <b>L1 会用</b>。这两周不碰深度学习，先把工具用起来、把"什么场景效果差"的直觉攒下来。</div>
-<a class="card" href="weekly-notes/week-01.html">
+<a class="card" href="weekly-html/week-01.html">
   <div class="top"><h3>第 1 周 · 环境搭建 + PaddleOCR 跑通</h3><span class="wk">W01</span></div>
   <p>三层架构、OCR=检测+识别、PDF 文本层分流决策树、CropBox 陷阱、表格分层兜底、输出隔离与页码规范。</p>
   <div class="tags"><span class="tag ok">已实跑回填</span><span class="tag">自包含可离线</span></div>
 </a>
-<a class="card" href="weekly-notes/week-02.html">
+<a class="card" href="weekly-html/week-02.html">
   <div class="top"><h3>第 2 周 · 真实图片实战 + bad case 库</h3><span class="wk">W02</span></div>
   <p>压测矩阵、case_naming 命名规则、表格提取范围两次纠正、单元格坐标回溯、表格专项 case 20~28。</p>
   <div class="tags"><span class="tag ok">已实跑回填</span><span class="tag">自包含可离线</span></div>
 </a>
 <h2 id="g1">P1-A · 神经网络地基 <span style="font-size:13px;color:var(--ink2);font-weight:400">· week-03 已完成 / week-04 可开始</span></h2>
 <div class="stage-desc">补直觉 + 补数学：3Blue1Brown 神经网络、just-in-time 数学（矩阵/梯度/链式），numpy 手写线性回归与 softmax 回归。<b>里程碑</b>＝纯 numpy 手写两层网络训练 MNIST ≥95%，能逐行讲清反向传播。</div>
-<a class="card" href="weekly-notes/week-03.html">
+<a class="card" href="weekly-html/week-03.html">
   <div class="top"><h3>第 3 周 · 从线性回归到 softmax 回归</h3><span class="wk">W03</span></div>
   <p>五站图、one-hot×softmax 配对翻译器、softmax 四步算术、−log 罚分曲线、dZ 正负、端到端训练动画、九题自测。</p>
   <div class="tags"><span class="tag ok">已实跑回填</span><span class="tag">自包含可离线</span></div>
 </a>
-<a class="card" href="weekly-notes/week-04.html">
+<a class="card" href="weekly-html/week-04.html">
   <div class="top"><h3>第 4 周 · 手写神经网络（MLP）</h3><span class="wk">W04</span></div>
   <p>两层网络 784→128→10：前向四步矩阵、反向逐站（数字实时算）、ReLU 闸门、shape 流转、六题自测。</p>
   <div class="tags"><span class="tag ok">可开始</span><span class="tag">自包含可离线</span></div>
 </a>
 <h2 id="g2">P1-B · PyTorch <span style="font-size:13px;color:var(--ink2);font-weight:400">· 材料就绪 · 待实跑回填</span></h2>
 <div class="stage-desc">从手写切到框架：张量 / autograd / nn.Module / DataLoader，把第 4 周手写的每一步对回框架组件；再加 dropout / 权重衰减 / GPU / 模型保存。<b>里程碑</b>＝FashionMNIST &gt;90% 且能解释 train/val 曲线。</div>
-<a class="card" href="weekly-notes/week-05.html">
+<a class="card" href="weekly-html/week-05.html">
   <div class="top"><h3>第 5 周 · PyTorch 入门</h3><span class="wk">W05</span></div>
   <p>autograd 计算图（拖 x 看导数）、numpy↔PyTorch 组件对照、训练循环五步——对回第 4 周手写代码。</p>
   <div class="tags"><span class="tag warn">预习视图 · 待回填</span><span class="tag">自包含可离线</span></div>
 </a>
-<a class="card" href="weekly-notes/week-06.html">
+<a class="card" href="weekly-html/week-06.html">
   <div class="top"><h3>第 6 周 · 完整训练 pipeline（FashionMNIST >90%）</h3><span class="wk">W06</span></div>
   <p>dropout/weight_decay、过拟合曲线（拖正则看 gap）、train/val/test 分工、GPU、state_dict，冲 >90%。</p>
   <div class="tags"><span class="tag warn">预习视图 · 待回填</span><span class="tag">自包含可离线</span></div>
 </a>
 <h2 id="g3">P1-C · CNN <span style="font-size:13px;color:var(--ink2);font-weight:400">· 材料就绪 · 待实跑回填</span></h2>
 <div class="stage-desc">卷积 / 池化 / 感受野 / 通道：先用 numpy 手写卷积核对 shape，再用 PyTorch 搭 LeNet。<b>里程碑</b>＝能口头讲清"卷积在做什么 / 感受野 / 为何适合图像"，且 CNN 优于 MLP。这是 OCR 文字检测的地基。</div>
-<a class="card" href="weekly-notes/week-07.html">
+<a class="card" href="weekly-html/week-07.html">
   <div class="top"><h3>第 7 周 · CNN 原理（numpy 手写卷积）</h3><span class="wk">W07</span></div>
   <p>卷积滑动窗口动画、输出尺寸公式（四滑块实时算）、最大池化、多通道参数量、感受野滑块。</p>
   <div class="tags"><span class="tag warn">预习视图 · 待回填</span><span class="tag">自包含可离线</span></div>
 </a>
-<a class="card" href="weekly-notes/week-08.html">
+<a class="card" href="weekly-html/week-08.html">
   <div class="top"><h3>第 8 周 · 用 PyTorch 搭 CNN（LeNet）</h3><span class="wk">W08</span></div>
   <p>nn.Conv2d 搭 LeNet：逐层 shape 推演（28→24→12→8→4）、CNN vs MLP、卷积核可视化、P1-C 自测。</p>
   <div class="tags"><span class="tag warn">预习视图 · 待回填</span><span class="tag">自包含可离线</span></div>
 </a>
 <h2 id="g4">P1-D/E · 分类实战 + 迁移 <span style="font-size:13px;color:var(--ink2);font-weight:400">· 材料就绪 · 预习视图</span></h2>
 <div class="stage-desc">把模型搭得更好、更会用：ResNet 残差 + BN、数据增强与混淆矩阵诊断（P1-D），预训练模型微调适配真实小数据集（P1-E）。<b>里程碑</b>＝独立完成分类项目并过 P1 总验收——不依赖教程搭完整 pipeline。</div>
-<a class="card" href="weekly-notes/week-09.html">
+<a class="card" href="weekly-html/week-09.html">
   <div class="top"><h3>第 9 周 · 经典网络与 ResNet</h3><span class="wk">W09</span></div>
   <p>BN 稳定训练、残差连接 y=F(x)+x 解决退化、小 ResNet 上 CIFAR-10 冲 90%+、消融对照。</p>
   <div class="tags"><span class="tag warn">预习视图 · 待回填</span><span class="tag">自包含可离线</span></div>
 </a>
-<a class="card" href="weekly-notes/week-10.html">
+<a class="card" href="weekly-html/week-10.html">
   <div class="top"><h3>第 10 周 · 数据增强与严谨评估</h3><span class="wk">W10</span></div>
   <p>数据增强、混淆矩阵（谁混谁）、P/R/F1、train/val gap 诊断过拟合/欠拟合——诊断→改进闭环。</p>
   <div class="tags"><span class="tag warn">预习视图 · 待回填</span><span class="tag">自包含可离线</span></div>
 </a>
-<a class="card" href="weekly-notes/week-11.html">
+<a class="card" href="weekly-html/week-11.html">
   <div class="top"><h3>第 11 周 · 预训练模型与微调原理</h3><span class="wk">W11</span></div>
   <p>预训练模型：特征提取（冻结 backbone）vs 微调（小 lr 解冻），三种方式对比与选择。</p>
   <div class="tags"><span class="tag warn">预习视图 · 待回填</span><span class="tag">自包含可离线</span></div>
 </a>
-<a class="card" href="weekly-notes/week-12.html">
+<a class="card" href="weekly-html/week-12.html">
   <div class="top"><h3>第 12 周 · 迁移学习实战与 P1 通关</h3><span class="wk">W12</span></div>
   <p>迁移学习实战 + P1 总验收：完整 pipeline、项目 README、bad case 系统归因、闭卷自检。</p>
   <div class="tags"><span class="tag warn">预习视图 · 待回填</span><span class="tag">自包含可离线</span></div>
 </a>
 <h2 id="g5">P2 · 检测 + 分割 <span style="font-size:13px;color:var(--ink2);font-weight:400">· 材料就绪 · 预习视图</span></h2>
 <div class="stage-desc">通用 CV 主战场：bbox / IoU / NMS / mAP + YOLO 训练（周13-15），语义分割 / U-Net / 文本行分割（周16-18）。<b>为什么先学</b>：文字检测是目标检测的特例，DBNet 本质是分割——知识复用率极高。</div>
-<a class="card" href="weekly-notes/week-13.html">
+<a class="card" href="weekly-html/week-13.html">
   <div class="top"><h3>第 13 周 · 目标检测基础概念</h3><span class="wk">W13</span></div>
   <p>bbox/IoU/NMS/mAP、YOLO demo、两阶段 vs 单阶段——文字检测的通用语言。</p>
   <div class="tags"><span class="tag warn">预习视图 · 待回填</span><span class="tag">自包含可离线</span></div>
 </a>
-<a class="card" href="weekly-notes/week-14.html">
+<a class="card" href="weekly-html/week-14.html">
   <div class="top"><h3>第 14 周 · YOLO 训练自定义检测集</h3><span class="wk">W14</span></div>
   <p>YOLO 标注格式（归一化 cxcywh）、data.yaml、训练/推理/评估 mAP，自定义检测集实战。</p>
   <div class="tags"><span class="tag warn">预习视图 · 待回填</span><span class="tag">自包含可离线</span></div>
 </a>
-<a class="card" href="weekly-notes/week-15.html">
+<a class="card" href="weekly-html/week-15.html">
   <div class="top"><h3>第 15 周 · mAP 深入与小目标/密集场景</h3><span class="wk">W15</span></div>
   <p>PR 曲线与 AP、mAP@0.5 vs @0.5:0.95、小目标/密集目标诊断——文字检测痛点。</p>
   <div class="tags"><span class="tag warn">预习视图 · 待回填</span><span class="tag">自包含可离线</span></div>
 </a>
-<a class="card" href="weekly-notes/week-16.html">
+<a class="card" href="weekly-html/week-16.html">
   <div class="top"><h3>第 16 周 · 语义分割与 U-Net</h3><span class="wk">W16</span></div>
   <p>语义 vs 实例分割、U-Net 编解码+跳连、Dice loss、分割 IoU——DBNet 的底座。</p>
   <div class="tags"><span class="tag warn">预习视图 · 待回填</span><span class="tag">自包含可离线</span></div>
 </a>
-<a class="card" href="weekly-notes/week-17.html">
+<a class="card" href="weekly-html/week-17.html">
   <div class="top"><h3>第 17 周 · 文本行分割实战</h3><span class="wk">W17</span></div>
   <p>文本行分割：框→掩码→概率图→阈值化→连通域→框，直通 P4 DBNet 的可微二值化。</p>
   <div class="tags"><span class="tag warn">预习视图 · 待回填</span><span class="tag">自包含可离线</span></div>
 </a>
-<a class="card" href="weekly-notes/week-18.html">
+<a class="card" href="weekly-html/week-18.html">
   <div class="top"><h3>第 18 周 · 分割项目实战与 P2 验收</h3><span class="wk">W18</span></div>
   <p>分割项目实战 + P2 验收：完整检测/分割项目、bad case 系统归因、P2 结业自测。</p>
   <div class="tags"><span class="tag warn">预习视图 · 待回填</span><span class="tag">自包含可离线</span></div>
 </a>
 <h2 id="g6">P3 · 序列建模 + Transformer <span style="font-size:13px;color:var(--ink2);font-weight:400">· 材料就绪 · 预习视图</span></h2>
 <div class="stage-desc">文字是有序的（cat≠tac），识别离不开序列：RNN / LSTM 门控（周19-20）、Attention / Transformer / ViT（周21-22）。<b>里程碑</b>＝看到 CRNN 的"CNN+RNN+CTC"能说出每部分作用，理解 Attention 的加权求和。</div>
-<a class="card" href="weekly-notes/week-19.html">
+<a class="card" href="weekly-html/week-19.html">
   <div class="top"><h3>第 19 周 · RNN 与序列直觉</h3><span class="wk">W19</span></div>
   <p>为什么序列建模（cat≠tac）、RNN 隐藏状态/时间步、BPTT 梯度消失——识别的顺序问题。</p>
   <div class="tags"><span class="tag warn">预习视图 · 待回填</span><span class="tag">自包含可离线</span></div>
 </a>
-<a class="card" href="weekly-notes/week-20.html">
+<a class="card" href="weekly-html/week-20.html">
   <div class="top"><h3>第 20 周 · LSTM 与门控机制</h3><span class="wk">W20</span></div>
   <p>LSTM 三门前（遗忘/输入/输出）+ 记忆高速路 C_t，解决长期依赖；门控直觉不需手推。</p>
   <div class="tags"><span class="tag warn">预习视图 · 待回填</span><span class="tag">自包含可离线</span></div>
 </a>
-<a class="card" href="weekly-notes/week-21.html">
+<a class="card" href="weekly-html/week-21.html">
   <div class="top"><h3>第 21 周 · Attention 注意力机制</h3><span class="wk">W21</span></div>
   <p>Attention = 可学加权求和：Q/K/V、softmax 权重、信息瓶颈、Seq2Seq+Attention。</p>
   <div class="tags"><span class="tag warn">预习视图 · 待回填</span><span class="tag">自包含可离线</span></div>
 </a>
-<a class="card" href="weekly-notes/week-22.html">
+<a class="card" href="weekly-html/week-22.html">
   <div class="top"><h3>第 22 周 · Transformer 与 ViT</h3><span class="wk">W22</span></div>
   <p>Transformer 自注意力+位置编码+多头、ViT 切 patch、CRNN/SVTR 结构图——P3 收官。</p>
   <div class="tags"><span class="tag warn">预习视图 · 待回填</span><span class="tag">自包含可离线</span></div>
 </a>
 <h2 id="g7">P4 · OCR 核心技术 <span style="font-size:13px;color:var(--ink2);font-weight:400">· 材料就绪 · 预习视图（重头戏）</span></h2>
 <div class="stage-desc">本计划的重头戏：文字检测 EAST / DBNet 可微二值化（周23-25）、文字识别 CRNN / ⭐CTC / SVTR（周26-28）、端到端 + 低质量鲁棒性（周29-30）。<b>里程碑</b>＝端到端跑通、能系统归因 bad case，达到 <b>L2 会调</b>。</div>
-<a class="card" href="weekly-notes/week-23.html">
+<a class="card" href="weekly-html/week-23.html">
   <div class="top"><h3>第 23 周 · 文字检测任务与 EAST</h3><span class="wk">W23</span></div>
   <p>文字检测任务特点（倾斜四边形/密集）、EAST 思路、四边形框后处理——OCR 核心开篇。</p>
   <div class="tags"><span class="tag warn">预习视图 · 待回填</span><span class="tag">自包含可离线</span></div>
 </a>
-<a class="card" href="weekly-notes/week-24.html">
+<a class="card" href="weekly-html/week-24.html">
   <div class="top"><h3>第 24 周 · DBNet 可微二值化</h3><span class="wk">W24</span></div>
   <p>DBNet 三分支（概率图/阈值图/二值图）、可微二值化 B=sigmoid(k(P−T))、端到端训练。</p>
   <div class="tags"><span class="tag warn">预习视图 · 待回填</span><span class="tag">自包含可离线</span></div>
 </a>
-<a class="card" href="weekly-notes/week-25.html">
+<a class="card" href="weekly-html/week-25.html">
   <div class="top"><h3>第 25 周 · 检测头微调与后处理调优</h3><span class="wk">W25</span></div>
   <p>检测头微调 + 后处理调优（阈值/膨胀/NMS/过滤）、小目标/密集专项、bad case 攻坚。</p>
   <div class="tags"><span class="tag warn">预习视图 · 待回填</span><span class="tag">自包含可离线</span></div>
 </a>
-<a class="card" href="weekly-notes/week-26.html">
+<a class="card" href="weekly-html/week-26.html">
   <div class="top"><h3>第 26 周 · CRNN 识别器结构</h3><span class="wk">W26</span></div>
   <p>CRNN = CNN 提列特征 + BiLSTM 序列 + CTC 对齐，经典识别 baseline，三段归因。</p>
   <div class="tags"><span class="tag warn">预习视图 · 待回填</span><span class="tag">自包含可离线</span></div>
 </a>
-<a class="card" href="weekly-notes/week-27.html">
+<a class="card" href="weekly-html/week-27.html">
   <div class="top"><h3>第 27 周 · CTC Loss 理解</h3><span class="wk">W27</span></div>
   <p>⭐最难：对齐问题、blank、collapse、所有合法路径概率和、贪心解码——理解原理不手推。</p>
   <div class="tags"><span class="tag warn">预习视图 · 待回填</span><span class="tag">自包含可离线</span></div>
 </a>
-<a class="card" href="weekly-notes/week-28.html">
+<a class="card" href="weekly-html/week-28.html">
   <div class="top"><h3>第 28 周 · SVTR 与注意力解码</h3><span class="wk">W28</span></div>
   <p>SVTR（ViT 思路识别器）、注意力解码 vs CTC、识别 bad case 归因、够用即可护栏。</p>
   <div class="tags"><span class="tag warn">预习视图 · 待回填</span><span class="tag">自包含可离线</span></div>
 </a>
-<a class="card" href="weekly-notes/week-29.html">
+<a class="card" href="weekly-html/week-29.html">
   <div class="top"><h3>第 29 周 · 端到端 OCR 流水线</h3><span class="wk">W29</span></div>
   <p>端到端六步（预处理→检测→裁剪→识别→后处理→输出）、分步可视化、bad case 系统归因。</p>
   <div class="tags"><span class="tag warn">预习视图 · 待回填</span><span class="tag">自包含可离线</span></div>
 </a>
-<a class="card" href="weekly-notes/week-30.html">
+<a class="card" href="weekly-html/week-30.html">
   <div class="top"><h3>第 30 周 · 低质量鲁棒性与 P4 验收</h3><span class="wk">W30</span></div>
   <p>低质量鲁棒性：OpenCV 预处理 + 鲁棒增强 + 困难样本挖掘，P4 验收（L2 会调）。</p>
   <div class="tags"><span class="tag warn">预习视图 · 待回填</span><span class="tag">自包含可离线</span></div>
 </a>
 <h2 id="g8">P5 · 工程化落地 <span style="font-size:13px;color:var(--ink2);font-weight:400">· 材料就绪 · 预习视图</span></h2>
 <div class="stage-desc">发挥工程优势的护城河：业务微调 + 数据工程、ONNX / TensorRT 量化、FastAPI 封装 + Docker（周31-35），最后整理成完整项目（周36）。<b>里程碑</b>＝可讲清每处技术选择的端到端 OCR 项目，达到 <b>L2-L3</b>。</div>
-<a class="card" href="weekly-notes/week-31.html">
+<a class="card" href="weekly-html/week-31.html">
   <div class="top"><h3>第 31 周 · 业务微调与数据工程</h3><span class="wk">W31</span></div>
   <p>数据工程（清洗/去重/标注评估）+ 业务微调（检测头/识别头/字典）+ bad case 攻坚。</p>
   <div class="tags"><span class="tag warn">预习视图 · 待回填</span><span class="tag">自包含可离线</span></div>
 </a>
-<a class="card" href="weekly-notes/week-32.html">
+<a class="card" href="weekly-html/week-32.html">
   <div class="top"><h3>第 32 周 · ONNX 导出与推理</h3><span class="wk">W32</span></div>
   <p>PaddleOCR→ONNX 导出、ONNXRuntime 推理、前后处理对齐（头号坑）、精度/速度 benchmark。</p>
   <div class="tags"><span class="tag warn">预习视图 · 待回填</span><span class="tag">自包含可离线</span></div>
 </a>
-<a class="card" href="weekly-notes/week-33.html">
+<a class="card" href="weekly-html/week-33.html">
   <div class="top"><h3>第 33 周 · TensorRT 与量化</h3><span class="wk">W33</span></div>
   <p>TensorRT + FP16/INT8 量化、校准集、精度-速度权衡——量化坑多。</p>
   <div class="tags"><span class="tag warn">预习视图 · 待回填</span><span class="tag">自包含可离线</span></div>
 </a>
-<a class="card" href="weekly-notes/week-34.html">
+<a class="card" href="weekly-html/week-34.html">
   <div class="top"><h3>第 34 周 · API 封装（REST 服务）</h3><span class="wk">W34</span></div>
   <p>FastAPI 封装推理服务：接口设计、模型单例、并发、错误处理、健康检查、Swagger。</p>
   <div class="tags"><span class="tag warn">预习视图 · 待回填</span><span class="tag">自包含可离线</span></div>
 </a>
-<a class="card" href="weekly-notes/week-35.html">
+<a class="card" href="weekly-html/week-35.html">
   <div class="top"><h3>第 35 周 · Docker 容器化</h3><span class="wk">W35</span></div>
   <p>Docker 容器化：Dockerfile、镜像构建、模型卷挂载、GPU 支持、compose 一键部署。</p>
   <div class="tags"><span class="tag warn">预习视图 · 待回填</span><span class="tag">自包含可离线</span></div>
 </a>
-<a class="card" href="weekly-notes/week-36.html">
+<a class="card" href="weekly-html/week-36.html">
   <div class="top"><h3>第 36 周 · 完整项目整理与 L2-L3 验收</h3><span class="wk">W36</span></div>
   <p>完整项目整理 + L1-L4 自评 + bad case 终极归因 + 达到 L2-L3——整条路线收官。</p>
   <div class="tags"><span class="tag warn">预习视图 · 待回填</span><span class="tag">自包含可离线</span></div>
@@ -281,7 +281,7 @@ code{font-family:'SFMono-Regular',Consolas,monospace;font-size:.9em;background:v
   <p>本地 MNIST 真实训练 softmax 回归：输入样本、权重模板（W 每列 reshape 28×28）、单图概率演化、loss/acc 曲线、混淆矩阵。</p>
   <div class="tags"><span class="tag ok">真实训练 test 90.3%</span><span class="tag">自包含离线可开</span></div>
 </a>
-<div class="note"><b>真相源在 MD</b>　所有知识点、公式、结论都在 <code>weekly/week-NN/notes.md</code> 维护（单一可维护版本）。本目录 HTML 由 AI 从 MD <b>派生</b>，不手工维护两份；MD 变更后按 <a href="weekly-notes/README.md" style="color:var(--accent)">weekly-notes/README.md</a> 规则重新生成。一句话：<b>HTML 是更好的练习载体，Markdown 是更好的知识载体</b>。</div>
+<div class="note"><b>真相源在 MD</b>　所有知识点、公式、结论都在 <code>weekly/week-NN/notes.md</code> 维护（单一可维护版本）。本目录 HTML 由 AI 从 MD <b>派生</b>，不手工维护两份；MD 变更后按 <a href="weekly-html/README.md" style="color:var(--accent)">weekly-html/README.md</a> 规则重新生成。一句话：<b>HTML 是更好的练习载体，Markdown 是更好的知识载体</b>。</div>
 <div class="foot">CV 学习笔记 · 36 周全自包含 HTML（无外部依赖、可离线打开、可单独拷走）· 主题随系统深浅色自动切换 · 由 weekly/_gen/build_index.py 从真相源生成</div>
 </main>
 </div></body></html>

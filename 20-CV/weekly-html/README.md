@@ -1,4 +1,4 @@
-# weekly-notes/ · 交互式练习页（派生视图，非第二份笔记）
+# weekly-html/ · 交互式练习页（派生视图，非第二份笔记）
 
 ## 一句话原则
 
@@ -12,7 +12,7 @@ weekly/week-0X/notes.md   （真相源：所有知识点/公式/结论只在这�
         │
         │  AI 按需派生（只挑「需要反复练」的主题）
         ▼
-weekly-notes/week-0X/index.html  （派生视图：交互练习页，可随时从 MD 重新生成；总入口 index.html 带阶段目录）
+weekly-html/week-0X/index.html  （派生视图：交互练习页，可随时从 MD 重新生成；总入口 index.html 带阶段目录）
 ```
 
 - **MD 作真相源**：所有知识点、公式、结论先用 MD 记录，保持单一可维护版本。
@@ -75,7 +75,7 @@ python build_index.py      # 从真相源重生成根 index.html 总入口（带
 
 当 `weekly/week-0X/notes.md` 修改后，对 AI 说：
 
-> 按 `weekly-notes/README.md` 的规则，从 `weekly/week-0X/notes.md` 重新生成 `weekly-notes/week-0X/index.html` 练习页。
+> 按 `weekly-html/README.md` 的规则，从 `weekly/week-0X/notes.md` 重新生成 `weekly-html/week-0X/index.html` 练习页。
 
 AI 执行要点：
 1. **只读 MD 真相源**（必要时含该周附属笔记），不读取旧 HTML 作为内容来源。

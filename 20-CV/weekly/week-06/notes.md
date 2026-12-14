@@ -1,7 +1,7 @@
 # 第 6 周笔记（P1-B 下 · 完整 pipeline + 里程碑）
 
-> 📄 **派生练习视图**：[`weekly-notes/week-06.html`](../../weekly-notes/week-06.html) —— 由本 MD 派生的完整网页版，含过拟合曲线交互（可拖 train/val gap）、dropout 机制演示、train/val/test 分工、state_dict 保存加载，离线可开。
-> **本 MD 是真相源**：所有知识点以这里为准；网页是派生视图，内容变更后按 `weekly-notes/README.md` 规则重新生成，不手工双份维护。
+> 📄 **派生练习视图**：[`weekly-html/week-06.html`](../../weekly-html/week-06.html) —— 由本 MD 派生的完整网页版，含过拟合曲线交互（可拖 train/val gap）、dropout 机制演示、train/val/test 分工、state_dict 保存加载，离线可开。
+> **本 MD 是真相源**：所有知识点以这里为准；网页是派生视图，内容变更后按 `weekly-html/README.md` 规则重新生成，不手工双份维护。
 >
 > ⚠️ **数字口径**：曲线/罚分等会随演示变的数字由派生视图 JS 实时算出，**不在这里固化**。个人实测准确率留占位，学到时回填。
 
