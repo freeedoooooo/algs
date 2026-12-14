@@ -170,11 +170,16 @@ def build():
             + f'<div class="stage-desc">{desc}</div>\n'
             + '\n'.join(card(n, tone) for n in nums)
         )
-    toc_items.append('<a href="#gextra"><span class="t-code">附</span><span class="t-name">衍生可视化</span><span class="t-wk">MNIST</span></a>')
+    toc_items.append('<a href="#gextra"><span class="t-code">附</span><span class="t-name">衍生可视化</span><span class="t-wk">2 项</span></a>')
     sections='\n'.join(section_parts)
     # mnist-viz 作为衍生加到最后
     sections += '''
-<h2 id="gextra">衍生 · 真实数据可视化</h2>
+<h2 id="gextra">衍生 · 专题可视化</h2>
+<a class="card" href="relu-viz/index.html">
+  <div class="top"><h3>ReLU 非线性 · 从一处折到弯曲边界</h3><span class="wk">W04 衍生</span></div>
+  <p>七个交互实验：环形分布为何直线切不开、ReLU 闸门、一处折即非线性、三个 ReLU 叠加成山峰、逐点相加切片、用真实 ReLU 加权和逼近具体函数（公式实时显示）、为什么选 ReLU。</p>
+  <div class="tags"><span class="tag ok">分量三色+三线型区分</span><span class="tag">自包含离线可开</span></div>
+</a>
 <a class="card" href="mnist-viz/index.html">
   <div class="top"><h3>MNIST 训练 · 五个可视化视角</h3><span class="wk">P1-A 衍生</span></div>
   <p>本地 MNIST 真实训练 softmax 回归：输入样本、权重模板（W 每列 reshape 28×28）、单图概率演化、loss/acc 曲线、混淆矩阵。</p>
