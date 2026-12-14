@@ -1,5 +1,5 @@
 """
-【导读】week-04 动手 1/1（P1-A 毕业作品）· 一个文件贯穿模块 A-D · 核心练习：TODO 自己填
+【导读】week-04 动手 1/1（P1-A 毕业作品）· 一个文件贯穿模块 A-D · 已补全实现 + 逐行教学注释
 TODO 对照：1-3 初始化/激活/前向=模块 B（Day 2）｜4 交叉熵=模块 B/C｜5 backward=模块 C（Day 3，⭐最难）
           6 训练循环=模块 D（Day 4）｜7 评估=周末达标
 先修：week-03 两个练习（softmax+交叉熵梯度结论这里复用）｜后续：week-05 b_ex_pytorch_fundamentals.py
@@ -8,20 +8,23 @@ TODO 对照：1-3 初始化/激活/前向=模块 B（Day 2）｜4 交叉熵=模�
 
 第4周练习（P1-A 毕业作品）· 纯 numpy 手写 2 层神经网络训练 MNIST
 
-⚠️⚠️ 学习规则（本周最重要，请遵守）：
-    1. backward() 必须自己写，一个字都别抄 week-04/README.md 模块C 的代码
-       ——那是"标准答案"，抄了本周价值归零。
-    2. 先跑通 forward，再攻 backward，最后组装 train。top-down，别死磕推导。
-    3. 卡住超过 2 小时：看 README 模块C / d2l 4.8 / 鱼书第5章。
-    4. 达标：测试集准确率 ≥95%，且能对着 backward() 逐行讲清每步在算什么。
+【状态】代码已补全（用户 12-14 要求），每个 TODO 的实现都附教学注释解释"为什么这样写"。
+        认真学的话：先自己遮住实现写一遍，再对照注释；backward() 能逐行讲清仍是验收核心。
+        逐行精讲见 notes.md「反向传播逐行精讲」一节，README 模块 C 有精简版答案。
 
 结构：784 → 128(隐藏层, ReLU) → 10(输出层, softmax)，交叉熵损失。
 参考：d2l 第4章 https://zh.d2l.ai/chapter_multilayer-perceptrons/index.html
 """
 import numpy as np
+import os
 
 # ===== 数据与工具（boilerplate，已替你写好，不是本周学习重点）=====
-def load_mnist(data_root='./data'):
+def load_mnist(data_root=None):
+    """加载 MNIST。默认指向项目根 data/（绝对路径，与当前工作目录无关），
+    避免在不同周目录下执行时重复下载到各自的 ./data。"""
+    if data_root is None:
+        # 本文件在 <项目根>/weekly/week-04/，上两级就是项目根
+        data_root = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', 'data'))
     from torchvision import datasets, transforms
     tf = transforms.Compose([transforms.ToTensor()])
     tr = datasets.MNIST(root=data_root, train=True, download=True, transform=tf)
@@ -53,53 +56,81 @@ np.random.seed(0)
 
 
 # ---- TODO 1: 初始化参数（He 初始化，配 ReLU）----
-# W1:(784,128) 用 randn * sqrt(2/784)；b1:(1,128) 用 0
-# W2:(128,10)  用 randn * sqrt(2/10)； b2:(1,10)  用 0
-W1 = b1 = W2 = b2 = None
+# 为什么 He 初始化是 sqrt(2/fan_in)？
+#   ReLU 会砍掉约一半神经元（负值归零），为让下一层的方差不逐层缩小，
+#   权重方差要放大到 2/fan_in（普通 tanh/sigmoid 用 1/fan_in 的 Xavier）。
+#   标准差就是 sqrt(2/fan_in)。b 初始化为 0 是常规做法（对称性由 W 打破）。
+W1 = np.random.randn(N_IN, N_HID) * np.sqrt(2.0 / N_IN)   # (784,128)
+b1 = np.zeros((1, N_HID))                                  # (1,128)
+W2 = np.random.randn(N_HID, N_OUT) * np.sqrt(2.0 / N_HID)  # (128,10)
+b2 = np.zeros((1, N_OUT))                                  # (1,10)
 
 
 # ---- TODO 2: 激活函数 ----
 def relu(z):
-    """ReLU = max(0, z)。"""
-    raise NotImplementedError
+    """ReLU = max(0, z)。逐元素，负数归零、正数原样通过。
+    它给网络带来非线性：没有它，两层线性会塌成 x@(W1@W2) 单层。"""
+    return np.maximum(0, z)
 
 def softmax(z):
-    """数值稳定：先减每行最大值再 exp，然后除以每行和。"""
-    raise NotImplementedError
+    """数值稳定：先减每行最大值再 exp，然后除以每行和。
+    减最大值不改变结果（分子分母同除一个常数），但避免 exp(大数) 溢出为 inf。
+    axis=-1 表示对每行（每个样本的 10 个类别）做归一化。"""
+    z_shift = z - z.max(axis=1, keepdims=True)
+    e = np.exp(z_shift)
+    return e / e.sum(axis=1, keepdims=True)
 
 
 # ---- TODO 3: 前向传播 ----
 def forward(X):
     """
-    Z1 = X @ W1 + b1      (N,128)
+    Z1 = X @ W1 + b1      (N,128)   ← b1 是 (1,128)，靠 numpy 广播加到每一行
     A1 = relu(Z1)         (N,128)
     Z2 = A1 @ W2 + b2     (N,10)
-    A2 = softmax(Z2)      (N,10)  每行是类别概率
-    返回 Z1, A1, Z2, A2（反向传播要用到这些中间量）
+    A2 = softmax(Z2)      (N,10)   每行是类别概率（和为 1）
+    返回 Z1, A1, Z2, A2 —— 反向传播要用到这些中间量，所以必须都返回，不能只返回 A2。
     """
-    raise NotImplementedError
+    Z1 = X @ W1 + b1
+    A1 = relu(Z1)
+    Z2 = A1 @ W2 + b2
+    A2 = softmax(Z2)
+    return Z1, A1, Z2, A2
 
 
 # ---- TODO 4: 交叉熵损失 ----
 def cross_entropy(probs, Y_oh):
-    """= -sum(Y_oh * log(probs + 1e-12)) / N。"""
-    raise NotImplementedError
+    """= -sum(Y_oh * log(probs + 1e-12)) / N。
+    Y_oh 是 one-hot：每行只有正确类那格是 1，相乘后等于挑出正确类的概率取 −log。
+    加 1e-12 防止 log(0) 得 inf；除 N 是对样本数取平均。"""
+    return -np.sum(Y_oh * np.log(probs + 1e-12)) / len(probs)
 
 
-# ---- TODO 5: 反向传播 ⭐本周最难、最值钱，自己写！----
+# ---- TODO 5: 反向传播 ⭐本周最难、最值钱 ----
 def backward(X, Y_oh, Z1, A1, Z2, A2):
     """
-    逐层往回算梯度，用链式法则。shape 提示（务必核对）：
-      dZ2 = ?            (N,10)   ← 你在第3周已推过 softmax+交叉熵的输出层梯度，复用那个结论
-      dW2 = ?            (128,10) ← 权重梯度 = 上层激活的转置 @ 本层输入梯度
-      db2 = ?            (1,10)
-      dA1 = ?            (N,128)  ← 从 dZ2 传回：dZ2 @ W2.T
-      dZ1 = ?            (N,128)  ← 乘上 ReLU 的导数（想想 ReLU 在正/负区间的导数各是多少）
-      dW1 = ?            (784,128)
-      db1 = ?            (1,128)
-    返回 dW1, db1, dW2, db2
+    逐层往回算梯度，用链式法则。核心直觉（3Blue1Brown 的"愿望"）：
+      dZ2 是输出层"希望每个类分数怎么变"，dZ1 是隐藏层"希望每个特征怎么变"。
+      softmax+交叉熵的精妙之处：dZ2 = A2 - Y_oh，概率减真值，干净得惊人。
     """
-    raise NotImplementedError
+    N = len(X)
+    # ① 输出层梯度：softmax+交叉熵的组合结论。
+    #    正确类：A2−1 < 0（希望升高）；错误类：A2−0 > 0（希望压低）。
+    #    除 N 是因为 loss 除了 N，梯度要对应平均。
+    dZ2 = (A2 - Y_oh) / N                          # (N,10)
+    # ② W2 的梯度：谁的激活贡献了这个错误？用 A1 的转置乘回去。
+    #    (128,N) @ (N,10) = (128,10)，正好匹配 W2 的形状。
+    dW2 = A1.T @ dZ2                               # (128,10)
+    # ③ b2 的梯度：偏置对每个样本都一样，把 batch 维度求和合并。
+    db2 = dZ2.sum(axis=0, keepdims=True)           # (1,10)
+    # ④ 把责任传回隐藏层：按 W2 的权重分配回去（注意用 W2.T 转置对齐维度）。
+    dA1 = dZ2 @ W2.T                               # (N,128)
+    # ⑤ 乘 ReLU 的导数闸门：Z1>0 处导数是 1（放行），Z1<=0 处是 0（截断）。
+    #    这一步就是"被 ReLU 关掉的神经元不背锅"。
+    dZ1 = dA1 * (Z1 > 0)                           # (N,128)
+    # ⑥⑦ 同 ②③：输入 X 的转置乘 dZ1 得 W1 梯度；偏置按 batch 求和。
+    dW1 = X.T @ dZ1                                # (784,128)
+    db1 = dZ1.sum(axis=0, keepdims=True)           # (1,128)
+    return dW1, db1, dW2, db2
 
 
 # ---- TODO 6: 训练循环（minibatch）----
@@ -108,17 +139,32 @@ def train(X, y, epochs=5, batch_size=128, lr=LR):
     Y_oh = one_hot(y); N = len(X)
     losses, accs = [], []
     for ep in range(epochs):
-        # 6a. idx = np.random.permutation(N) 打乱
-        # 6b. 按 batch_size 切片，前向 → 反向 → 更新四个参数
-        # 6c. 每轮末：全量前向算 loss 和 acc，存起来并打印
-        raise NotImplementedError
+        # 6a. 每个 epoch 打乱顺序，避免 batch 组成固定带来的偏差
+        idx = np.random.permutation(N)
+        # 6b. 按 batch_size 切片：前向 → 反向 → 梯度下降更新
+        for start in range(0, N, batch_size):
+            bidx = idx[start:start + batch_size]
+            Xb, Yb = X[bidx], Y_oh[bidx]
+            Z1, A1, Z2, A2 = forward(Xb)           # 前向：留下中间量给反向
+            dW1, db1, dW2, db2 = backward(Xb, Yb, Z1, A1, Z2, A2)
+            # 沿负梯度方向更新（梯度指向 loss 增大方向，所以要减）
+            W1 -= lr * dW1; b1 -= lr * db1
+            W2 -= lr * dW2; b2 -= lr * db2
+        # 6c. 每轮末在全量数据上评估（不是只看当前 batch），记录曲线
+        _, _, _, A2_full = forward(X)
+        loss = cross_entropy(A2_full, Y_oh)
+        acc = (A2_full.argmax(axis=1) == y).mean()
+        losses.append(loss); accs.append(acc)
+        print(f'epoch {ep+1}/{epochs}  loss {loss:.4f}  acc {acc:.4f}')
     return losses, accs
 
 
 # ---- TODO 7: 测试集评估（达标看这里，别只看训练集）----
 def evaluate(X, y):
-    """返回测试集准确率：forward(X)[3].argmax(axis=1) == y 的比例。"""
-    raise NotImplementedError
+    """返回测试集准确率：forward(X)[3].argmax(axis=1) == y 的比例。
+    注意 argmax 只在预测/评估时用，训练全程用的是完整概率分布。"""
+    A2 = forward(X)[3]                             # 第 4 个返回量才是 A2
+    return (A2.argmax(axis=1) == y).mean()
 
 
 if __name__ == '__main__':

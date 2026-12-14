@@ -8,6 +8,11 @@
 import numpy as np
 
 
+# 数据统一放项目根 data/（基于 __file__ 定位，与当前工作目录无关）；
+# 本文件在 <项目根>/weekly/week-NN/，上两级即项目根。
+import os as _os
+DATA_ROOT = _os.path.abspath(_os.path.join(_os.path.dirname(__file__), '..', '..', 'data'))
+
 def make_regression_data(n=100, seed=0):
     """造线性回归数据：y = 2x + 1 + 噪声。返回 X(n,1), y(n,1)。"""
     np.random.seed(seed)
@@ -16,7 +21,7 @@ def make_regression_data(n=100, seed=0):
     return X, y
 
 
-def load_mnist(flatten=True, data_root='./data'):
+def load_mnist(flatten=True, data_root=DATA_ROOT):
     """下载并返回 MNIST。flatten=True 时展平成 (N,784) 并归一化到 0-1。
     返回：X_train, y_train, X_test, y_test
     """

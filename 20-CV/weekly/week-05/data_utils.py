@@ -8,7 +8,12 @@
 import numpy as np
 
 
-def load_fashion_mnist(flatten=True, data_root='./data'):
+# 数据统一放项目根 data/（基于 __file__ 定位，与当前工作目录无关）；
+# 本文件在 <项目根>/weekly/week-NN/，上两级即项目根。
+import os as _os
+DATA_ROOT = _os.path.abspath(_os.path.join(_os.path.dirname(__file__), '..', '..', 'data'))
+
+def load_fashion_mnist(flatten=True, data_root=DATA_ROOT):
     """下载并返回 FashionMNIST。flatten=True 时展平成 (N,784) 喂给 MLP。
     返回：X_train, y_train, X_test, y_test
     """

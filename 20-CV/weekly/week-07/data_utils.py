@@ -9,7 +9,12 @@ import numpy as np
 import matplotlib.pyplot as plt
 
 
-def load_sample_image(data_root='./data', idx=0):
+# 数据统一放项目根 data/（基于 __file__ 定位，与当前工作目录无关）；
+# 本文件在 <项目根>/weekly/week-NN/，上两级即项目根。
+import os as _os
+DATA_ROOT = _os.path.abspath(_os.path.join(_os.path.dirname(__file__), '..', '..', 'data'))
+
+def load_sample_image(data_root=DATA_ROOT, idx=0):
     """从 FashionMNIST 抽一张图，返回 (H, W) 的 0-1 float 灰度图。"""
     from torchvision import datasets, transforms
     tf = transforms.Compose([transforms.ToTensor()])

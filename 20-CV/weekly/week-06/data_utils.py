@@ -11,7 +11,12 @@ import torch
 from torch.utils.data import TensorDataset, DataLoader, random_split
 
 
-def load_fashion_mnist(flatten=True, data_root='./data'):
+# 数据统一放项目根 data/（基于 __file__ 定位，与当前工作目录无关）；
+# 本文件在 <项目根>/weekly/week-NN/，上两级即项目根。
+import os as _os
+DATA_ROOT = _os.path.abspath(_os.path.join(_os.path.dirname(__file__), '..', '..', 'data'))
+
+def load_fashion_mnist(flatten=True, data_root=DATA_ROOT):
     """下载并返回 FashionMNIST（展平版，喂 MLP）。"""
     from torchvision import datasets, transforms
     tf = transforms.Compose([transforms.ToTensor()])
