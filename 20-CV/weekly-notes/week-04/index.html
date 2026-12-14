@@ -114,7 +114,7 @@ summary{cursor:pointer;font-weight:600;color:var(--accent)}
 <div class="card" style="border-left:3px solid var(--warn);border-radius:0 12px 12px 0">
   <b style="font-size:16px">第一次学？按这条路线看（点标题直接跳）</b>
   <ol style="margin:10px 0 0;padding-left:22px;line-height:1.9">
-    <li><a href="#map" style="color:var(--accent);text-decoration:none">01 全局地图</a>　先看那张六站图，建立"前向答题、反向追责"的整体印象</li>
+    <li><a href="#map" style="color:var(--accent);text-decoration:none">01 全局地图</a>　先看那张全链路图（前向4步+反向4步），建立"前向答题、反向追责"的整体印象</li>
     <li><a href="#fwd" style="color:var(--accent);text-decoration:none">03 前向四步</a>　点按钮，看数据怎么从 784 变成 10 个概率</li>
     <li><a href="#gate" style="color:var(--accent);text-decoration:none">05 ReLU 闸门</a>　拖滑块，负数关、正数放行（你已经会的）</li>
     <li><a href="#shape" style="color:var(--accent);text-decoration:none">02 shape 流转</a>　现在再看这张表，每个梯度为什么是那个形状就顺了</li>
@@ -126,7 +126,7 @@ summary{cursor:pointer;font-weight:600;color:var(--accent)}
 <h2 id="map"><span class="num">01</span>全局地图：两层网络的前向与反向</h2>
 <p class="lead">前向（上半）把数据从 784 维算成 10 个概率；反向（下半）从 loss 出发把"责任"逐层往回传。反向每一层都重复同一个模式：<b>乘 Wᵀ 送回上层 + 乘激活导数过闸门</b>。</p>
 <div class="figure">
-<svg viewBox="0 0 680 430" role="img" aria-label="两层网络前向反向六站图">
+<svg viewBox="0 0 680 430" role="img" aria-label="两层网络前向四步反向四步全链路图">
   <defs><marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round"/></marker></defs>
   <text x="24" y="26" fill="var(--accent)" font-size="13" font-weight="700">前向（答题）</text>
   <g><rect x="24" y="36" width="150" height="54" rx="10" fill="var(--accent-bg)" stroke="var(--accent)"/>
@@ -144,35 +144,38 @@ summary{cursor:pointer;font-weight:600;color:var(--accent)}
   <g><rect x="582" y="36" width="74" height="54" rx="10" fill="var(--card)" stroke="var(--line)"/>
     <text x="619" y="58" fill="var(--ink)" font-size="13" font-weight="600" text-anchor="middle">④ softmax</text>
     <text x="619" y="78" fill="var(--ink2)" font-size="11" text-anchor="middle">A2</text></g>
-  <line x1="340" y1="92" x2="340" y2="150" stroke="var(--ink2)" marker-end="url(#ar)"/>
+  <path d="M619 90 L619 118 L526 118 L526 156" fill="none" stroke="var(--ink2)" stroke-width="1.5" marker-end="url(#ar)"/>
+  <text x="526" y="112" fill="var(--ink2)" font-size="11" text-anchor="middle">A2 打分 → 追责</text>
   <text x="24" y="146" fill="var(--warn)" font-size="13" font-weight="700">反向（追责）← 本周最值钱</text>
   <g><rect x="396" y="158" width="260" height="50" rx="10" fill="var(--warn-bg)" stroke="var(--warn)"/>
     <text x="526" y="180" fill="var(--ink)" font-size="13" font-weight="600" text-anchor="middle">⑤ dZ2 = (A2−Y)/N　→　dW2 = A1ᵀ@dZ2</text>
     <text x="526" y="198" fill="var(--ink2)" font-size="11" text-anchor="middle">输出层责任（复用 week-03 结论）+ 就地更新 W2</text></g>
   <line x1="396" y1="183" x2="364" y2="183" stroke="var(--ink2)" marker-end="url(#ar)"/>
   <g><rect x="182" y="158" width="180" height="50" rx="10" fill="var(--warn-bg)" stroke="var(--warn)"/>
-    <text x="272" y="180" fill="var(--ink)" font-size="13" font-weight="600" text-anchor="middle">dA1 = dZ2@W2ᵀ</text>
+    <text x="272" y="180" fill="var(--ink)" font-size="13" font-weight="600" text-anchor="middle">⑥ dA1 = dZ2@W2ᵀ</text>
     <text x="272" y="198" fill="var(--ink2)" font-size="11" text-anchor="middle">把责任送回隐藏层</text></g>
   <line x1="182" y1="183" x2="150" y2="183" stroke="var(--ink2)" marker-end="url(#ar)"/>
   <g><rect x="24" y="158" width="124" height="50" rx="10" fill="var(--warn-bg)" stroke="var(--warn)"/>
-    <text x="86" y="180" fill="var(--ink)" font-size="12" font-weight="600" text-anchor="middle">dZ1 = dA1·(Z1&gt;0)</text>
+    <text x="86" y="180" fill="var(--ink)" font-size="11" font-weight="600" text-anchor="middle">⑦ dZ1 = dA1·(Z1&gt;0)</text>
     <text x="86" y="198" fill="var(--ink2)" font-size="11" text-anchor="middle">ReLU 闸门</text></g>
   <line x1="86" y1="208" x2="86" y2="256" stroke="var(--ink2)" marker-end="url(#ar)"/>
   <g><rect x="24" y="258" width="200" height="50" rx="10" fill="var(--warn-bg)" stroke="var(--warn)"/>
-    <text x="124" y="280" fill="var(--ink)" font-size="13" font-weight="600" text-anchor="middle">⑥ dW1 = Xᵀ@dZ1</text>
+    <text x="124" y="280" fill="var(--ink)" font-size="13" font-weight="600" text-anchor="middle">⑧ dW1 = Xᵀ@dZ1</text>
     <text x="124" y="298" fill="var(--ink2)" font-size="11" text-anchor="middle">就地更新 W1</text></g>
+  <line x1="224" y1="283" x2="262" y2="283" stroke="var(--ink2)" marker-end="url(#ar)"/>
   <g><rect x="264" y="258" width="392" height="50" rx="10" fill="var(--code)" stroke="var(--line)"/>
-    <text x="460" y="280" fill="var(--ink)" font-size="13" font-weight="600" text-anchor="middle">更新：W −= lr·dW，b −= lr·db（四个参数各拧各的）</text>
-    <text x="460" y="298" fill="var(--ink2)" font-size="12" text-anchor="middle">负梯度方向 = loss 下降最快方向</text></g>
+    <text x="460" y="278" fill="var(--ink)" font-size="13" font-weight="600" text-anchor="middle">更新：W −= lr·dW，b −= lr·db（四个参数各拧各的）</text>
+    <text x="460" y="297" fill="var(--ink2)" font-size="11" text-anchor="middle">db2 = ΣdZ2 (1,10)、db1 = ΣdZ1 (1,128) ← dZ 逐列求和</text></g>
+  <text x="264" y="325" fill="var(--ink2)" font-size="11">负梯度方向 = loss 下降最快方向</text>
   <text x="24" y="345" fill="var(--ink2)" font-size="13">主线：答题 → 打分 → 追责 → 拧旋钮，循环往复。反向只做两件事：送责任、过闸门。</text>
   <text x="24" y="372" fill="var(--ink2)" font-size="13">多一层 = 多一次"Wᵀ 送回 + 激活闸门"；层数变了，规则不变。</text>
   <text x="24" y="408" fill="var(--accent)" font-size="14" font-weight="700">下方交互用一个迷你的 4→3→2 网络，把所有矩阵真实算给你看。</text>
 </svg>
-<div class="cap">图 1 · 两层网络前向/反向六站图</div>
+<div class="cap">图 1 · 两层网络前向 4 步 + 反向 4 步全链路图</div>
 </div>
 
 <h2 id="shape"><span class="num">02</span>shape 流转：为什么每个梯度是那个形状</h2>
-<p class="lead">梯度必须和对应参数同形，才能 <code>W -= lr*dW</code>。记住矩阵乘法 <code>(a,b)@(b,c)=(a,c)</code>，中间维必须相等。下表用 mini 例子（N=2 样本、输入 4 维、隐藏 3、输出 2 类）核对——结构同 784→128→10，只是缩小到能看见。</p>
+<p class="lead">梯度必须和对应参数同形，才能 <code>W -= lr*dW</code>、<code>b -= lr*db</code>。记住矩阵乘法 <code>(a,b)@(b,c)=(a,c)</code>，中间维必须相等；<code>db</code> 是 dZ 逐列求和，形状等于偏置 b 的 <code>(1, 隐藏维)</code> / <code>(1, 类别数)</code>。下表用 mini 例子（N=2 样本、输入 4 维、隐藏 3、输出 2 类）核对——结构同 784→128→10，只是缩小到能看见。</p>
 <table>
 <tr><th>量</th><th>公式</th><th>shape</th><th>说明</th></tr>
 <tr><td>X</td><td>输入 batch</td><td>(2, 4)</td><td>2 样本 × 4 特征</td></tr>
@@ -184,9 +187,11 @@ summary{cursor:pointer;font-weight:600;color:var(--accent)}
 <tr><td>A2</td><td>softmax(Z2)</td><td>(2, 2)</td><td>每行和=1</td></tr>
 <tr><td>dZ2</td><td>(A2−Y)/N</td><td>(2, 2)</td><td>与 A2 同形</td></tr>
 <tr><td>dW2</td><td>A1ᵀ@dZ2</td><td>(3, 2)</td><td><b>= W2 形状</b></td></tr>
+<tr><td>db2</td><td>dZ2 逐列求和</td><td>(1, 2)</td><td><b>= b2 形状</b>，更新 b2 用</td></tr>
 <tr><td>dA1</td><td>dZ2@W2ᵀ</td><td>(2, 3)</td><td>送回隐藏层</td></tr>
 <tr><td>dZ1</td><td>dA1·(Z1&gt;0)</td><td>(2, 3)</td><td>ReLU 闸门</td></tr>
 <tr><td>dW1</td><td>Xᵀ@dZ1</td><td>(4, 3)</td><td><b>= W1 形状</b></td></tr>
+<tr><td>db1</td><td>dZ1 逐列求和</td><td>(1, 3)</td><td><b>= b1 形状</b>，更新 b1 用</td></tr>
 </table>
 <div class="note ok"><b>自检口诀</b>：权重的梯度形状 = 权重自己的形状。想验证 <code>dW=Aᵀ@dZ</code>，就看 Aᵀ 的行数=权重输入维、dZ 的列数=权重输出维。shape 对不上，十有八九是转置写反了。</div>
 
@@ -237,6 +242,7 @@ summary{cursor:pointer;font-weight:600;color:var(--accent)}
 <details><summary>4. dA1 = dZ2@W2ᵀ 这一步 week-03 有吗？为什么？</summary><div class="mdesc">没有。week-03 只有一层，梯度直接落到 W。week-04 多了隐藏层，必须先把输出层的责任按 W2 分摊回隐藏层，才轮到算 W1 的梯度。</div></details>
 <details><summary>5. 没有 ReLU，两层网络等价于什么？</summary><div class="mdesc">X@W1@W2 = X@(W1@W2)，塌缩成单层线性模型，解决问题的能力不比 week-03 强。</div></details>
 <details><summary>6. 测试集低、训练集高，是什么问题？</summary><div class="mdesc">过拟合。week-03 第9概念已定义；本周达标即可，正则化（dropout/weight_decay）在 week-06 学。别用测试集调参。</div></details>
+<details><summary>7. 更新框里的 db 从哪来？db2 / db1 各是什么形状？</summary><div class="mdesc">db = dZ 逐列（沿样本维）求和：db2 = dZ2.sum(axis=0) 得 (1,10)，db1 = dZ1.sum(axis=0) 得 (1,128)——都与对应的 b 同形。直觉：偏置对全 batch 共享一个值，它的梯度就是把所有样本的责任累加（loss 里的 /N 已在 dZ 中除过，这里不再平均）。</div></details>
 </div>
 
 <h2 id="next"><span class="num">08</span>通向 week-05（PyTorch）</h2>
@@ -297,7 +303,8 @@ const bwSteps=[
   {n:'dA1 = dZ2@W2ᵀ',m:dA1,s:'(2, 3)',d:'把责任从输出层送回隐藏层：乘 W2 的转置。<b>这是 week-03 单层模型没有的新步骤</b>——多一层就多一次往回传。'},
   {n:'dZ1 = dA1·(Z1>0)',m:dZ1,s:'(2, 3)',d:'ReLU 闸门：Z1≤0 的位置梯度被抹成 0（上方 dA1 里有值、这里变 0）。没出力的神经元不背锅。'},
   {n:'dW1 = Xᵀ@dZ1',m:dW1,s:'(4, 3)',d:'W1 的梯度 = 输入转置 @ 隐藏层责任。形状 (4,3) 与 W1 相同。与 dW2 同款模式，只是输入换成 X。'},
-  {n:'db1 / db2 偏置梯度',m:db1,s:'(1, 3)',d:'偏置对每个样本共享，梯度就是沿样本维求和。db2 同理为 (1,2)。更新时 b−=lr·db。'},
+  {n:'db2 = dZ2 逐列求和',m:db2,s:'(1, 2)',d:'偏置 b2 对全 batch 共享，梯度 = dZ2 沿样本维求和（= b2 形状）。<b>这就是更新框里 b2−=lr·db2 的 db2 来源。</b>'},
+  {n:'db1 = dZ1 逐列求和',m:db1,s:'(1, 3)',d:'同理，b1 的梯度 = dZ1 沿样本维求和，形状 (1,3) = b1。<b>七个梯度齐了：dZ2/dW2/db2/dA1/dZ1/dW1/db1。</b>'},
 ];
 const bwBtns=document.getElementById('bwBtns'),bwView=document.getElementById('bwView');
 bwSteps.forEach((st,i)=>{const b=document.createElement('button');b.textContent=st.n.split('=')[0].trim();b.onclick=()=>showBw(i,b);bwBtns.appendChild(b);});
