@@ -65,6 +65,8 @@ python build_index.py      # 从真相源重生成 weekly-notes/index.html 总�
 
 另有 `mnist-viz/index.html`（MNIST 训练五视角，真实数据）——由 `mnist-viz/build_viz.py` 从本地 MNIST 真实训练导出 `viz_data.json`、`make_html.py` 内联成自包含页。重跑：先 build_viz.py 再 make_html.py（均用 paddle-cpu 环境）。真相源仍是 `weekly/week-03/data_utils.py` + 训练逻辑；这是"从数据派生可视化"的另一种形式。
 
+`softmax-viz/index.html`（softmax / sigmoid 分类输出层专题，从概念派生）——week-03 的附加专题，单文件自包含、0 外部依赖、离线可开。六个交互实验：互斥 vs 独立（为何 MNIST 用 softmax）、softmax 四步算术、one-hot 掩码、−log 罚分曲线（可拖 p）、梯度 dZ=probs−Y 正负（可换正确类/拖概率）、为什么配交叉熵不配 MSE（梯度强度曲线对比）。真相源是 `weekly/week-03/notes.md` + `notes_softmax_串讲.md`；所有概率/梯度/罚分由 JS 实时算、不写死（遵守数字一致性规则）。与 relu-viz / mnist-viz 并列，已在 `index.html`「衍生 · 专题可视化」区登记。
+
 `relu-viz/index.html`（ReLU 非线性专题，从概念派生）——week-04 的附加专题，单文件自包含、无外部依赖、离线可开。七个交互实验：环形分布为何直线切不开、ReLU 闸门、一处折即非线性、三个 ReLU 叠加成山峰（f1/f2/f3 用蓝实线/红长划虚线/琥珀点线三色三型区分）、逐点相加切片、用真实 ReLU 加权和逼近具体函数（选函数+拖折点数、系数=折点斜率跳变、公式实时显示）、为什么选 ReLU。真相源是 `weekly/week-04/notes.md`；所有曲线与系数由 JS 实时算、不写死（遵守数字一致性规则）。这是"从概念派生可视化"的形式，与 mnist-viz 的"从数据派生"并列，均已在 `index.html` 的「衍生 · 专题可视化」区登记。
 
 ## 重新生成流程（源变更时）

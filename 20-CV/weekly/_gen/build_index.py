@@ -170,11 +170,16 @@ def build():
             + f'<div class="stage-desc">{desc}</div>\n'
             + '\n'.join(card(n, tone) for n in nums)
         )
-    toc_items.append('<a href="#gextra"><span class="t-code">附</span><span class="t-name">衍生可视化</span><span class="t-wk">2 项</span></a>')
+    toc_items.append('<a href="#gextra"><span class="t-code">附</span><span class="t-name">衍生可视化</span><span class="t-wk">3 项</span></a>')
     sections='\n'.join(section_parts)
     # mnist-viz 作为衍生加到最后
     sections += '''
 <h2 id="gextra">衍生 · 专题可视化</h2>
+<a class="card" href="softmax-viz/index.html">
+  <div class="top"><h3>softmax / sigmoid · 分类输出层专题</h3><span class="wk">W03 衍生</span></div>
+  <p>六个交互实验：互斥 vs 独立、softmax 四步算术、one-hot 掩码、−log 罚分曲线、梯度 dZ=probs−Y 正负、为什么配交叉熵不配 MSE。</p>
+  <div class="tags"><span class="tag ok">数字实时算</span><span class="tag">自包含离线可开</span></div>
+</a>
 <a class="card" href="relu-viz/index.html">
   <div class="top"><h3>ReLU 非线性 · 从一处折到弯曲边界</h3><span class="wk">W04 衍生</span></div>
   <p>七个交互实验：环形分布为何直线切不开、ReLU 闸门、一处折即非线性、三个 ReLU 叠加成山峰、逐点相加切片、用真实 ReLU 加权和逼近具体函数（公式实时显示）、为什么选 ReLU。</p>

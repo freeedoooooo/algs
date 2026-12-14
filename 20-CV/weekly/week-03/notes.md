@@ -1,6 +1,7 @@
 # 第 3 周笔记（P1-A 上 · 直觉 + 数学 + 线性回归）
 
 > 📄 **派生练习视图**：[`weekly-notes/week-03/index.html`](../../weekly-notes/week-03/index.html) —— 由本 MD（含 `notes_softmax_串讲.md`）派生的完整网页版，含五站图 / one-hot×softmax 配对翻译器 / softmax 四步算术 / −log 罚分曲线（可拖动）/ dZ 正负号 / 九题自测，离线可开。
+> 🔬 **附加专题**：[`weekly-notes/softmax-viz/index.html`](../../weekly-notes/softmax-viz/index.html) —— softmax / sigmoid 分类输出层专题，六个交互实验（互斥 vs 独立 / 四步算术 / one-hot 掩码 / −log 罚分 / 梯度 dZ=probs−Y / 为何配交叉熵不配 MSE），从本 MD 派生。
 > **本 MD 是真相源**：所有知识点以这里为准；网页是派生视图，内容变更后按 `weekly-notes/README.md` 规则重新生成，不手工双份维护。
 >
 > ⏰ 时效性说明：第 38 行的环境安装说明已过期——现用环境是 `D:\miniforge3\envs\paddle-cpu`（torch 2.14.1 已装），旧 `paddle` 路径勿再用（详见网页版与文内 2026-12-11 回填）。

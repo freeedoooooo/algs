@@ -39,7 +39,7 @@ code{font-family:'SFMono-Regular',Consolas,monospace;font-size:.9em;background:v
   <h1>从 OCR 工具到完整 OCR 系统</h1>
   <div class="sub">全 36 周学习材料的网页阅读/练习视图，按阶段分组。每周一个自包含 HTML，双击离线可开。<b>知识以 MD 真相源为准</b>；week-03 为已实跑回填的完整笔记，week-04~36 为提前备好的预习视图（知识完整、实测留占位、演示数字 JS 实时算）。</div>
 </header>
-<aside class="toc"><div class="cap">阶段目录</div><nav><a href="#g0"><span class="t-code">P0</span><span class="t-name">OCR 起步</span><span class="t-wk">W1-2</span></a><a href="#g1"><span class="t-code">P1-A</span><span class="t-name">神经网络地基</span><span class="t-wk">W3-4</span></a><a href="#g2"><span class="t-code">P1-B</span><span class="t-name">PyTorch</span><span class="t-wk">W5-6</span></a><a href="#g3"><span class="t-code">P1-C</span><span class="t-name">CNN</span><span class="t-wk">W7-8</span></a><a href="#g4"><span class="t-code">P1-D/E</span><span class="t-name">分类实战 + 迁移</span><span class="t-wk">W9-12</span></a><a href="#g5"><span class="t-code">P2</span><span class="t-name">检测 + 分割</span><span class="t-wk">W13-18</span></a><a href="#g6"><span class="t-code">P3</span><span class="t-name">序列建模 + Transformer</span><span class="t-wk">W19-22</span></a><a href="#g7"><span class="t-code">P4</span><span class="t-name">OCR 核心技术</span><span class="t-wk">W23-30</span></a><a href="#g8"><span class="t-code">P5</span><span class="t-name">工程化落地</span><span class="t-wk">W31-36</span></a><a href="#gextra"><span class="t-code">附</span><span class="t-name">衍生可视化</span><span class="t-wk">2 项</span></a></nav></aside>
+<aside class="toc"><div class="cap">阶段目录</div><nav><a href="#g0"><span class="t-code">P0</span><span class="t-name">OCR 起步</span><span class="t-wk">W1-2</span></a><a href="#g1"><span class="t-code">P1-A</span><span class="t-name">神经网络地基</span><span class="t-wk">W3-4</span></a><a href="#g2"><span class="t-code">P1-B</span><span class="t-name">PyTorch</span><span class="t-wk">W5-6</span></a><a href="#g3"><span class="t-code">P1-C</span><span class="t-name">CNN</span><span class="t-wk">W7-8</span></a><a href="#g4"><span class="t-code">P1-D/E</span><span class="t-name">分类实战 + 迁移</span><span class="t-wk">W9-12</span></a><a href="#g5"><span class="t-code">P2</span><span class="t-name">检测 + 分割</span><span class="t-wk">W13-18</span></a><a href="#g6"><span class="t-code">P3</span><span class="t-name">序列建模 + Transformer</span><span class="t-wk">W19-22</span></a><a href="#g7"><span class="t-code">P4</span><span class="t-name">OCR 核心技术</span><span class="t-wk">W23-30</span></a><a href="#g8"><span class="t-code">P5</span><span class="t-name">工程化落地</span><span class="t-wk">W31-36</span></a><a href="#gextra"><span class="t-code">附</span><span class="t-name">衍生可视化</span><span class="t-wk">3 项</span></a></nav></aside>
 <main class="main">
 <div class="path"><svg viewBox="0 0 680 120" role="img" aria-label="学习路径">
 <defs><marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5"/></marker></defs>
@@ -261,6 +261,11 @@ code{font-family:'SFMono-Regular',Consolas,monospace;font-size:.9em;background:v
   <div class="tags"><span class="tag warn">预习视图 · 待回填</span><span class="tag">自包含可离线</span></div>
 </a>
 <h2 id="gextra">衍生 · 专题可视化</h2>
+<a class="card" href="softmax-viz/index.html">
+  <div class="top"><h3>softmax / sigmoid · 分类输出层专题</h3><span class="wk">W03 衍生</span></div>
+  <p>六个交互实验：互斥 vs 独立、softmax 四步算术、one-hot 掩码、−log 罚分曲线、梯度 dZ=probs−Y 正负、为什么配交叉熵不配 MSE。</p>
+  <div class="tags"><span class="tag ok">数字实时算</span><span class="tag">自包含离线可开</span></div>
+</a>
 <a class="card" href="relu-viz/index.html">
   <div class="top"><h3>ReLU 非线性 · 从一处折到弯曲边界</h3><span class="wk">W04 衍生</span></div>
   <p>七个交互实验：环形分布为何直线切不开、ReLU 闸门、一处折即非线性、三个 ReLU 叠加成山峰、逐点相加切片、用真实 ReLU 加权和逼近具体函数（公式实时显示）、为什么选 ReLU。</p>
