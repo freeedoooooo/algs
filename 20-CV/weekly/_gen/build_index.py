@@ -170,11 +170,16 @@ def build():
             + f'<div class="stage-desc">{desc}</div>\n'
             + '\n'.join(card(n, tone) for n in nums)
         )
-    toc_items.append('<a href="#gextra"><span class="t-code">附</span><span class="t-name">衍生可视化</span><span class="t-wk">3 项</span></a>')
+    toc_items.append('<a href="#gextra"><span class="t-code">附</span><span class="t-name">衍生可视化</span><span class="t-wk">4 项</span></a>')
     sections='\n'.join(section_parts)
     # mnist-viz 作为衍生加到最后
     sections += '''
 <h2 id="gextra">衍生 · 专题可视化</h2>
+<a class="card" href="mlp-train-viz/index.html">
+  <div class="top"><h3>MLP 训练 · 聚焦式全过程</h3><span class="wk">W04 衍生</span></div>
+  <p>真实 MNIST 训练 64→12→10（结构同构缩小版），五个可切换视图：输入像素板 / 单神经元逐项计算 / 10 类概率 / dZ 反向追责 / 训练曲线；共享轮次滑块，同一张图从瞎猜到答对。大图清晰、数字真实。</p>
+  <div class="tags"><span class="tag ok">真实训练导出</span><span class="tag">自包含离线可开</span></div>
+</a>
 <a class="card" href="softmax-viz/index.html">
   <div class="top"><h3>softmax / sigmoid · 分类输出层专题</h3><span class="wk">W03 衍生</span></div>
   <p>六个交互实验：互斥 vs 独立、softmax 四步算术、one-hot 掩码、−log 罚分曲线、梯度 dZ=probs−Y 正负、为什么配交叉熵不配 MSE。</p>
