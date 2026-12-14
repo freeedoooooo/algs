@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 """从真实 MNIST 训练 softmax 回归，导出可视化数据 + 生成自包含 HTML。
-运行：D:/miniforge3/envs/paddle-cpu/python.exe topics/mnist/build_viz.py
+运行：D:/miniforge3/envs/paddle-cpu/python.exe topics/02-mnist/build_viz.py
 数据真相源：weekly/week-03/data_utils.py 的 load_mnist（本地 data/MNIST）。
-产出：topics/mnist/mnist.html（自包含，离线可开，无外部依赖）。
+产出：topics/02-mnist/mnist.html（自包含，离线可开，无外部依赖）。
 """
 import os, sys, json, math
 import numpy as np

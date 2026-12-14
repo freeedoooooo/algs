@@ -52,7 +52,7 @@ weekly-html/week-0X.html  （派生视图：交互练习页，可随时从 MD �
 | `week-23~30.html` | `../weekly/week-23~30/notes.md` | P4（重头戏）：EAST、DBNet 可微二值化、检测微调、CRNN、⭐CTC（路径 collapse 步骤交互）、SVTR、端到端、鲁棒性 |
 | `week-31~36.html` | `../weekly/week-31~36/notes.md` | P5：数据工程、ONNX、TensorRT 量化、FastAPI、Docker、结业项目。含部署链路图 + 工程要点卡 + L1-L4 自评 |
 
-week-01/03 三页（含 `topics/mnist/mnist.html`）是**已实跑回填**的完整笔记；week-04~36 是**提前派生**的预习视图——知识讲解完整，但**实测准确率/个人理解留占位**（学到时回填），所有随演示变化的数字由 JS 实时算、不在正文写死（见「数字一致性规则」）。week-01/02 以流程图和表格辅助阅读即可。
+week-01/03 三页（含 `topics/02-mnist/mnist.html`）是**已实跑回填**的完整笔记；week-04~36 是**提前派生**的预习视图——知识讲解完整，但**实测准确率/个人理解留占位**（学到时回填），所有随演示变化的数字由 JS 实时算、不在正文写死（见「数字一致性规则」）。week-01/02 以流程图和表格辅助阅读即可。
 
 **全 36 周已一次性生成完毕**（2026-12-13）。week-09~36 的派生 HTML 由 `weekly/_gen/` 下的**数据驱动生成器**产出：各周差异化内容集中在 `data_p1de.py` / `data_p2.py` / `data_p3.py` / `data_p4.py` / `data_p5.py`，公共模板在 `common.py`。MD 变更后的重新生成流程：
 
@@ -63,13 +63,13 @@ python build_index.py      # 从真相源重生成根 index.html 总入口（带
 ```
 > week-04~08 为手工精修的单文件 HTML（交互更定制），不在生成器范围内；week-01~03 为已实跑笔记，均不纳入批量生成。
 
-另有 `topics/mnist/mnist.html`（MNIST 训练五视角，真实数据）——由 `topics/mnist/build_viz.py` 从本地 MNIST 真实训练导出 `viz_data.json`、`make_html.py` 内联成自包含页。重跑：先 build_viz.py 再 make_html.py（均用 paddle-cpu 环境）。真相源仍是 `weekly/week-03/data_utils.py` + 训练逻辑；这是"从数据派生可视化"的另一种形式。
+另有 `topics/02-mnist/mnist.html`（MNIST 训练五视角，真实数据）——由 `topics/02-mnist/build_viz.py` 从本地 MNIST 真实训练导出 `viz_data.json`、`make_html.py` 内联成自包含页。重跑：先 build_viz.py 再 make_html.py（均用 paddle-cpu 环境）。真相源仍是 `weekly/week-03/data_utils.py` + 训练逻辑；这是"从数据派生可视化"的另一种形式。
 
-`topics/mlp-train/mlp-train.html`（MLP 训练 · 聚焦式全过程）——week-04 的附加专题，由 `topics/mlp-train/build_data.py` 从本地 MNIST 真实训练 64→12→10 MLP（与 week-04 的 784→128→10 结构同构、公式同款，仅维度缩小）导出 `viz_data.json`，HTML 内联成单文件自包含页、0 外部依赖、离线可开。**聚焦式 2D 五视图**（一次只看清一件事）：① 8×8 输入像素板（格子放大可读数值）② 单隐藏神经元逐项计算（输入像素 + 权重模板 + Σ→ReLU 全展开）③ 10 类概率条（softmax 四步）④ dZ2/dZ1 反向追责（正负/推压）⑤ 总览训练曲线（正确类概率 + loss/acc）；共享轮次滑块，固定一张真实数字图（开局判错、训练后判对）。重跑：paddle-cpu 环境 `python topics/mlp-train/build_data.py` 后把新 JSON 内联进 HTML 的 `const DATA`（当前已内联）。注：早期做过等距 3D 版（mlp-3d-viz），因一屏塞太多看不清、像素网格投影错乱已删除，本页是取代方案。
+`topics/04-mlp-train/mlp-train.html`（MLP 训练 · 聚焦式全过程）——week-04 的附加专题，由 `topics/04-mlp-train/build_data.py` 从本地 MNIST 真实训练 64→12→10 MLP（与 week-04 的 784→128→10 结构同构、公式同款，仅维度缩小）导出 `viz_data.json`，HTML 内联成单文件自包含页、0 外部依赖、离线可开。**聚焦式 2D 五视图**（一次只看清一件事）：① 8×8 输入像素板（格子放大可读数值）② 单隐藏神经元逐项计算（输入像素 + 权重模板 + Σ→ReLU 全展开）③ 10 类概率条（softmax 四步）④ dZ2/dZ1 反向追责（正负/推压）⑤ 总览训练曲线（正确类概率 + loss/acc）；共享轮次滑块，固定一张真实数字图（开局判错、训练后判对）。重跑：paddle-cpu 环境 `python topics/04-mlp-train/build_data.py` 后把新 JSON 内联进 HTML 的 `const DATA`（当前已内联）。注：早期做过等距 3D 版（mlp-3d-viz），因一屏塞太多看不清、像素网格投影错乱已删除，本页是取代方案。
 
-`topics/softmax/softmax.html`（softmax / sigmoid 分类输出层专题，从概念派生）——week-03 的附加专题，单文件自包含、0 外部依赖、离线可开。六个交互实验：互斥 vs 独立（为何 MNIST 用 softmax）、softmax 四步算术、one-hot 掩码、−log 罚分曲线（可拖 p）、梯度 dZ=probs−Y 正负（可换正确类/拖概率）、为什么配交叉熵不配 MSE（梯度强度曲线对比）。真相源是 `weekly/week-03/notes.md` + `notes_softmax_串讲.md`；所有概率/梯度/罚分由 JS 实时算、不写死（遵守数字一致性规则）。与 `topics/relu/relu.html` / `topics/mnist/mnist.html` 并列，已在 `index.html`「衍生 · 专题可视化」区登记。
+`topics/01-softmax/softmax.html`（softmax / sigmoid 分类输出层专题，从概念派生）——week-03 的附加专题，单文件自包含、0 外部依赖、离线可开。六个交互实验：互斥 vs 独立（为何 MNIST 用 softmax）、softmax 四步算术、one-hot 掩码、−log 罚分曲线（可拖 p）、梯度 dZ=probs−Y 正负（可换正确类/拖概率）、为什么配交叉熵不配 MSE（梯度强度曲线对比）。真相源是 `weekly/week-03/notes.md` + `notes_softmax_串讲.md`；所有概率/梯度/罚分由 JS 实时算、不写死（遵守数字一致性规则）。与 `topics/03-relu/relu.html` / `topics/02-mnist/mnist.html` 并列，已在 `index.html`「衍生 · 专题可视化」区登记。
 
-`topics/relu/relu.html`（ReLU 非线性专题，从概念派生）——week-04 的附加专题，单文件自包含、无外部依赖、离线可开。七个交互实验：环形分布为何直线切不开、ReLU 闸门、一处折即非线性、三个 ReLU 叠加成山峰（f1/f2/f3 用蓝实线/红长划虚线/琥珀点线三色三型区分）、逐点相加切片、用真实 ReLU 加权和逼近具体函数（选函数+拖折点数、系数=折点斜率跳变、公式实时显示）、为什么选 ReLU。真相源是 `weekly/week-04/notes.md`；所有曲线与系数由 JS 实时算、不写死（遵守数字一致性规则）。这是"从概念派生可视化"的形式，与 `topics/mnist/mnist.html` 的"从数据派生"并列，均已在 `index.html` 的「衍生 · 专题可视化」区登记。
+`topics/03-relu/relu.html`（ReLU 非线性专题，从概念派生）——week-04 的附加专题，单文件自包含、无外部依赖、离线可开。七个交互实验：环形分布为何直线切不开、ReLU 闸门、一处折即非线性、三个 ReLU 叠加成山峰（f1/f2/f3 用蓝实线/红长划虚线/琥珀点线三色三型区分）、逐点相加切片、用真实 ReLU 加权和逼近具体函数（选函数+拖折点数、系数=折点斜率跳变、公式实时显示）、为什么选 ReLU。真相源是 `weekly/week-04/notes.md`；所有曲线与系数由 JS 实时算、不写死（遵守数字一致性规则）。这是"从概念派生可视化"的形式，与 `topics/02-mnist/mnist.html` 的"从数据派生"并列，均已在 `index.html` 的「衍生 · 专题可视化」区登记。
 
 ## 重新生成流程（源变更时）
 

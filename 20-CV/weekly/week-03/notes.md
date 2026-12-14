@@ -1,7 +1,7 @@
 # 第 3 周笔记（P1-A 上 · 直觉 + 数学 + 线性回归）
 
 > 📄 **派生练习视图**：[`weekly-html/week-03.html`](../../weekly-html/week-03.html) —— 由本 MD（含 `notes_softmax_串讲.md`）派生的完整网页版，含五站图 / one-hot×softmax 配对翻译器 / softmax 四步算术 / −log 罚分曲线（可拖动）/ dZ 正负号 / 九题自测，离线可开。
-> 🔬 **附加专题**：[`topics/softmax/softmax.html`](../../topics/softmax/softmax.html) —— softmax / sigmoid 分类输出层专题，六个交互实验（互斥 vs 独立 / 四步算术 / one-hot 掩码 / −log 罚分 / 梯度 dZ=probs−Y / 为何配交叉熵不配 MSE），从本 MD 派生。
+> 🔬 **附加专题**：[`topics/01-softmax/softmax.html`](../../topics/01-softmax/softmax.html) —— softmax / sigmoid 分类输出层专题，六个交互实验（互斥 vs 独立 / 四步算术 / one-hot 掩码 / −log 罚分 / 梯度 dZ=probs−Y / 为何配交叉熵不配 MSE），从本 MD 派生。
 > **本 MD 是真相源**：所有知识点以这里为准；网页是派生视图，内容变更后按 `weekly-html/README.md` 规则重新生成，不手工双份维护。
 >
 > ⏰ 时效性说明：第 38 行的环境安装说明已过期——现用环境是 `D:\miniforge3\envs\paddle-cpu`（torch 2.14.1 已装），旧 `paddle` 路径勿再用（详见网页版与文内 2026-12-11 回填）。
@@ -109,7 +109,7 @@
 
 ### MNIST 训练的五个可视化视角（2026-12-13 补，用户问"如何可视化理解 MNIST 训练"）
 - 五个互补视角，各答一个问题：① 输入样本网格（数据长啥样）② **权重模板图**（W 每列 reshape 28×28，softmax 线性模型学到的是"每类的平均模板"，从随机噪声收敛成数字轮廓——最本质，MLP 的 W1 没这么直观）③ 单图概率演化（一张图经历什么）④ loss/accuracy 曲线（整体+过拟合）⑤ 混淆矩阵（哪些类易混、3↔5/4↔9）。
-- **真实数据可视化页**：`topics/mnist/mnist.html`（自包含离线可开）。生成链：`topics/mnist/build_viz.py`（用本地 `weekly/week-03/data_utils.load_mnist` 加载，`D:/miniforge3/envs/paddle-cpu/python.exe` 跑，6000 样本/8 轮/lr=0.5，numpy 手写 softmax 回归）→ `viz_data.json` → `make_html.py` 内联进 HTML。实测 test acc 90.3%、loss 2.30→0.30。两张脚本放 topics/mnist/，重跑即可刷新；数据真相源仍是 data_utils.load_mnist。
+- **真实数据可视化页**：`topics/02-mnist/mnist.html`（自包含离线可开）。生成链：`topics/02-mnist/build_viz.py`（用本地 `weekly/week-03/data_utils.load_mnist` 加载，`D:/miniforge3/envs/paddle-cpu/python.exe` 跑，6000 样本/8 轮/lr=0.5，numpy 手写 softmax 回归）→ `viz_data.json` → `make_html.py` 内联进 HTML。实测 test acc 90.3%、loss 2.30→0.30。两张脚本放 topics/02-mnist/，重跑即可刷新；数据真相源仍是 data_utils.load_mnist。
 - **数字口径**：这页数字来自真实训练、固定（非演示案例），不属于"随演示变"的范畴；但仍由脚本每次重算生成，不手工改 HTML。
 - **两个常见疑问（2026-12-13 补）**：
   1. **权重模板怎么生成**：W 是 784×10，每列 784 个数 = 某像素对该类的权重；按原图位置 reshape 成 28×28、归一化到灰度 = 一张模板。所以"类 j 模板"就是模型心中数字 j 的样子（亮处=判成 j 的笔画位置）。开局 W 随机→噪声，训练把同类共同笔画累加、个体差异抵消→显出字形。归一化纯为显示、不改模型。

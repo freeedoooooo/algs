@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 """真实 MNIST 训练 64→12→10 MLP，导出聚焦式可视化快照。
-运行：D:/miniforge3/envs/paddle-cpu/python.exe topics/mlp-train/build_data.py
+运行：D:/miniforge3/envs/paddle-cpu/python.exe topics/04-mlp-train/build_data.py
 数据真相源：weekly/week-03/data_utils.py 的 load_mnist（本地 data/MNIST）。
-产出：topics/mlp-train/viz_data.json（真实数字，HTML 内联成自包含页）。
+产出：topics/04-mlp-train/viz_data.json（真实数字，HTML 内联成自包含页）。
 叙事：固定一张“开局预测错、训练后预测对”的图，用每轮真实模型重放它的前向/反向。
 网络与 week-04 同构：ReLU + softmax + 交叉熵，反向 7 步梯度，仅维度缩小。
 """
