@@ -60,7 +60,7 @@ np.random.seed(0)
 #   ReLU 会砍掉约一半神经元（负值归零），为让下一层的方差不逐层缩小，
 #   权重方差要放大到 2/fan_in（普通 tanh/sigmoid 用 1/fan_in 的 Xavier）。
 #   标准差就是 sqrt(2/fan_in)。b 初始化为 0 是常规做法（对称性由 W 打破）。
-W1 = np.random.randn(N_IN, N_HID) * np.sqrt(2.0 / N_IN)   # (784,128)
+W1 = np.random.randn(N_IN, N_HID) * np.sqrt(2.0 / N_IN)    # (784,128)
 b1 = np.zeros((1, N_HID))                                  # (1,128)
 W2 = np.random.randn(N_HID, N_OUT) * np.sqrt(2.0 / N_HID)  # (128,10)
 b2 = np.zeros((1, N_OUT))                                  # (1,10)
