@@ -3,342 +3,268 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>逐行读懂 week-04 代码 · 矩阵方块图版 · CV 学习笔记</title>
+<title>代码审阅模式 · 逐行读懂 week-04 · CV 学习笔记</title>
 <style>
-:root{--bg:#f7f8fa;--card:#fff;--ink:#1f2430;--ink2:#5b6474;--line:#e3e7ee;--accent:#2563eb;--accent-bg:#eaf1ff;--ok:#0f9d58;--ok-bg:#e6f6ed;--code:#f2f4f8;--border:#dde2ea;--mono:'SFMono-Regular',Consolas,Menlo,monospace;
+:root{--bg:#f7f8fa;--card:#fff;--ink:#1f2430;--ink2:#5b6474;--line:#e3e7ee;--accent:#2563eb;--accent-bg:#eaf1ff;--ok:#0f9d58;--ok-bg:#e6f6ed;--code:#f6f8fa;--border:#dde2ea;--mono:'SFMono-Regular',Consolas,Menlo,monospace;
+--kw:#0000ff;--st:#a31515;--cm:#008000;--nu:#098658;--fn:#795e26;
 --c1:#3b82f6;--c2:#8b5cf6;--c3:#16a34a;--c4:#f59e0b;--c5:#ef4444;--c6:#64748b;}
 @media(prefers-color-scheme:dark){:root{--bg:#0f1218;--card:#181d26;--ink:#e6eaf2;--ink2:#9aa6b8;--line:#2b3340;--accent:#6ea8fe;--accent-bg:#1b2b45;--ok:#5bd6a0;--ok-bg:#14362a;--code:#111620;--border:#2b3340;
+--kw:#c586c0;--st:#ce9178;--cm:#6a9955;--nu:#b5cea8;--fn:#dcdcaa;
 --c1:#6ea8fe;--c2:#a78bfa;--c3:#5bd6a0;--c4:#fbbf24;--c5:#ff8a80;--c6:#94a3b8}}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.7 -apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif}
-.wrap{max-width:1200px;margin:0 auto;padding:0 28px 70px}
-header{padding:32px 0 20px;border-bottom:1px solid var(--line);margin-bottom:20px}
-.kicker{color:var(--accent);font-weight:600;font-size:13px;letter-spacing:.04em}
-h1{font-size:26px;margin:8px 0 6px;line-height:1.3}
-.sub{color:var(--ink2);font-size:14px}
-.chips{margin-top:12px;display:flex;flex-wrap:wrap;gap:8px}
-.chip{font-size:12px;padding:4px 11px;border-radius:20px;background:var(--code);border:1px solid var(--line);color:var(--ink2)}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.6 -apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif}
+.wrap{max-width:1500px;margin:0 auto;padding:0 24px 60px}
+header{padding:26px 0 16px;border-bottom:1px solid var(--line);margin-bottom:16px}
+.kicker{color:var(--accent);font-weight:600;font-size:12px;letter-spacing:.04em}
+h1{font-size:23px;margin:6px 0 4px}
+.sub{color:var(--ink2);font-size:13px}
+.chips{margin-top:10px;display:flex;flex-wrap:wrap;gap:7px}
+.chip{font-size:11px;padding:3px 10px;border-radius:20px;background:var(--code);border:1px solid var(--line);color:var(--ink2)}
 .chip.ok{background:var(--ok-bg);color:var(--ok);border-color:transparent}
-.tabs{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0}
-.tab{font-size:14px;padding:9px 18px;border:1px solid var(--line);background:var(--card);color:var(--ink2);border-radius:9px;cursor:pointer}
+.note{border-left:3px solid var(--accent);background:var(--accent-bg);border-radius:0 8px 8px 0;padding:8px 13px;margin:10px 0;font-size:12.5px}
+.tabs{display:flex;gap:7px;flex-wrap:wrap;margin:14px 0}
+.tab{font-size:13px;padding:7px 15px;border:1px solid var(--line);background:var(--card);color:var(--ink2);border-radius:8px;cursor:pointer}
 .tab:hover{border-color:var(--accent)}
-.tab.active{background:var(--accent);color:#fff;border-color:var(--accent);font-weight:600}
-.panel{display:none}.panel.active{display:block}
-.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 20px;margin:14px 0}
-h2{font-size:19px;margin:24px 0 4px}
-h3{font-size:15px;margin:18px 0 6px}
-.lead{color:var(--ink2);font-size:14px;margin:4px 0 12px}
-.code{background:var(--code);border:1px solid var(--line);border-radius:9px;padding:12px 14px;font-family:var(--mono);font-size:12.5px;line-height:1.85;overflow-x:auto;white-space:pre}
-.code .hi{background:var(--accent-bg);color:var(--accent);border-radius:4px;padding:1px 4px}
-.note{border-left:3px solid var(--accent);background:var(--accent-bg);border-radius:0 9px 9px 0;padding:9px 14px;margin:10px 0;font-size:13px}
-.note.warn{border-color:var(--c4);background:transparent}
-.stage{display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start;margin:14px 0}
-.mblock{background:var(--card)}
-.mlabel{font-size:12px;color:var(--ink2);margin-bottom:6px;font-family:var(--mono)}
-.mgrid{display:grid;gap:3px}
-.cell{width:40px;height:40px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-family:var(--mono);font-size:11px;border:0.5px solid var(--border);color:var(--ink);transition:.12s}
-.cell.click{cursor:pointer}
-.cell.click:hover{outline:2px solid var(--accent);outline-offset:1px}
-.cell.dim{opacity:.32}
-.cell.hi{outline:2px solid var(--accent);outline-offset:1px}
-.cell.zero{opacity:.5;font-style:italic}
-.arrow{font-size:20px;color:var(--ink2);padding-top:36px}
-.detail{background:var(--muted);border-radius:9px;padding:12px 14px;font-size:12.5px;min-height:56px;margin-top:8px}
-.stepctrl{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:10px 0}
-button{font:inherit;font-size:13px;padding:7px 14px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;cursor:pointer}
-button:hover{border-color:var(--accent)}
-button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
-.snum{font-size:13px;color:var(--ink2)}
-table{border-collapse:collapse;width:100%;margin:10px 0;font-size:13px}
-th,td{border:1px solid var(--line);padding:6px 9px;text-align:left}
-th{background:var(--code);font-weight:600}
-.back{display:inline-block;margin-top:30px;color:var(--accent);text-decoration:none;font-size:14px}
-.mini{font-size:12px;color:var(--ink2)}
-.srcbox{background:var(--code);border:1px solid var(--line);border-radius:9px;padding:10px 0;font-family:var(--mono);font-size:11.5px;line-height:1.65;max-height:640px;overflow:auto}
-.cl{display:flex;white-space:pre;padding:0 12px}
-.cl:hover{background:var(--accent-bg)}
-.ln{display:inline-block;width:32px;text-align:right;color:var(--muted-foreground);margin-right:12px;user-select:none;flex:none}
+.tab.active{background:var(--accent);color:#fff;border-color:var(--accent);font-weight:500}
+.review{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:16px;align-items:start}
+.codepane{border:0.5px solid var(--border);border-radius:12px;overflow:hidden;background:var(--card);position:sticky;top:12px}
+.codehead{background:var(--muted);padding:7px 13px;font-size:12px;color:var(--ink2);font-family:var(--mono);display:flex;justify-content:space-between;align-items:center}
+.codebody{font-family:var(--mono);font-size:11.5px;line-height:1.85;padding:6px 0;max-height:74vh;overflow:auto}
+.cl{display:flex;padding:0 12px 0 0;white-space:pre;border-left:2px solid transparent}
+.cl.cur{background:var(--accent-bg);border-left-color:var(--accent)}
+.cl.mark .ln{color:var(--accent);font-weight:600}
+.ln{display:inline-block;width:38px;text-align:right;color:var(--muted-foreground);margin-right:14px;user-select:none;flex:none}
 .ct{color:var(--ink)}
-.srcnote{font-size:13px;margin:10px 0}
+.kw{color:var(--kw)}.st{color:var(--st)}.cm{color:var(--cm)}.nu{color:var(--nu)}
+.annopane{min-width:0}
+.annobar{display:flex;gap:8px;align-items:center;margin-bottom:10px;flex-wrap:wrap}
+.annobar button{font:inherit;font-size:12px;padding:6px 12px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:7px;cursor:pointer}
+.annobar button:hover{border-color:var(--accent)}
+.annobar .pos{font-size:12px;color:var(--ink2)}
+.bubble{position:relative;border:0.5px solid var(--accent);border-radius:12px;background:var(--card);padding:14px 16px}
+.bubble:before{content:'';position:absolute;left:-7px;top:22px;width:12px;height:12px;background:var(--card);border-left:0.5px solid var(--accent);border-bottom:0.5px solid var(--accent);transform:rotate(45deg)}
+.btag{font-size:12px;color:var(--accent);font-weight:500;margin-bottom:4px}
+.bloc{font-family:var(--mono);font-size:11.5px;color:var(--muted-foreground);margin-bottom:10px}
+.bdesc{font-size:13px;margin-bottom:10px}
+.bdetail{background:var(--muted);border-radius:8px;padding:9px 11px;font-size:12px;min-height:52px;margin-top:8px}
+.mgrid{display:grid;gap:3px;margin:8px 0}
+.cell{width:36px;height:36px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-family:var(--mono);font-size:11px;border:0.5px solid var(--border);color:var(--ink)}
+.cell.click{cursor:pointer}.cell.click:hover{outline:2px solid var(--accent);outline-offset:1px}
+.cell.zero{opacity:.55}
+.mlabel{font-size:11px;color:var(--muted-foreground);font-family:var(--mono);margin-bottom:4px}
+.stage{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-start}
+.arrow{font-size:15px;color:var(--ink2);padding-top:30px}
+.arrowbig{font-size:18px;color:var(--ink2)}
+.back{display:inline-block;margin-top:26px;color:var(--accent);text-decoration:none;font-size:13px}
+@media(max-width:960px){.review{grid-template-columns:1fr}.codepane{position:static}}
 </style>
 </head>
 <body>
 <div class="wrap">
 <header>
-  <div class="kicker">代码理解专用 · 矩阵方块图逐步演示</div>
-  <h1>逐行读懂 week-04 的手写神经网络</h1>
-  <div class="sub">这不是又一个训练动画。它把 <code style="font-family:var(--mono)">b_ex_mlp_mnist.py</code> 的每一步都画成矩阵方块：你看到的就是代码在算的。点任意格子，展开它的计算来源。</div>
+  <div class="kicker">代码审阅模式 · 左侧完整源码 / 右侧批注可视化</div>
+  <h1>逐行读懂 week-04 手写神经网络</h1>
+  <div class="sub">左侧是完整代码（Python 语法高亮），当前讲解行被框选并自动滚动定位；右侧是 Word 审阅式批注，含矩阵方块图。切换批注，左侧高亮跟着走。</div>
   <div class="chips">
     <span class="chip ok">真相源 week-04/notes.md</span>
-    <span class="chip">对应 b_ex_mlp_mnist.py TODO1-7</span>
-    <span class="chip">数值由同款公式真实计算</span>
-    <span class="chip">自包含 · 离线可开</span>
+    <span class="chip">对应 b_ex_mlp_mnist.py 全文</span>
+    <span class="chip">方块数值由同款公式现算</span>
+    <span class="chip">自包含离线可开</span>
   </div>
 </header>
 
-<div class="note"><b>为什么用方块图</b>　代码里的 <code>X@W1+b1</code> 一行，在方块图里是「X 的一行 × W1 的一列 → 一格」。把 784→3、128→4 缩小只是为了画得下，<b>形状关系与计算规则和真实代码完全一致</b>。演示数据：2 个样本、3 输入→4 隐藏→3 类，用相同公式现算。</div>
+<div class="note"><b>怎么用</b>　选上方分组 → 右侧显示该组批注、左侧自动滚到对应代码行并框选。点批注里的方块格子展开计算来源。演示维度缩小为 2 样本 / 3→4→3，计算规则与真实代码一致。</div>
 
-<div class="tabs">
-  <div class="tab active" data-p="init">① 初始化与激活</div>
-  <div class="tab" data-p="fwd">② 前向 forward</div>
-  <div class="tab" data-p="relu">③ ReLU / softmax 逐格</div>
-  <div class="tab" data-p="bwd">④ 反向 backward ⭐</div>
-  <div class="tab" data-p="code">⑤ 完整源码</div>
-</div>
+<div class="tabs" id="tabs"></div>
 
-<!-- ===== 面板1：初始化与激活 ===== -->
-<div class="panel active" id="init">
-  <h2>TODO1 初始化 · 三种方块的形状从哪来</h2>
-  <div class="lead">四个矩阵/向量，每个格子的初值由 He 初始化给出。先看形状，再看数值。</div>
-  <div class="card">
-    <div class="stage" id="initStage"></div>
-    <div class="detail" id="initDetail">点 W1/W2 的格子，看它的初值怎么来的。</div>
+<div class="review">
+  <div class="codepane">
+    <div class="codehead"><span>b_ex_mlp_mnist.py</span><span id="curline">行 —</span></div>
+    <div class="codebody" id="codebody"><div class="cl" data-ln="1"><span class="ln">1</span><span class="ct"><span class="st">&quot;&quot;&quot;</span></span></div>
+<div class="cl" data-ln="2"><span class="ln">2</span><span class="ct">【导读】week-04 动手 1/1（P1-A 毕业作品）· 一个文件贯穿模块 A-D · 已补全实现 + 逐行教学注释</span></div>
+<div class="cl" data-ln="3"><span class="ln">3</span><span class="ct">TODO 对照：1-3 初始化/激活/前向=模块 B（Day 2）｜4 交叉熵=模块 B/C｜5 backward=模块 C（Day 3，⭐最难）</span></div>
+<div class="cl" data-ln="4"><span class="ln">4</span><span class="ct">          6 训练循环=模块 D（Day 4）｜7 评估=周末达标</span></div>
+<div class="cl" data-ln="5"><span class="ln">5</span><span class="ct">先修：week-03 两个练习（softmax+交叉熵梯度结论这里复用）｜后续：week-05 b_ex_pytorch_fundamentals.py</span></div>
+<div class="cl" data-ln="6"><span class="ln">6</span><span class="ct">运行：python b_ex_mlp_mnist.py（week-04 目录下；首次会下载 MNIST 到 data/）</span></div>
+<div class="cl" data-ln="7"><span class="ln">7</span><span class="ct">观察：测试集准确率 ≥95%、生成 output/mlp_curve.png；达标后对着 backward() 逐行讲清（验收核心）</span></div>
+<div class="cl" data-ln="8"><span class="ln">8</span><span class="ct"></span></div>
+<div class="cl" data-ln="9"><span class="ln">9</span><span class="ct">第4周练习（P1-A 毕业作品）· 纯 numpy 手写 2 层神经网络训练 MNIST</span></div>
+<div class="cl" data-ln="10"><span class="ln">10</span><span class="ct"></span></div>
+<div class="cl" data-ln="11"><span class="ln">11</span><span class="ct">【状态】代码已补全（用户 12-14 要求），每个 TODO 的实现都附教学注释解释&quot;为什么这样写&quot;。</span></div>
+<div class="cl" data-ln="12"><span class="ln">12</span><span class="ct">        认真学的话：先自己遮住实现写一遍，再对照注释；backward() 能逐行讲清仍是验收核心。</span></div>
+<div class="cl" data-ln="13"><span class="ln">13</span><span class="ct">        逐行精讲见 notes.md「反向传播逐行精讲」一节，README 模块 C 有精简版答案。</span></div>
+<div class="cl" data-ln="14"><span class="ln">14</span><span class="ct"></span></div>
+<div class="cl" data-ln="15"><span class="ln">15</span><span class="ct">结构：784 → 128(隐藏层, ReLU) → 10(输出层, softmax)，交叉熵损失。</span></div>
+<div class="cl" data-ln="16"><span class="ln">16</span><span class="ct">参考：d2l 第4章 https://zh.d2l.ai/chapter_multilayer-perceptrons/index.html</span></div>
+<div class="cl" data-ln="17"><span class="ln">17</span><span class="ct">&quot;&quot;&quot;</span></div>
+<div class="cl" data-ln="18"><span class="ln">18</span><span class="ct"><span class="kw">import</span> numpy <span class="kw">as</span> np</span></div>
+<div class="cl" data-ln="19"><span class="ln">19</span><span class="ct"><span class="kw">import</span> os</span></div>
+<div class="cl" data-ln="20"><span class="ln">20</span><span class="ct"></span></div>
+<div class="cl" data-ln="21"><span class="ln">21</span><span class="ct"><span class="cm"># ===== 数据与工具（boilerplate，已替你写好，不是本周学习重点）=====</span></span></div>
+<div class="cl" data-ln="22"><span class="ln">22</span><span class="ct"><span class="kw">def</span> load_mnist(data_root=<span class="kw">None</span>):</span></div>
+<div class="cl" data-ln="23"><span class="ln">23</span><span class="ct">    <span class="st">&quot;&quot;&quot;加载 MNIST。默认指向项目根 data/（绝对路径，</span>与当前工作目录无关），</span></div>
+<div class="cl" data-ln="24"><span class="ln">24</span><span class="ct">    避免在不同周目录下执行时重复下载到各自的 ./data。&quot;&quot;&quot;</span></div>
+<div class="cl" data-ln="25"><span class="ln">25</span><span class="ct">    <span class="kw">if</span> data_root <span class="kw">is</span> <span class="kw">None</span>:</span></div>
+<div class="cl" data-ln="26"><span class="ln">26</span><span class="ct">        <span class="cm"># 本文件在 &lt;项目根&gt;/weekly/week-04/，上两级就是项目根</span></span></div>
+<div class="cl" data-ln="27"><span class="ln">27</span><span class="ct">        data_root = os.path.abspath(os.path.join(os.path.dirname(__file__), <span class="st">&#x27;..&#x27;</span>, <span class="st">&#x27;..&#x27;</span>, <span class="st">&#x27;data&#x27;</span>))</span></div>
+<div class="cl" data-ln="28"><span class="ln">28</span><span class="ct">    <span class="kw">from</span> torchvision <span class="kw">import</span> datasets, transforms</span></div>
+<div class="cl" data-ln="29"><span class="ln">29</span><span class="ct">    tf = transforms.Compose([transforms.ToTensor()])</span></div>
+<div class="cl" data-ln="30"><span class="ln">30</span><span class="ct">    tr = datasets.MNIST(root=data_root, train=<span class="kw">True</span>, download=<span class="kw">True</span>, transform=tf)</span></div>
+<div class="cl" data-ln="31"><span class="ln">31</span><span class="ct">    te = datasets.MNIST(root=data_root, train=<span class="kw">False</span>, download=<span class="kw">True</span>, transform=tf)</span></div>
+<div class="cl" data-ln="32"><span class="ln">32</span><span class="ct">    Xtr = tr.data.numpy().reshape(-<span class="nu">1</span>, <span class="nu">784</span>).astype(<span class="st">&#x27;float32&#x27;</span>) / <span class="nu">255.0</span></span></div>
+<div class="cl" data-ln="33"><span class="ln">33</span><span class="ct">    ytr = tr.targets.numpy()</span></div>
+<div class="cl" data-ln="34"><span class="ln">34</span><span class="ct">    Xte = te.data.numpy().reshape(-<span class="nu">1</span>, <span class="nu">784</span>).astype(<span class="st">&#x27;float32&#x27;</span>) / <span class="nu">255.0</span></span></div>
+<div class="cl" data-ln="35"><span class="ln">35</span><span class="ct">    yte = te.targets.numpy()</span></div>
+<div class="cl" data-ln="36"><span class="ln">36</span><span class="ct">    <span class="kw">return</span> Xtr, ytr, Xte, yte</span></div>
+<div class="cl" data-ln="37"><span class="ln">37</span><span class="ct"></span></div>
+<div class="cl" data-ln="38"><span class="ln">38</span><span class="ct"><span class="kw">def</span> one_hot(y, num_cls=<span class="nu">10</span>):</span></div>
+<div class="cl" data-ln="39"><span class="ln">39</span><span class="ct">    oh = np.zeros((len(y), num_cls)); oh[np.arange(len(y)), y] = <span class="nu">1</span>; <span class="kw">return</span> oh</span></div>
+<div class="cl" data-ln="40"><span class="ln">40</span><span class="ct"></span></div>
+<div class="cl" data-ln="41"><span class="ln">41</span><span class="ct"><span class="kw">def</span> plot_curves(losses, accs, save=<span class="st">&#x27;output/mlp_curve.png&#x27;</span>):</span></div>
+<div class="cl" data-ln="42"><span class="ln">42</span><span class="ct">    <span class="kw">import</span> os</span></div>
+<div class="cl" data-ln="43"><span class="ln">43</span><span class="ct">    <span class="kw">import</span> matplotlib.pyplot <span class="kw">as</span> plt</span></div>
+<div class="cl" data-ln="44"><span class="ln">44</span><span class="ct">    os.makedirs(os.path.dirname(save) <span class="kw">or</span> <span class="st">&#x27;.&#x27;</span>, exist_ok=<span class="kw">True</span>)</span></div>
+<div class="cl" data-ln="45"><span class="ln">45</span><span class="ct">    fig, a1 = plt.subplots(figsize=(<span class="nu">8</span>, <span class="nu">4</span>))</span></div>
+<div class="cl" data-ln="46"><span class="ln">46</span><span class="ct">    a1.plot(losses, color=<span class="st">&#x27;tab:red&#x27;</span>, label=<span class="st">&#x27;loss&#x27;</span>); a1.set_xlabel(<span class="st">&#x27;epoch&#x27;</span>)</span></div>
+<div class="cl" data-ln="47"><span class="ln">47</span><span class="ct">    a1.set_ylabel(<span class="st">&#x27;loss&#x27;</span>, color=<span class="st">&#x27;tab:red&#x27;</span>)</span></div>
+<div class="cl" data-ln="48"><span class="ln">48</span><span class="ct">    a2 = a1.twinx(); a2.plot(accs, color=<span class="st">&#x27;tab:blue&#x27;</span>, label=<span class="st">&#x27;acc&#x27;</span>)</span></div>
+<div class="cl" data-ln="49"><span class="ln">49</span><span class="ct">    a2.set_ylabel(<span class="st">&#x27;accuracy&#x27;</span>, color=<span class="st">&#x27;tab:blue&#x27;</span>)</span></div>
+<div class="cl" data-ln="50"><span class="ln">50</span><span class="ct">    plt.savefig(save); print(<span class="st">f&#x27;曲线已存 {save}&#x27;</span>)</span></div>
+<div class="cl" data-ln="51"><span class="ln">51</span><span class="ct"></span></div>
+<div class="cl" data-ln="52"><span class="ln">52</span><span class="ct"><span class="cm"># ===== 超参 =====</span></span></div>
+<div class="cl" data-ln="53"><span class="ln">53</span><span class="ct">N_IN, N_HID, N_OUT = <span class="nu">784</span>, <span class="nu">128</span>, <span class="nu">10</span>     <span class="cm"># 隐藏层太小(如32)可能不够，可试 256</span></span></div>
+<div class="cl" data-ln="54"><span class="ln">54</span><span class="ct">LR = <span class="nu">0.1</span></span></div>
+<div class="cl" data-ln="55"><span class="ln">55</span><span class="ct">np.random.seed(<span class="nu">0</span>)</span></div>
+<div class="cl" data-ln="56"><span class="ln">56</span><span class="ct"></span></div>
+<div class="cl" data-ln="57"><span class="ln">57</span><span class="ct"></span></div>
+<div class="cl" data-ln="58"><span class="ln">58</span><span class="ct"><span class="cm"># ---- TODO 1: 初始化参数（He 初始化，配 ReLU）----</span></span></div>
+<div class="cl" data-ln="59"><span class="ln">59</span><span class="ct"><span class="cm"># 为什么 He 初始化是 sqrt(2/fan_in)？</span></span></div>
+<div class="cl" data-ln="60"><span class="ln">60</span><span class="ct"><span class="cm">#   ReLU 会砍掉约一半神经元（负值归零），为让下一层的方差不逐层缩小，</span></span></div>
+<div class="cl" data-ln="61"><span class="ln">61</span><span class="ct"><span class="cm">#   权重方差要放大到 2/fan_in（普通 tanh/sigmoid 用 1/fan_in 的 Xavier）。</span></span></div>
+<div class="cl" data-ln="62"><span class="ln">62</span><span class="ct"><span class="cm">#   标准差就是 sqrt(2/fan_in)。b 初始化为 0 是常规做法（对称性由 W 打破）。</span></span></div>
+<div class="cl" data-ln="63"><span class="ln">63</span><span class="ct">W1 = np.random.randn(N_IN, N_HID) * np.sqrt(<span class="nu">2.0</span> / N_IN)    <span class="cm"># (784,128)</span></span></div>
+<div class="cl" data-ln="64"><span class="ln">64</span><span class="ct">b1 = np.zeros((<span class="nu">1</span>, N_HID))                                  <span class="cm"># (1,128)</span></span></div>
+<div class="cl" data-ln="65"><span class="ln">65</span><span class="ct">W2 = np.random.randn(N_HID, N_OUT) * np.sqrt(<span class="nu">2.0</span> / N_HID)  <span class="cm"># (128,10)</span></span></div>
+<div class="cl" data-ln="66"><span class="ln">66</span><span class="ct">b2 = np.zeros((<span class="nu">1</span>, N_OUT))                                  <span class="cm"># (1,10)</span></span></div>
+<div class="cl" data-ln="67"><span class="ln">67</span><span class="ct"></span></div>
+<div class="cl" data-ln="68"><span class="ln">68</span><span class="ct"></span></div>
+<div class="cl" data-ln="69"><span class="ln">69</span><span class="ct"><span class="cm"># ---- TODO 2: 激活函数 ----</span></span></div>
+<div class="cl" data-ln="70"><span class="ln">70</span><span class="ct"><span class="kw">def</span> relu(z):</span></div>
+<div class="cl" data-ln="71"><span class="ln">71</span><span class="ct">    <span class="st">&quot;&quot;&quot;ReLU = max(0, z)。逐元素，负数归零、正数原样通过。</span></span></div>
+<div class="cl" data-ln="72"><span class="ln">72</span><span class="ct">    它给网络带来非线性：没有它，两层线性会塌成 x@(W1@W2) 单层。&quot;&quot;&quot;</span></div>
+<div class="cl" data-ln="73"><span class="ln">73</span><span class="ct">    <span class="kw">return</span> np.maximum(<span class="nu">0</span>, z)</span></div>
+<div class="cl" data-ln="74"><span class="ln">74</span><span class="ct"></span></div>
+<div class="cl" data-ln="75"><span class="ln">75</span><span class="ct"><span class="kw">def</span> softmax(z):</span></div>
+<div class="cl" data-ln="76"><span class="ln">76</span><span class="ct">    <span class="st">&quot;&quot;&quot;数值稳定：先减每行最大值再 exp，然后除以每行和。</span></span></div>
+<div class="cl" data-ln="77"><span class="ln">77</span><span class="ct">    减最大值不改变结果（分子分母同除一个常数），但避免 exp(大数) 溢出为 inf。</span></div>
+<div class="cl" data-ln="78"><span class="ln">78</span><span class="ct">    axis=-1 表示对每行（每个样本的 10 个类别）做归一化。&quot;&quot;&quot;</span></div>
+<div class="cl" data-ln="79"><span class="ln">79</span><span class="ct">    z_shift = z - z.max(axis=<span class="nu">1</span>, keepdims=<span class="kw">True</span>)</span></div>
+<div class="cl" data-ln="80"><span class="ln">80</span><span class="ct">    e = np.exp(z_shift)</span></div>
+<div class="cl" data-ln="81"><span class="ln">81</span><span class="ct">    <span class="kw">return</span> e / e.sum(axis=<span class="nu">1</span>, keepdims=<span class="kw">True</span>)</span></div>
+<div class="cl" data-ln="82"><span class="ln">82</span><span class="ct"></span></div>
+<div class="cl" data-ln="83"><span class="ln">83</span><span class="ct"></span></div>
+<div class="cl" data-ln="84"><span class="ln">84</span><span class="ct"><span class="cm"># ---- TODO 3: 前向传播 ----</span></span></div>
+<div class="cl" data-ln="85"><span class="ln">85</span><span class="ct"><span class="kw">def</span> forward(X):</span></div>
+<div class="cl" data-ln="86"><span class="ln">86</span><span class="ct">    <span class="st">&quot;&quot;&quot;</span></span></div>
+<div class="cl" data-ln="87"><span class="ln">87</span><span class="ct">    Z1 = X @ W1 + b1      (N,128)   ← b1 是 (1,128)，靠 numpy 广播加到每一行</span></div>
+<div class="cl" data-ln="88"><span class="ln">88</span><span class="ct">    A1 = relu(Z1)         (N,128)</span></div>
+<div class="cl" data-ln="89"><span class="ln">89</span><span class="ct">    Z2 = A1 @ W2 + b2     (N,10)</span></div>
+<div class="cl" data-ln="90"><span class="ln">90</span><span class="ct">    A2 = softmax(Z2)      (N,10)   每行是类别概率（和为 1）</span></div>
+<div class="cl" data-ln="91"><span class="ln">91</span><span class="ct">    返回 Z1, A1, Z2, A2 —— 反向传播要用到这些中间量，所以必须都返回，不能只返回 A2。</span></div>
+<div class="cl" data-ln="92"><span class="ln">92</span><span class="ct">    &quot;&quot;&quot;</span></div>
+<div class="cl" data-ln="93"><span class="ln">93</span><span class="ct">    Z1 = X @ W1 + b1</span></div>
+<div class="cl" data-ln="94"><span class="ln">94</span><span class="ct">    A1 = relu(Z1)</span></div>
+<div class="cl" data-ln="95"><span class="ln">95</span><span class="ct">    Z2 = A1 @ W2 + b2</span></div>
+<div class="cl" data-ln="96"><span class="ln">96</span><span class="ct">    A2 = softmax(Z2)</span></div>
+<div class="cl" data-ln="97"><span class="ln">97</span><span class="ct">    <span class="kw">return</span> Z1, A1, Z2, A2</span></div>
+<div class="cl" data-ln="98"><span class="ln">98</span><span class="ct"></span></div>
+<div class="cl" data-ln="99"><span class="ln">99</span><span class="ct"></span></div>
+<div class="cl" data-ln="100"><span class="ln">100</span><span class="ct"><span class="cm"># ---- TODO 4: 交叉熵损失 ----</span></span></div>
+<div class="cl" data-ln="101"><span class="ln">101</span><span class="ct"><span class="kw">def</span> cross_entropy(probs, Y_oh):</span></div>
+<div class="cl" data-ln="102"><span class="ln">102</span><span class="ct">    <span class="st">&quot;&quot;&quot;= -sum(Y_oh * log(probs + 1e-12)) / N</span>。</span></div>
+<div class="cl" data-ln="103"><span class="ln">103</span><span class="ct">    Y_oh 是 one-hot：每行只有正确类那格是 1，相乘后等于挑出正确类的概率取 −log。</span></div>
+<div class="cl" data-ln="104"><span class="ln">104</span><span class="ct">    加 1e-12 防止 log(0) 得 inf；除 N 是对样本数取平均。&quot;&quot;&quot;</span></div>
+<div class="cl" data-ln="105"><span class="ln">105</span><span class="ct">    <span class="kw">return</span> -np.sum(Y_oh * np.log(probs + <span class="nu">1e-12</span>)) / len(probs)</span></div>
+<div class="cl" data-ln="106"><span class="ln">106</span><span class="ct"></span></div>
+<div class="cl" data-ln="107"><span class="ln">107</span><span class="ct"></span></div>
+<div class="cl" data-ln="108"><span class="ln">108</span><span class="ct"><span class="cm"># ---- TODO 5: 反向传播 ⭐本周最难、最值钱 ----</span></span></div>
+<div class="cl" data-ln="109"><span class="ln">109</span><span class="ct"><span class="kw">def</span> backward(X, Y_oh, Z1, A1, Z2, A2):</span></div>
+<div class="cl" data-ln="110"><span class="ln">110</span><span class="ct">    <span class="st">&quot;&quot;&quot;</span></span></div>
+<div class="cl" data-ln="111"><span class="ln">111</span><span class="ct">    逐层往回算梯度，用链式法则。核心直觉（3Blue1Brown 的&quot;愿望&quot;）：</span></div>
+<div class="cl" data-ln="112"><span class="ln">112</span><span class="ct">      dZ2 是输出层&quot;希望每个类分数怎么变&quot;，dZ1 是隐藏层&quot;希望每个特征怎么变&quot;。</span></div>
+<div class="cl" data-ln="113"><span class="ln">113</span><span class="ct">      softmax+交叉熵的精妙之处：dZ2 = A2 - Y_oh，概率减真值，干净得惊人。</span></div>
+<div class="cl" data-ln="114"><span class="ln">114</span><span class="ct">    &quot;&quot;&quot;</span></div>
+<div class="cl" data-ln="115"><span class="ln">115</span><span class="ct">    N = len(X)</span></div>
+<div class="cl" data-ln="116"><span class="ln">116</span><span class="ct">    <span class="cm"># ① 输出层梯度：softmax+交叉熵的组合结论。</span></span></div>
+<div class="cl" data-ln="117"><span class="ln">117</span><span class="ct">    <span class="cm">#    正确类：A2−1 &lt; 0（希望升高）；错误类：A2−0 &gt; 0（希望压低）。</span></span></div>
+<div class="cl" data-ln="118"><span class="ln">118</span><span class="ct">    <span class="cm">#    除 N 是因为 loss 除了 N，梯度要对应平均。</span></span></div>
+<div class="cl" data-ln="119"><span class="ln">119</span><span class="ct">    dZ2 = (A2 - Y_oh) / N                          <span class="cm"># (N,10)</span></span></div>
+<div class="cl" data-ln="120"><span class="ln">120</span><span class="ct">    <span class="cm"># ② W2 的梯度：谁的激活贡献了这个错误？用 A1 的转置乘回去。</span></span></div>
+<div class="cl" data-ln="121"><span class="ln">121</span><span class="ct">    <span class="cm">#    (128,N) @ (N,10) = (128,10)，正好匹配 W2 的形状。</span></span></div>
+<div class="cl" data-ln="122"><span class="ln">122</span><span class="ct">    dW2 = A1.T @ dZ2                               <span class="cm"># (128,10)</span></span></div>
+<div class="cl" data-ln="123"><span class="ln">123</span><span class="ct">    <span class="cm"># ③ b2 的梯度：偏置对每个样本都一样，把 batch 维度求和合并。</span></span></div>
+<div class="cl" data-ln="124"><span class="ln">124</span><span class="ct">    db2 = dZ2.sum(axis=<span class="nu">0</span>, keepdims=<span class="kw">True</span>)           <span class="cm"># (1,10)</span></span></div>
+<div class="cl" data-ln="125"><span class="ln">125</span><span class="ct">    <span class="cm"># ④ 把责任传回隐藏层：按 W2 的权重分配回去（注意用 W2.T 转置对齐维度）。</span></span></div>
+<div class="cl" data-ln="126"><span class="ln">126</span><span class="ct">    dA1 = dZ2 @ W2.T                               <span class="cm"># (N,128)</span></span></div>
+<div class="cl" data-ln="127"><span class="ln">127</span><span class="ct">    <span class="cm"># ⑤ 乘 ReLU 的导数闸门：Z1&gt;0 处导数是 1（放行），Z1&lt;=0 处是 0（截断）。</span></span></div>
+<div class="cl" data-ln="128"><span class="ln">128</span><span class="ct">    <span class="cm">#    这一步就是&quot;被 ReLU 关掉的神经元不背锅&quot;。</span></span></div>
+<div class="cl" data-ln="129"><span class="ln">129</span><span class="ct">    dZ1 = dA1 * (Z1 &gt; <span class="nu">0</span>)                           <span class="cm"># (N,128)</span></span></div>
+<div class="cl" data-ln="130"><span class="ln">130</span><span class="ct">    <span class="cm"># ⑥⑦ 同 ②③：输入 X 的转置乘 dZ1 得 W1 梯度；偏置按 batch 求和。</span></span></div>
+<div class="cl" data-ln="131"><span class="ln">131</span><span class="ct">    dW1 = X.T @ dZ1                                <span class="cm"># (784,128)</span></span></div>
+<div class="cl" data-ln="132"><span class="ln">132</span><span class="ct">    db1 = dZ1.sum(axis=<span class="nu">0</span>, keepdims=<span class="kw">True</span>)           <span class="cm"># (1,128)</span></span></div>
+<div class="cl" data-ln="133"><span class="ln">133</span><span class="ct">    <span class="kw">return</span> dW1, db1, dW2, db2</span></div>
+<div class="cl" data-ln="134"><span class="ln">134</span><span class="ct"></span></div>
+<div class="cl" data-ln="135"><span class="ln">135</span><span class="ct"></span></div>
+<div class="cl" data-ln="136"><span class="ln">136</span><span class="ct"><span class="cm"># ---- TODO 6: 训练循环（minibatch）----</span></span></div>
+<div class="cl" data-ln="137"><span class="ln">137</span><span class="ct"><span class="kw">def</span> train(X, y, epochs=<span class="nu">5</span>, batch_size=<span class="nu">128</span>, lr=LR):</span></div>
+<div class="cl" data-ln="138"><span class="ln">138</span><span class="ct">    <span class="kw">global</span> W1, b1, W2, b2</span></div>
+<div class="cl" data-ln="139"><span class="ln">139</span><span class="ct">    Y_oh = one_hot(y); N = len(X)</span></div>
+<div class="cl" data-ln="140"><span class="ln">140</span><span class="ct">    losses, accs = [], []</span></div>
+<div class="cl" data-ln="141"><span class="ln">141</span><span class="ct">    <span class="kw">for</span> ep <span class="kw">in</span> range(epochs):</span></div>
+<div class="cl" data-ln="142"><span class="ln">142</span><span class="ct">        <span class="cm"># 6a. 每个 epoch 打乱顺序，避免 batch 组成固定带来的偏差</span></span></div>
+<div class="cl" data-ln="143"><span class="ln">143</span><span class="ct">        idx = np.random.permutation(N)</span></div>
+<div class="cl" data-ln="144"><span class="ln">144</span><span class="ct">        <span class="cm"># 6b. 按 batch_size 切片：前向 → 反向 → 梯度下降更新</span></span></div>
+<div class="cl" data-ln="145"><span class="ln">145</span><span class="ct">        <span class="kw">for</span> start <span class="kw">in</span> range(<span class="nu">0</span>, N, batch_size):</span></div>
+<div class="cl" data-ln="146"><span class="ln">146</span><span class="ct">            bidx = idx[start:start + batch_size]</span></div>
+<div class="cl" data-ln="147"><span class="ln">147</span><span class="ct">            Xb, Yb = X[bidx], Y_oh[bidx]</span></div>
+<div class="cl" data-ln="148"><span class="ln">148</span><span class="ct">            Z1, A1, Z2, A2 = forward(Xb)           <span class="cm"># 前向：留下中间量给反向</span></span></div>
+<div class="cl" data-ln="149"><span class="ln">149</span><span class="ct">            dW1, db1, dW2, db2 = backward(Xb, Yb, Z1, A1, Z2, A2)</span></div>
+<div class="cl" data-ln="150"><span class="ln">150</span><span class="ct">            <span class="cm"># 沿负梯度方向更新（梯度指向 loss 增大方向，所以要减）</span></span></div>
+<div class="cl" data-ln="151"><span class="ln">151</span><span class="ct">            W1 -= lr * dW1; b1 -= lr * db1</span></div>
+<div class="cl" data-ln="152"><span class="ln">152</span><span class="ct">            W2 -= lr * dW2; b2 -= lr * db2</span></div>
+<div class="cl" data-ln="153"><span class="ln">153</span><span class="ct">        <span class="cm"># 6c. 每轮末在全量数据上评估（不是只看当前 batch），记录曲线</span></span></div>
+<div class="cl" data-ln="154"><span class="ln">154</span><span class="ct">        _, _, _, A2_full = forward(X)</span></div>
+<div class="cl" data-ln="155"><span class="ln">155</span><span class="ct">        loss = cross_entropy(A2_full, Y_oh)</span></div>
+<div class="cl" data-ln="156"><span class="ln">156</span><span class="ct">        acc = (A2_full.argmax(axis=<span class="nu">1</span>) == y).mean()</span></div>
+<div class="cl" data-ln="157"><span class="ln">157</span><span class="ct">        losses.append(loss); accs.append(acc)</span></div>
+<div class="cl" data-ln="158"><span class="ln">158</span><span class="ct">        print(<span class="st">f&#x27;epoch {ep+1}/{epochs}  loss {loss:.4f}  acc {acc:.4f}&#x27;</span>)</span></div>
+<div class="cl" data-ln="159"><span class="ln">159</span><span class="ct">    <span class="kw">return</span> losses, accs</span></div>
+<div class="cl" data-ln="160"><span class="ln">160</span><span class="ct"></span></div>
+<div class="cl" data-ln="161"><span class="ln">161</span><span class="ct"></span></div>
+<div class="cl" data-ln="162"><span class="ln">162</span><span class="ct"><span class="cm"># ---- TODO 7: 测试集评估（达标看这里，别只看训练集）----</span></span></div>
+<div class="cl" data-ln="163"><span class="ln">163</span><span class="ct"><span class="kw">def</span> evaluate(X, y):</span></div>
+<div class="cl" data-ln="164"><span class="ln">164</span><span class="ct">    <span class="st">&quot;&quot;&quot;返回测试集准确率：forward(X)[3].argmax(axis</span>=1) == y 的比例。</span></div>
+<div class="cl" data-ln="165"><span class="ln">165</span><span class="ct">    注意 argmax 只在预测/评估时用，训练全程用的是完整概率分布。&quot;&quot;&quot;</span></div>
+<div class="cl" data-ln="166"><span class="ln">166</span><span class="ct">    A2 = forward(X)[<span class="nu">3</span>]                             <span class="cm"># 第 4 个返回量才是 A2</span></span></div>
+<div class="cl" data-ln="167"><span class="ln">167</span><span class="ct">    <span class="kw">return</span> (A2.argmax(axis=<span class="nu">1</span>) == y).mean()</span></div>
+<div class="cl" data-ln="168"><span class="ln">168</span><span class="ct"></span></div>
+<div class="cl" data-ln="169"><span class="ln">169</span><span class="ct"></span></div>
+<div class="cl" data-ln="170"><span class="ln">170</span><span class="ct"><span class="kw">if</span> __name__ == <span class="st">&#x27;__main__&#x27;</span>:</span></div>
+<div class="cl" data-ln="171"><span class="ln">171</span><span class="ct">    Xtr, ytr, Xte, yte = load_mnist()</span></div>
+<div class="cl" data-ln="172"><span class="ln">172</span><span class="ct">    <span class="cm"># 建议先取 5000 张跑通，确认 loss 下降、acc 上升，再上全量</span></span></div>
+<div class="cl" data-ln="173"><span class="ln">173</span><span class="ct">    losses, accs = train(Xtr[:<span class="nu">5000</span>], ytr[:<span class="nu">5000</span>], epochs=<span class="nu">5</span>)</span></div>
+<div class="cl" data-ln="174"><span class="ln">174</span><span class="ct">    print(<span class="st">&#x27;测试集准确率：&#x27;</span>, evaluate(Xte, yte))   <span class="cm"># 目标 ≥95%</span></span></div>
+<div class="cl" data-ln="175"><span class="ln">175</span><span class="ct">    plot_curves(losses, accs)</span></div>
+<div class="cl" data-ln="176"><span class="ln">176</span><span class="ct">    <span class="cm"># 达标后：对着 backward() 逐行讲解，写进 notes.md（这是 P1-A 验收核心）</span></span></div>
+<div class="cl" data-ln="177"><span class="ln">177</span><span class="ct"></span></div></div>
   </div>
-  <div class="note warn"><b>形状口诀</b>　W1 的行数 = 输入数(3)，列数 = 隐藏元数(4)；W2 的行数 = 隐藏元数(4)，列数 = 类别数(3)。b1/b2 只有一行，为的是广播到每个样本。</div>
-  <h3>对应代码</h3>
-  <div class="code">W1 = np.random.randn(N_IN, N_HID) * <span class="hi">np.sqrt(2.0 / N_IN)</span>   # (3,4) 用 fan_in=3
-b1 = np.zeros((1, N_HID))                                  # (1,4)
-W2 = np.random.randn(N_HID, N_OUT) * <span class="hi">np.sqrt(2.0 / N_HID)</span>  # (4,3) 用 fan_in=4！不是 3
-b2 = np.zeros((1, N_OUT))                                  # (1,3)</div>
-  <div class="note"><b>sqrt(2/fan_in) 的两个数</b>　fan_in 是每个权重矩阵自己的输入数（W1 用 3、W2 用 4）→ 控制方差不爆炸；2 是给 ReLU 砍掉一半负值的补偿。W2 用 4 而不是 3，是最容易写错的一处。</div>
-</div>
-
-<!-- ===== 面板2：前向 ===== -->
-<div class="panel" id="fwd">
-  <h2>TODO3 forward · 四步，形状从 (2,3) 流到 (2,3)</h2>
-  <div class="lead">用「上一步 → 下一步」逐步走。每一步都标出：这一行代码在方块图上做了什么。</div>
-  <div class="stepctrl">
-    <button id="fPrev">← 上一步</button><button id="fNext" class="primary">下一步 →</button>
-    <span class="snum" id="fStep">第 1 / 4 步</span>
-  </div>
-  <div class="card">
-    <div class="code" id="fCode"></div>
-    <div class="stage" id="fStage" style="margin-top:14px"></div>
-    <div class="detail" id="fDetail"></div>
-  </div>
-  <div class="note" id="fNote"></div>
-</div>
-
-<!-- ===== 面板3：relu/softmax 逐格 ===== -->
-<div class="panel" id="relu">
-  <h2>TODO2 激活 · 逐格 vs 逐行</h2>
-  <div class="lead">relu 和 softmax 都「不改形状」，但一个逐格子、一个逐行——这是理解它们的分水岭。</div>
-  <div class="tabs" style="margin-top:6px">
-    <div class="tab active" data-a="r">relu：逐格 max(0,z)</div>
-    <div class="tab" data-a="s">softmax：逐行归一化</div>
-  </div>
-  <div class="card" id="reluCard">
-    <div class="mini" style="margin-bottom:8px">Z1 的每个格子 → relu → A1 同位置格子。负值被关成 0（斜体显示）。点格子看计算。</div>
-    <div class="stage" id="rStage"></div>
-    <div class="detail" id="rDetail">点 A1 的格子，看它由 Z1 哪个格子变来。</div>
-  </div>
-  <div class="card" id="softmaxCard" style="display:none">
-    <div class="mini" style="margin-bottom:8px">Z2 的每一行 3 个分数 → softmax → 该行 3 个概率（和为 1）。点输出格看那一行怎么算。</div>
-    <div class="stage" id="sStage"></div>
-    <div class="detail" id="sDetail">点 A2 的格子，看整行的 softmax 计算。</div>
-  </div>
-  <div class="note"><b>关键区别</b>　relu 是逐元素（每格独立，互不相关）；softmax 是逐行（一行内 3 个格互相竞争，加起来为 1）。这决定了为什么 softmax 放在输出层——它要把 10 个分数变成"属于各类的概率"。</div>
-</div>
-
-<!-- ===== 面板4：反向 ===== -->
-<div class="panel" id="bwd">
-  <h2>TODO5 backward · 七行，每行一次方块变换</h2>
-  <div class="lead">从 loss 出发往回走。每一步都问：这一行在算谁的「愿望」、传给谁、形状为什么对得上。</div>
-  <div class="stepctrl">
-    <button id="bPrev">← 上一步</button><button id="bNext" class="primary">下一步 →</button>
-    <span class="snum" id="bStep">第 1 / 7 步</span>
-  </div>
-  <div class="card">
-    <div class="code" id="bCode"></div>
-    <div class="stage" id="bStage" style="margin-top:14px"></div>
-    <div class="detail" id="bDetail"></div>
-  </div>
-  <div class="note" id="bNote"></div>
-</div>
-
-<!-- ===== 面板5：完整源码 ===== -->
-<div class="panel" id="code">
-  <h2>完整源码 · b_ex_mlp_mnist.py</h2>
-  <div class="sub srcnote">与真相源文件逐字一致（带行号）。上面四个面板的方块图，对应的就是这份代码；点击行可跳到对应面板无需实现——请对照阅读。</div>
-  <div class="note"><b>怎么读</b>　TODO1 初始化 → 面板①；TODO2 激活 → 面板③；TODO3 前向 → 面板②；TODO5 反向 → 面板④；TODO4/6/7 是 loss 与组装，读代码即可。方块图里格子上的数，就是这些行算出来的。</div>
-  <div class="srcbox">
-<div class="cl"><span class="ln">1</span><span class="ct">&quot;&quot;&quot;</span></div>
-<div class="cl"><span class="ln">2</span><span class="ct">【导读】week-04 动手 1/1（P1-A 毕业作品）· 一个文件贯穿模块 A-D · 已补全实现 + 逐行教学注释</span></div>
-<div class="cl"><span class="ln">3</span><span class="ct">TODO 对照：1-3 初始化/激活/前向=模块 B（Day 2）｜4 交叉熵=模块 B/C｜5 backward=模块 C（Day 3，⭐最难）</span></div>
-<div class="cl"><span class="ln">4</span><span class="ct">          6 训练循环=模块 D（Day 4）｜7 评估=周末达标</span></div>
-<div class="cl"><span class="ln">5</span><span class="ct">先修：week-03 两个练习（softmax+交叉熵梯度结论这里复用）｜后续：week-05 b_ex_pytorch_fundamentals.py</span></div>
-<div class="cl"><span class="ln">6</span><span class="ct">运行：python b_ex_mlp_mnist.py（week-04 目录下；首次会下载 MNIST 到 data/）</span></div>
-<div class="cl"><span class="ln">7</span><span class="ct">观察：测试集准确率 ≥95%、生成 output/mlp_curve.png；达标后对着 backward() 逐行讲清（验收核心）</span></div>
-<div class="cl"><span class="ln">8</span><span class="ct">&nbsp;</span></div>
-<div class="cl"><span class="ln">9</span><span class="ct">第4周练习（P1-A 毕业作品）· 纯 numpy 手写 2 层神经网络训练 MNIST</span></div>
-<div class="cl"><span class="ln">10</span><span class="ct">&nbsp;</span></div>
-<div class="cl"><span class="ln">11</span><span class="ct">【状态】代码已补全（用户 12-14 要求），每个 TODO 的实现都附教学注释解释&quot;为什么这样写&quot;。</span></div>
-<div class="cl"><span class="ln">12</span><span class="ct">        认真学的话：先自己遮住实现写一遍，再对照注释；backward() 能逐行讲清仍是验收核心。</span></div>
-<div class="cl"><span class="ln">13</span><span class="ct">        逐行精讲见 notes.md「反向传播逐行精讲」一节，README 模块 C 有精简版答案。</span></div>
-<div class="cl"><span class="ln">14</span><span class="ct">&nbsp;</span></div>
-<div class="cl"><span class="ln">15</span><span class="ct">结构：784 → 128(隐藏层, ReLU) → 10(输出层, softmax)，交叉熵损失。</span></div>
-<div class="cl"><span class="ln">16</span><span class="ct">参考：d2l 第4章 https://zh.d2l.ai/chapter_multilayer-perceptrons/index.html</span></div>
-<div class="cl"><span class="ln">17</span><span class="ct">&quot;&quot;&quot;</span></div>
-<div class="cl"><span class="ln">18</span><span class="ct">import numpy as np</span></div>
-<div class="cl"><span class="ln">19</span><span class="ct">import os</span></div>
-<div class="cl"><span class="ln">20</span><span class="ct">&nbsp;</span></div>
-<div class="cl"><span class="ln">21</span><span class="ct"># ===== 数据与工具（boilerplate，已替你写好，不是本周学习重点）=====</span></div>
-<div class="cl"><span class="ln">22</span><span class="ct">def load_mnist(data_root=None):</span></div>
-<div class="cl"><span class="ln">23</span><span class="ct">    &quot;&quot;&quot;加载 MNIST。默认指向项目根 data/（绝对路径，与当前工作目录无关），</span></div>
-<div class="cl"><span class="ln">24</span><span class="ct">    避免在不同周目录下执行时重复下载到各自的 ./data。&quot;&quot;&quot;</span></div>
-<div class="cl"><span class="ln">25</span><span class="ct">    if data_root is None:</span></div>
-<div class="cl"><span class="ln">26</span><span class="ct">        # 本文件在 &lt;项目根&gt;/weekly/week-04/，上两级就是项目根</span></div>
-<div class="cl"><span class="ln">27</span><span class="ct">        data_root = os.path.abspath(os.path.join(os.path.dirname(__file__), &#x27;..&#x27;, &#x27;..&#x27;, &#x27;data&#x27;))</span></div>
-<div class="cl"><span class="ln">28</span><span class="ct">    from torchvision import datasets, transforms</span></div>
-<div class="cl"><span class="ln">29</span><span class="ct">    tf = transforms.Compose([transforms.ToTensor()])</span></div>
-<div class="cl"><span class="ln">30</span><span class="ct">    tr = datasets.MNIST(root=data_root, train=True, download=True, transform=tf)</span></div>
-<div class="cl"><span class="ln">31</span><span class="ct">    te = datasets.MNIST(root=data_root, train=False, download=True, transform=tf)</span></div>
-<div class="cl"><span class="ln">32</span><span class="ct">    Xtr = tr.data.numpy().reshape(-1, 784).astype(&#x27;float32&#x27;) / 255.0</span></div>
-<div class="cl"><span class="ln">33</span><span class="ct">    ytr = tr.targets.numpy()</span></div>
-<div class="cl"><span class="ln">34</span><span class="ct">    Xte = te.data.numpy().reshape(-1, 784).astype(&#x27;float32&#x27;) / 255.0</span></div>
-<div class="cl"><span class="ln">35</span><span class="ct">    yte = te.targets.numpy()</span></div>
-<div class="cl"><span class="ln">36</span><span class="ct">    return Xtr, ytr, Xte, yte</span></div>
-<div class="cl"><span class="ln">37</span><span class="ct">&nbsp;</span></div>
-<div class="cl"><span class="ln">38</span><span class="ct">def one_hot(y, num_cls=10):</span></div>
-<div class="cl"><span class="ln">39</span><span class="ct">    oh = np.zeros((len(y), num_cls)); oh[np.arange(len(y)), y] = 1; return oh</span></div>
-<div class="cl"><span class="ln">40</span><span class="ct">&nbsp;</span></div>
-<div class="cl"><span class="ln">41</span><span class="ct">def plot_curves(losses, accs, save=&#x27;output/mlp_curve.png&#x27;):</span></div>
-<div class="cl"><span class="ln">42</span><span class="ct">    import os</span></div>
-<div class="cl"><span class="ln">43</span><span class="ct">    import matplotlib.pyplot as plt</span></div>
-<div class="cl"><span class="ln">44</span><span class="ct">    os.makedirs(os.path.dirname(save) or &#x27;.&#x27;, exist_ok=True)</span></div>
-<div class="cl"><span class="ln">45</span><span class="ct">    fig, a1 = plt.subplots(figsize=(8, 4))</span></div>
-<div class="cl"><span class="ln">46</span><span class="ct">    a1.plot(losses, color=&#x27;tab:red&#x27;, label=&#x27;loss&#x27;); a1.set_xlabel(&#x27;epoch&#x27;)</span></div>
-<div class="cl"><span class="ln">47</span><span class="ct">    a1.set_ylabel(&#x27;loss&#x27;, color=&#x27;tab:red&#x27;)</span></div>
-<div class="cl"><span class="ln">48</span><span class="ct">    a2 = a1.twinx(); a2.plot(accs, color=&#x27;tab:blue&#x27;, label=&#x27;acc&#x27;)</span></div>
-<div class="cl"><span class="ln">49</span><span class="ct">    a2.set_ylabel(&#x27;accuracy&#x27;, color=&#x27;tab:blue&#x27;)</span></div>
-<div class="cl"><span class="ln">50</span><span class="ct">    plt.savefig(save); print(f&#x27;曲线已存 {save}&#x27;)</span></div>
-<div class="cl"><span class="ln">51</span><span class="ct">&nbsp;</span></div>
-<div class="cl"><span class="ln">52</span><span class="ct"># ===== 超参 =====</span></div>
-<div class="cl"><span class="ln">53</span><span class="ct">N_IN, N_HID, N_OUT = 784, 128, 10     # 隐藏层太小(如32)可能不够，可试 256</span></div>
-<div class="cl"><span class="ln">54</span><span class="ct">LR = 0.1</span></div>
-<div class="cl"><span class="ln">55</span><span class="ct">np.random.seed(0)</span></div>
-<div class="cl"><span class="ln">56</span><span class="ct">&nbsp;</span></div>
-<div class="cl"><span class="ln">57</span><span class="ct">&nbsp;</span></div>
-<div class="cl"><span class="ln">58</span><span class="ct"># ---- TODO 1: 初始化参数（He 初始化，配 ReLU）----</span></div>
-<div class="cl"><span class="ln">59</span><span class="ct"># 为什么 He 初始化是 sqrt(2/fan_in)？</span></div>
-<div class="cl"><span class="ln">60</span><span class="ct">#   ReLU 会砍掉约一半神经元（负值归零），为让下一层的方差不逐层缩小，</span></div>
-<div class="cl"><span class="ln">61</span><span class="ct">#   权重方差要放大到 2/fan_in（普通 tanh/sigmoid 用 1/fan_in 的 Xavier）。</span></div>
-<div class="cl"><span class="ln">62</span><span class="ct">#   标准差就是 sqrt(2/fan_in)。b 初始化为 0 是常规做法（对称性由 W 打破）。</span></div>
-<div class="cl"><span class="ln">63</span><span class="ct">W1 = np.random.randn(N_IN, N_HID) * np.sqrt(2.0 / N_IN)    # (784,128)</span></div>
-<div class="cl"><span class="ln">64</span><span class="ct">b1 = np.zeros((1, N_HID))                                  # (1,128)</span></div>
-<div class="cl"><span class="ln">65</span><span class="ct">W2 = np.random.randn(N_HID, N_OUT) * np.sqrt(2.0 / N_HID)  # (128,10)</span></div>
-<div class="cl"><span class="ln">66</span><span class="ct">b2 = np.zeros((1, N_OUT))                                  # (1,10)</span></div>
-<div class="cl"><span class="ln">67</span><span class="ct">&nbsp;</span></div>
-<div class="cl"><span class="ln">68</span><span class="ct">&nbsp;</span></div>
-<div class="cl"><span class="ln">69</span><span class="ct"># ---- TODO 2: 激活函数 ----</span></div>
-<div class="cl"><span class="ln">70</span><span class="ct">def relu(z):</span></div>
-<div class="cl"><span class="ln">71</span><span class="ct">    &quot;&quot;&quot;ReLU = max(0, z)。逐元素，负数归零、正数原样通过。</span></div>
-<div class="cl"><span class="ln">72</span><span class="ct">    它给网络带来非线性：没有它，两层线性会塌成 x@(W1@W2) 单层。&quot;&quot;&quot;</span></div>
-<div class="cl"><span class="ln">73</span><span class="ct">    return np.maximum(0, z)</span></div>
-<div class="cl"><span class="ln">74</span><span class="ct">&nbsp;</span></div>
-<div class="cl"><span class="ln">75</span><span class="ct">def softmax(z):</span></div>
-<div class="cl"><span class="ln">76</span><span class="ct">    &quot;&quot;&quot;数值稳定：先减每行最大值再 exp，然后除以每行和。</span></div>
-<div class="cl"><span class="ln">77</span><span class="ct">    减最大值不改变结果（分子分母同除一个常数），但避免 exp(大数) 溢出为 inf。</span></div>
-<div class="cl"><span class="ln">78</span><span class="ct">    axis=-1 表示对每行（每个样本的 10 个类别）做归一化。&quot;&quot;&quot;</span></div>
-<div class="cl"><span class="ln">79</span><span class="ct">    z_shift = z - z.max(axis=1, keepdims=True)</span></div>
-<div class="cl"><span class="ln">80</span><span class="ct">    e = np.exp(z_shift)</span></div>
-<div class="cl"><span class="ln">81</span><span class="ct">    return e / e.sum(axis=1, keepdims=True)</span></div>
-<div class="cl"><span class="ln">82</span><span class="ct">&nbsp;</span></div>
-<div class="cl"><span class="ln">83</span><span class="ct">&nbsp;</span></div>
-<div class="cl"><span class="ln">84</span><span class="ct"># ---- TODO 3: 前向传播 ----</span></div>
-<div class="cl"><span class="ln">85</span><span class="ct">def forward(X):</span></div>
-<div class="cl"><span class="ln">86</span><span class="ct">    &quot;&quot;&quot;</span></div>
-<div class="cl"><span class="ln">87</span><span class="ct">    Z1 = X @ W1 + b1      (N,128)   ← b1 是 (1,128)，靠 numpy 广播加到每一行</span></div>
-<div class="cl"><span class="ln">88</span><span class="ct">    A1 = relu(Z1)         (N,128)</span></div>
-<div class="cl"><span class="ln">89</span><span class="ct">    Z2 = A1 @ W2 + b2     (N,10)</span></div>
-<div class="cl"><span class="ln">90</span><span class="ct">    A2 = softmax(Z2)      (N,10)   每行是类别概率（和为 1）</span></div>
-<div class="cl"><span class="ln">91</span><span class="ct">    返回 Z1, A1, Z2, A2 —— 反向传播要用到这些中间量，所以必须都返回，不能只返回 A2。</span></div>
-<div class="cl"><span class="ln">92</span><span class="ct">    &quot;&quot;&quot;</span></div>
-<div class="cl"><span class="ln">93</span><span class="ct">    Z1 = X @ W1 + b1</span></div>
-<div class="cl"><span class="ln">94</span><span class="ct">    A1 = relu(Z1)</span></div>
-<div class="cl"><span class="ln">95</span><span class="ct">    Z2 = A1 @ W2 + b2</span></div>
-<div class="cl"><span class="ln">96</span><span class="ct">    A2 = softmax(Z2)</span></div>
-<div class="cl"><span class="ln">97</span><span class="ct">    return Z1, A1, Z2, A2</span></div>
-<div class="cl"><span class="ln">98</span><span class="ct">&nbsp;</span></div>
-<div class="cl"><span class="ln">99</span><span class="ct">&nbsp;</span></div>
-<div class="cl"><span class="ln">100</span><span class="ct"># ---- TODO 4: 交叉熵损失 ----</span></div>
-<div class="cl"><span class="ln">101</span><span class="ct">def cross_entropy(probs, Y_oh):</span></div>
-<div class="cl"><span class="ln">102</span><span class="ct">    &quot;&quot;&quot;= -sum(Y_oh * log(probs + 1e-12)) / N。</span></div>
-<div class="cl"><span class="ln">103</span><span class="ct">    Y_oh 是 one-hot：每行只有正确类那格是 1，相乘后等于挑出正确类的概率取 −log。</span></div>
-<div class="cl"><span class="ln">104</span><span class="ct">    加 1e-12 防止 log(0) 得 inf；除 N 是对样本数取平均。&quot;&quot;&quot;</span></div>
-<div class="cl"><span class="ln">105</span><span class="ct">    return -np.sum(Y_oh * np.log(probs + 1e-12)) / len(probs)</span></div>
-<div class="cl"><span class="ln">106</span><span class="ct">&nbsp;</span></div>
-<div class="cl"><span class="ln">107</span><span class="ct">&nbsp;</span></div>
-<div class="cl"><span class="ln">108</span><span class="ct"># ---- TODO 5: 反向传播 ⭐本周最难、最值钱 ----</span></div>
-<div class="cl"><span class="ln">109</span><span class="ct">def backward(X, Y_oh, Z1, A1, Z2, A2):</span></div>
-<div class="cl"><span class="ln">110</span><span class="ct">    &quot;&quot;&quot;</span></div>
-<div class="cl"><span class="ln">111</span><span class="ct">    逐层往回算梯度，用链式法则。核心直觉（3Blue1Brown 的&quot;愿望&quot;）：</span></div>
-<div class="cl"><span class="ln">112</span><span class="ct">      dZ2 是输出层&quot;希望每个类分数怎么变&quot;，dZ1 是隐藏层&quot;希望每个特征怎么变&quot;。</span></div>
-<div class="cl"><span class="ln">113</span><span class="ct">      softmax+交叉熵的精妙之处：dZ2 = A2 - Y_oh，概率减真值，干净得惊人。</span></div>
-<div class="cl"><span class="ln">114</span><span class="ct">    &quot;&quot;&quot;</span></div>
-<div class="cl"><span class="ln">115</span><span class="ct">    N = len(X)</span></div>
-<div class="cl"><span class="ln">116</span><span class="ct">    # ① 输出层梯度：softmax+交叉熵的组合结论。</span></div>
-<div class="cl"><span class="ln">117</span><span class="ct">    #    正确类：A2−1 &lt; 0（希望升高）；错误类：A2−0 &gt; 0（希望压低）。</span></div>
-<div class="cl"><span class="ln">118</span><span class="ct">    #    除 N 是因为 loss 除了 N，梯度要对应平均。</span></div>
-<div class="cl"><span class="ln">119</span><span class="ct">    dZ2 = (A2 - Y_oh) / N                          # (N,10)</span></div>
-<div class="cl"><span class="ln">120</span><span class="ct">    # ② W2 的梯度：谁的激活贡献了这个错误？用 A1 的转置乘回去。</span></div>
-<div class="cl"><span class="ln">121</span><span class="ct">    #    (128,N) @ (N,10) = (128,10)，正好匹配 W2 的形状。</span></div>
-<div class="cl"><span class="ln">122</span><span class="ct">    dW2 = A1.T @ dZ2                               # (128,10)</span></div>
-<div class="cl"><span class="ln">123</span><span class="ct">    # ③ b2 的梯度：偏置对每个样本都一样，把 batch 维度求和合并。</span></div>
-<div class="cl"><span class="ln">124</span><span class="ct">    db2 = dZ2.sum(axis=0, keepdims=True)           # (1,10)</span></div>
-<div class="cl"><span class="ln">125</span><span class="ct">    # ④ 把责任传回隐藏层：按 W2 的权重分配回去（注意用 W2.T 转置对齐维度）。</span></div>
-<div class="cl"><span class="ln">126</span><span class="ct">    dA1 = dZ2 @ W2.T                               # (N,128)</span></div>
-<div class="cl"><span class="ln">127</span><span class="ct">    # ⑤ 乘 ReLU 的导数闸门：Z1&gt;0 处导数是 1（放行），Z1&lt;=0 处是 0（截断）。</span></div>
-<div class="cl"><span class="ln">128</span><span class="ct">    #    这一步就是&quot;被 ReLU 关掉的神经元不背锅&quot;。</span></div>
-<div class="cl"><span class="ln">129</span><span class="ct">    dZ1 = dA1 * (Z1 &gt; 0)                           # (N,128)</span></div>
-<div class="cl"><span class="ln">130</span><span class="ct">    # ⑥⑦ 同 ②③：输入 X 的转置乘 dZ1 得 W1 梯度；偏置按 batch 求和。</span></div>
-<div class="cl"><span class="ln">131</span><span class="ct">    dW1 = X.T @ dZ1                                # (784,128)</span></div>
-<div class="cl"><span class="ln">132</span><span class="ct">    db1 = dZ1.sum(axis=0, keepdims=True)           # (1,128)</span></div>
-<div class="cl"><span class="ln">133</span><span class="ct">    return dW1, db1, dW2, db2</span></div>
-<div class="cl"><span class="ln">134</span><span class="ct">&nbsp;</span></div>
-<div class="cl"><span class="ln">135</span><span class="ct">&nbsp;</span></div>
-<div class="cl"><span class="ln">136</span><span class="ct"># ---- TODO 6: 训练循环（minibatch）----</span></div>
-<div class="cl"><span class="ln">137</span><span class="ct">def train(X, y, epochs=5, batch_size=128, lr=LR):</span></div>
-<div class="cl"><span class="ln">138</span><span class="ct">    global W1, b1, W2, b2</span></div>
-<div class="cl"><span class="ln">139</span><span class="ct">    Y_oh = one_hot(y); N = len(X)</span></div>
-<div class="cl"><span class="ln">140</span><span class="ct">    losses, accs = [], []</span></div>
-<div class="cl"><span class="ln">141</span><span class="ct">    for ep in range(epochs):</span></div>
-<div class="cl"><span class="ln">142</span><span class="ct">        # 6a. 每个 epoch 打乱顺序，避免 batch 组成固定带来的偏差</span></div>
-<div class="cl"><span class="ln">143</span><span class="ct">        idx = np.random.permutation(N)</span></div>
-<div class="cl"><span class="ln">144</span><span class="ct">        # 6b. 按 batch_size 切片：前向 → 反向 → 梯度下降更新</span></div>
-<div class="cl"><span class="ln">145</span><span class="ct">        for start in range(0, N, batch_size):</span></div>
-<div class="cl"><span class="ln">146</span><span class="ct">            bidx = idx[start:start + batch_size]</span></div>
-<div class="cl"><span class="ln">147</span><span class="ct">            Xb, Yb = X[bidx], Y_oh[bidx]</span></div>
-<div class="cl"><span class="ln">148</span><span class="ct">            Z1, A1, Z2, A2 = forward(Xb)           # 前向：留下中间量给反向</span></div>
-<div class="cl"><span class="ln">149</span><span class="ct">            dW1, db1, dW2, db2 = backward(Xb, Yb, Z1, A1, Z2, A2)</span></div>
-<div class="cl"><span class="ln">150</span><span class="ct">            # 沿负梯度方向更新（梯度指向 loss 增大方向，所以要减）</span></div>
-<div class="cl"><span class="ln">151</span><span class="ct">            W1 -= lr * dW1; b1 -= lr * db1</span></div>
-<div class="cl"><span class="ln">152</span><span class="ct">            W2 -= lr * dW2; b2 -= lr * db2</span></div>
-<div class="cl"><span class="ln">153</span><span class="ct">        # 6c. 每轮末在全量数据上评估（不是只看当前 batch），记录曲线</span></div>
-<div class="cl"><span class="ln">154</span><span class="ct">        _, _, _, A2_full = forward(X)</span></div>
-<div class="cl"><span class="ln">155</span><span class="ct">        loss = cross_entropy(A2_full, Y_oh)</span></div>
-<div class="cl"><span class="ln">156</span><span class="ct">        acc = (A2_full.argmax(axis=1) == y).mean()</span></div>
-<div class="cl"><span class="ln">157</span><span class="ct">        losses.append(loss); accs.append(acc)</span></div>
-<div class="cl"><span class="ln">158</span><span class="ct">        print(f&#x27;epoch {ep+1}/{epochs}  loss {loss:.4f}  acc {acc:.4f}&#x27;)</span></div>
-<div class="cl"><span class="ln">159</span><span class="ct">    return losses, accs</span></div>
-<div class="cl"><span class="ln">160</span><span class="ct">&nbsp;</span></div>
-<div class="cl"><span class="ln">161</span><span class="ct">&nbsp;</span></div>
-<div class="cl"><span class="ln">162</span><span class="ct"># ---- TODO 7: 测试集评估（达标看这里，别只看训练集）----</span></div>
-<div class="cl"><span class="ln">163</span><span class="ct">def evaluate(X, y):</span></div>
-<div class="cl"><span class="ln">164</span><span class="ct">    &quot;&quot;&quot;返回测试集准确率：forward(X)[3].argmax(axis=1) == y 的比例。</span></div>
-<div class="cl"><span class="ln">165</span><span class="ct">    注意 argmax 只在预测/评估时用，训练全程用的是完整概率分布。&quot;&quot;&quot;</span></div>
-<div class="cl"><span class="ln">166</span><span class="ct">    A2 = forward(X)[3]                             # 第 4 个返回量才是 A2</span></div>
-<div class="cl"><span class="ln">167</span><span class="ct">    return (A2.argmax(axis=1) == y).mean()</span></div>
-<div class="cl"><span class="ln">168</span><span class="ct">&nbsp;</span></div>
-<div class="cl"><span class="ln">169</span><span class="ct">&nbsp;</span></div>
-<div class="cl"><span class="ln">170</span><span class="ct">if __name__ == &#x27;__main__&#x27;:</span></div>
-<div class="cl"><span class="ln">171</span><span class="ct">    Xtr, ytr, Xte, yte = load_mnist()</span></div>
-<div class="cl"><span class="ln">172</span><span class="ct">    # 建议先取 5000 张跑通，确认 loss 下降、acc 上升，再上全量</span></div>
-<div class="cl"><span class="ln">173</span><span class="ct">    losses, accs = train(Xtr[:5000], ytr[:5000], epochs=5)</span></div>
-<div class="cl"><span class="ln">174</span><span class="ct">    print(&#x27;测试集准确率：&#x27;, evaluate(Xte, yte))   # 目标 ≥95%</span></div>
-<div class="cl"><span class="ln">175</span><span class="ct">    plot_curves(losses, accs)</span></div>
-<div class="cl"><span class="ln">176</span><span class="ct">    # 达标后：对着 backward() 逐行讲解，写进 notes.md（这是 P1-A 验收核心）</span></div>
-<div class="cl"><span class="ln">177</span><span class="ct">&nbsp;</span></div>
+  <div class="annopane">
+    <div class="annobar">
+      <button id="prev">← 上一条</button>
+      <button id="next">下一条 →</button>
+      <span class="pos" id="pos"></span>
+    </div>
+    <div class="bubble" id="bubble"></div>
   </div>
 </div>
 
@@ -361,149 +287,98 @@ const D={
  dZ1:[[0.146,0,0,0],[0,0,0,0.123]],
  dW2:[[-0.208,0.219,-0.133],[0.063,0.059,0.035],[0.009,0.038,0.011],[0.018,0.016,-0.061]],
  dW1:[[-0.217,0,0,0],[0.092,0,0,0],[0.254,0,0,0.123]],
- db2:[[-0.217,0.5,-0.283]],
- db1:[[0.146,0,0,0.123]],
+ db2:[[-0.217,0.5,-0.283]],db1:[[0.146,0,0,0.123]],
  dA1:[[0.146,-0.014,0.065,-0.074],[0.186,0.069,-0.011,-0.052]]
 };
-const $=id=>document.getElementById(id);
-const cv=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-function mat(id,vals,color,click){
-  const el=$(id);if(!el)return;el.innerHTML='';el.className='mgrid';
-  const rows=vals.length,cols=vals[0].length;
-  el.style.gridTemplateColumns='repeat('+cols+',40px)';
-  for(let i=0;i<rows;i++)for(let j=0;j<cols;j++){
-    const v=vals[i][j],d=document.createElement('div');
-    d.className='cell'+(click?' click':'');
-    d.textContent=Math.abs(v)<1e-9?'0':(+v).toFixed(2);
-    d.style.background=color;
-    if(Math.abs(v)<1e-9)d.classList.add('zero');
-    if(click){(function(ii,jj){d.onclick=function(){click(ii,jj);};})(i,j);}
-    el.appendChild(d);
-  }
-}
-function blk(label,id,vals,color){
-  const rows=vals.length,cols=vals[0].length;
-  return '<div class="mblock"><div class="mlabel">'+label+'　('+rows+','+cols+')</div><div id="'+id+'"></div></div>';
-}
-function show(id,html){$(id).innerHTML=html;}
-function det(id,html){$(id).innerHTML=html;}
-const ARR='<div class="arrow">→</div>', ATM='<div class="arrow">@</div>', CLS='<div class="arrow">+</div>';
+const C={c1:'var(--c1)',c2:'var(--c2)',c3:'var(--c3)',c4:'var(--c4)',c5:'var(--c5)',c6:'var(--c6)'};
+function mat(vals,color,click){let h='<div class="mgrid" style="grid-template-columns:repeat('+vals[0].length+',36px)">';
+ for(let i=0;i<vals.length;i++)for(let j=0;j<vals[0].length;j++){const v=vals[i][j];const txt=Math.abs(v)<1e-9?'0':(+v).toFixed(2);h+='<div class="cell'+(click?' click':'')+(Math.abs(v)<1e-9?' zero':'')+'" data-i="'+i+'" data-j="'+j+'" style="background:'+color+'">'+txt+'</div>';}
+ return h+'</div>';}
+function blk(label,vals,color){return '<div><div class="mlabel">'+label+' ('+vals.length+','+vals[0].length+')</div>'+mat(vals,color)+'</div>';}
+function bind(detailId,fn){document.querySelectorAll('#bubble .cell.click').forEach(function(c){c.onclick=function(){var i=+c.dataset.i,j=+c.dataset.j;document.getElementById(detailId).innerHTML=fn(i,j);};});}
+const AR='<div class="arrow">→</div>',AT='<div class="arrow">@</div>',PL='<div class="arrow">+</div>',MI='<div class="arrowbig">−</div>';
 
-// ===== 面板1：初始化 =====
-function drawInit(){
-  show('initStage',blk('W1','iW1',D.W1,cv('--c1'))+ARR+blk('X','iX',D.X,cv('--c3'))+ARR+blk('W2','iW2',D.W2,cv('--c2'))+ARR+blk('b1','ib',[D.b1],cv('--c4')));
-  mat('iW1',D.W1,cv('--c1'),(i,j)=>det('initDetail','<b>W1['+i+','+j+'] = '+D.W1[i][j]+'</b>　He 初始化标准差 sqrt(2/3)≈0.82。形状 (3,4)：3 输入 → 4 隐藏元。'));
-  mat('iX',D.X,cv('--c3'));
-  mat('iW2',D.W2,cv('--c2'),(i,j)=>det('initDetail','<b>W2['+i+','+j+'] = '+D.W2[i][j]+'</b>　缩放 sqrt(2/4)，fan_in=4（W2 自己的输入数），不是 3。'));
-  mat('ib',[D.b1],cv('--c4'),(i,j)=>det('initDetail','<b>b['+j+'] = 0</b>　偏置初始为 0，形状 (1,4) 便于广播到每行。'));
-}
-drawInit();
+const ANN=[
+ {g:'init',line:63,tag:'批注 · 初始化形状',loc:'第 63-66 行',
+  desc:'四个参数矩阵：W1(784,128)、b1(1,128)、W2(128,10)、b2(1,10)。形状由矩阵乘法决定，初值由 He 初始化给出。',
+  draw:function(){return '<div class="stage">'+blk('W1',D.W1,C.c1)+AR+blk('X',D.X,C.c3)+AR+blk('W2',D.W2,C.c2)+AR+blk('b1',[D.b1],C.c4)+'</div>';},
+  click:function(i,j){return 'W 初值从 N(0, sqrt(2/fan_in)²) 抽；W2 用 fan_in=4（自己的输入数），不是 3。';}},
+ {g:'init',line:65,tag:'批注 · W2 的 fan_in',loc:'第 65 行',
+  desc:'W2 缩放用 sqrt(2/128) 而非 sqrt(2/784)——每个权重矩阵只看自己的输入维度。',
+  draw:function(){return '<div class="stage">'+blk('W1 (fan_in=3)',D.W1,C.c1)+blk('W2 (fan_in=4)',D.W2,C.c2)+'</div>';},
+  click:function(){return 'W1 输入 3→sqrt(2/3)；W2 输入 4→sqrt(2/4)。这是最易写错处。';}},
 
-// ===== 面板2：forward 4 步 =====
-const fSteps=[
- {code:'Z1 = X @ W1 + b1',n:'① X(2,3) @ W1(3,4) + b1(1,4) → Z1(2,4)',note:'矩阵乘法内维对齐：X 的列数 3 = W1 的行数 3。b1 是 (1,4)，广播到每一行。点 Z1 格子看它是 X 哪行 × W1 哪列算出的。'},
- {code:'A1 = relu(Z1)',n:'② Z1(2,4) → A1(2,4)　逐格 max(0,z)',note:'形状不变。负值格被关成 0——演示数据里 A1 第一行只剩第 0 格、第二行只剩第 3 格活着，这就是 ReLU 稀疏激活。'},
- {code:'Z2 = A1 @ W2 + b2',n:'③ A1(2,4) @ W2(4,3) + b2(1,3) → Z2(2,3)',note:'同样内维对齐：A1 的列数 4 = W2 的行数 4。输出 3 列是 3 个类别分数（还不是概率）。'},
- {code:'A2 = softmax(Z2)',n:'④ Z2(2,3) → A2(2,3)　逐行变概率',note:'形状不变，但每行 3 个分数变成概率（和为 1）。argmax(A2) 是预测答案——训练时不取 argmax，用完整概率算 loss。'}
+ {g:'fwd',line:93,tag:'批注 ① · Z1 = X@W1+b1',loc:'第 93 行',
+  desc:'X(2,3) @ W1(3,4) + b1(1,4) → Z1(2,4)。内维 3 对齐，b1 广播到每行。',
+  draw:function(){return '<div class="stage">'+blk('X',D.X,C.c3)+AT+blk('W1',D.W1,C.c1)+PL+blk('b1',[D.b1],C.c4)+AR+blk('Z1',D.Z1,C.c2)+'</div>';},
+  click:function(i,j){var s=D.b1[j];for(var q=0;q<3;q++)s+=D.X[i][q]*D.W1[q][j];return '<b>Z1['+i+','+j+'] ≈ '+s.toFixed(2)+'</b> = X第'+i+'行 · W1第'+j+'列逐项相乘 + b1['+j+']';}},
+ {g:'fwd',line:94,tag:'批注 ② · A1 = relu(Z1)',loc:'第 94 行',
+  desc:'逐格 max(0,z)，形状不变。演示数据里 8 个格有 6 个被关成 0——ReLU 稀疏激活。',
+  draw:function(){return '<div class="stage">'+blk('Z1',D.Z1,C.c2)+AR+blk('A1',D.A1,C.c1)+'</div>';},
+  click:function(i,j){return '<b>A1['+i+','+j+'] = max(0,'+D.Z1[i][j]+') = '+Math.max(0,D.Z1[i][j]).toFixed(2)+'</b>';}},
+ {g:'fwd',line:95,tag:'批注 ③ · Z2 = A1@W2+b2',loc:'第 95 行',
+  desc:'A1(2,4) @ W2(4,3) + b2(1,3) → Z2(2,3)。内维 4 对齐，输出 3 个类别分数。',
+  draw:function(){return '<div class="stage">'+blk('A1',D.A1,C.c1)+AT+blk('W2',D.W2,C.c2)+AR+blk('Z2',D.Z2,C.c4)+'</div>';},
+  click:function(i,j){var s=D.b2[j];for(var q=0;q<4;q++)s+=D.A1[i][q]*D.W2[q][j];return '<b>Z2['+i+','+j+'] ≈ '+s.toFixed(2)+'</b> = A1第'+i+'行 · W2第'+j+'列求和 + b2';}},
+ {g:'fwd',line:96,tag:'批注 ④ · A2 = softmax(Z2)',loc:'第 96 行',
+  desc:'Z2(2,3) → A2(2,3)：每行 3 个分数变概率（和为 1）。argmax 只在预测时用。',
+  draw:function(){return '<div class="stage">'+blk('Z2',D.Z2,C.c4)+AR+blk('A2',D.A2,C.c3)+'</div>';},
+  click:function(i,j){return '<b>A2['+i+','+j+'] = '+D.A2[i][j]+'</b>　该行概率和 = '+D.A2[i].reduce(function(a,b){return a+b;}).toFixed(2);}},
+
+ {g:'act',line:70,tag:'批注 · relu 逐格',loc:'第 70-73 行',
+  desc:'relu(z) = np.maximum(0,z)：逐元素、每格独立。负格归零、正格原样。',
+  draw:function(){return '<div class="stage">'+blk('Z1',D.Z1,C.c2)+AR+blk('A1',D.A1,C.c1)+'</div>';},
+  click:function(i,j){return '<b>max(0,'+D.Z1[i][j]+') = '+Math.max(0,D.Z1[i][j]).toFixed(2)+'</b>';}},
+ {g:'act',line:79,tag:'批注 · softmax 逐行',loc:'第 75-81 行',
+  desc:'z.max(axis=1,keepdims=True) 减每行最大值防 exp 溢出；(N,1) 才能广播回 (N,3)。',
+  draw:function(){return '<div class="stage">'+blk('Z2',D.Z2,C.c4)+AR+blk('A2',D.A2,C.c3)+'</div>';},
+  click:function(i,j){var row=D.Z2[i],mx=Math.max.apply(null,row),e=row.map(function(v){return +Math.exp(v-mx).toFixed(2);});return '<b>第'+i+'行 softmax</b> '+row.join(',')+' → 减最大'+mx.toFixed(2)+' → '+e.join(',')+' → 概率 '+D.A2[i].join(',')+'　整行和=1';}},
+
+ {g:'bwd',line:119,tag:'批注 ① · dZ2=(A2−Y)/N',loc:'第 119 行',
+  desc:'输出层愿望：正确类 p−1<0（希望升）、错误类 p>0（希望降）。softmax+交叉熵的简洁结论。',
+  draw:function(){return '<div class="stage">'+blk('A2',D.A2,C.c3)+MI+blk('Y',D.Y,C.c4)+AR+blk('dZ2',D.dZ2,C.c5)+'</div>';},
+  click:function(i,j){var d=(D.A2[i][j]-D.Y[i][j])/2;return '<b>dZ2['+i+','+j+'] ≈ '+d.toFixed(3)+'</b> = ('+D.A2[i][j]+'−'+D.Y[i][j]+')/2　'+(D.Y[i][j]?'正确类：想升':'错误类：想降');}},
+ {g:'bwd',line:122,tag:'批注 ② · dW2=A1.T@dZ2',loc:'第 122 行',
+  desc:'A1 转置(4,2) @ dZ2(2,3) → (4,3)，与 W2 同形。激活强且错误大 → 权重更该改。',
+  draw:function(){var xt=[[D.A1[0][0],D.A1[1][0]],[D.A1[0][1],D.A1[1][1]],[D.A1[0][2],D.A1[1][2]],[D.A1[0][3],D.A1[1][3]]];return '<div class="stage">'+blk('A1.T',xt,C.c1)+AT+blk('dZ2',D.dZ2,C.c5)+AR+blk('dW2',D.dW2,C.c2)+'</div>';},
+  click:function(i,j){return '<b>dW2['+i+','+j+'] ≈ '+D.dW2[i][j]+'</b> → W2['+i+','+j+'] -= lr × 此值';}},
+ {g:'bwd',line:126,tag:'批注 ④ · dA1=dZ2@W2.T',loc:'第 126 行',
+  desc:'按 W2 权重把愿望分配回隐藏层：(2,3)@(3,4)=(2,4)。哪条连接该为错误负责。',
+  draw:function(){return '<div class="stage">'+blk('dZ2',D.dZ2,C.c5)+AR+blk('dA1',D.dA1,C.c2)+'</div>';},
+  click:function(i,j){return '<b>dA1['+i+','+j+'] ≈ '+D.dA1[i][j]+'</b>　对激活 A1 的愿望，还没过 ReLU 闸门。';}},
+ {g:'bwd',line:129,tag:'批注 ⑤ · dZ1=dA1*(Z1>0)',loc:'第 129 行',
+  desc:'ReLU 导数闸门：Z1>0 放行、否则归零。被 ReLU 关掉的神经元不背锅。',
+  draw:function(){return '<div class="stage">'+blk('dA1',D.dA1,C.c2)+AR+blk('dZ1',D.dZ1,C.c5)+'</div>';},
+  click:function(i,j){return '<b>dZ1['+i+','+j+'] ≈ '+D.dZ1[i][j]+'</b>　Z1='+D.Z1[i][j]+'，'+(D.Z1[i][j]>0?'放行':'闸门关→0');}},
+ {g:'bwd',line:131,tag:'批注 ⑥ · dW1=X.T@dZ1',loc:'第 131 行',
+  desc:'X 转置(3,2) @ dZ1(2,4) → (3,4)，与 W1 同形。注意乘 X 不是 A1。',
+  draw:function(){var xt=[[1,0],[0,1],[1,1]];return '<div class="stage">'+blk('X.T',xt,C.c3)+AT+blk('dZ1',D.dZ1,C.c5)+AR+blk('dW1',D.dW1,C.c1)+'</div>';},
+  click:function(i,j){return '<b>dW1['+i+','+j+'] ≈ '+D.dW1[i][j]+'</b> → W1['+i+','+j+'] -= lr × 此值';}}
 ];
-function fBuild(k){
-  const st=['fx','fw','fb','fz'],dt='fDetail';
-  if(k===0){
-    show('fStage',blk('X','fx',D.X,cv('--c3'))+ATM+blk('W1','fw',D.W1,cv('--c1'))+CLS+blk('b1','fb',[D.b1],cv('--c4'))+ARR+blk('Z1','fz',D.Z1,cv('--c2')));
-    mat('fx',D.X,cv('--c3'));mat('fw',D.W1,cv('--c1'));mat('fb',[D.b1],cv('--c4'));
-    mat('fz',D.Z1,cv('--c2'),(i,j)=>{let s=D.b1[j],t=[];for(let q=0;q<3;q++){s+=D.X[i][q]*D.W1[q][j];t.push(D.X[i][q]+'×'+D.W1[q][j]);}det(dt,'<b>Z1['+i+','+j+'] ≈ '+s.toFixed(2)+'</b> = X第'+i+'行 · W1第'+j+'列逐项相乘 + b1<br>'+t.join(' + ')+' + '+D.b1[j]);});
-  }else if(k===1){
-    show('fStage',blk('Z1','fz1',D.Z1,cv('--c2'))+ARR+blk('A1','fa1',D.A1,cv('--c1')));
-    mat('fz1',D.Z1,cv('--c2'));
-    mat('fa1',D.A1,cv('--c1'),(i,j)=>det(dt,'<b>A1['+i+','+j+'] = max(0,'+D.Z1[i][j]+') = '+Math.max(0,D.Z1[i][j]).toFixed(2)+'</b>　'+(D.Z1[i][j]>0?'正值放行':'负值关成 0')));
-  }else if(k===2){
-    show('fStage',blk('A1','fa1',D.A1,cv('--c1'))+ATM+blk('W2','fw2',D.W2,cv('--c2'))+ARR+blk('Z2','fz2',D.Z2,cv('--c4')));
-    mat('fa1',D.A1,cv('--c1'));mat('fw2',D.W2,cv('--c2'));
-    mat('fz2',D.Z2,cv('--c4'),(i,j)=>{let s=D.b2[j];for(let q=0;q<4;q++)s+=D.A1[i][q]*D.W2[q][j];det(dt,'<b>Z2['+i+','+j+'] ≈ '+s.toFixed(2)+'</b> = A1第'+i+'行 · W2第'+j+'列求和 + b2<br>A1 里为 0 的格不贡献（ReLU 关掉的特征不参与）。');});
-  }else{
-    show('fStage',blk('Z2','fz2',D.Z2,cv('--c4'))+ARR+blk('A2','fa2',D.A2,cv('--c3')));
-    mat('fz2',D.Z2,cv('--c4'));
-    mat('fa2',D.A2,cv('--c3'),(i,j)=>{let row=D.Z2[i],mx=Math.max.apply(null,row),e=row.map(v=>Math.exp(v-mx)),sum=e.reduce((a,b)=>a+b);det(dt,'<b>A2['+i+','+j+'] = '+D.A2[i][j]+'</b>　第'+i+'行 '+row.map(x=>x.toFixed(2)).join(',')+' → 减最大'+mx.toFixed(2)+' → exp 和'+sum.toFixed(2)+' → 该格 '+D.A2[i][j]+'，整行和 '+D.A2[i].reduce((a,b)=>a+b).toFixed(2));});
-  }
-  det(dt,'点输出方块任意格子，看这一格怎么算出来。');
+const GROUPS=[['init','初始化'],['fwd','前向 forward'],['act','ReLU / softmax'],['bwd','反向 backward']];
+let cur=0,group='init';
+function inGroup(){return ANN.map(function(a,i){return a.g===group?i:-1;}).filter(function(i){return i>=0;});}
+function render(){
+  document.querySelectorAll('.cl').forEach(function(r){r.classList.remove('cur','mark');});
+  const a=ANN[cur];
+  const row=document.querySelector('.cl[data-ln="'+a.line+'"]');
+  if(row){row.classList.add('cur');var ls=a.loc.match(/(\d+)/g);if(ls)ls.forEach(function(n){var r=document.querySelector('.cl[data-ln="'+n+'"]');if(r)r.classList.add('mark');});
+    var box=document.getElementById('codebody');
+    var target=row.offsetTop-box.offsetHeight/2+row.offsetHeight/2;
+    box.scrollTop=Math.max(0,target);}
+  document.getElementById('curline').textContent=a.loc;
+  const g=inGroup(),idx=g.indexOf(cur);
+  document.getElementById('pos').textContent='本组第 '+(idx+1)+' / '+g.length+' 条 · 全部 '+ANN.length+' 条';
+  document.getElementById('bubble').innerHTML='<div class="btag">'+a.tag+'</div><div class="bloc">'+a.loc+'　'+a.desc+'</div>'+a.draw()+'<div class="bdetail" id="bd">点方块格子看计算来源</div>';
+  bind('bd',a.click);
 }
-let fi=0;
-function drawF(){const s=fSteps[fi];$('fStep').textContent='第 '+(fi+1)+' / 4 步';$('fCode').textContent=s.code;$('fNote').innerHTML='<b>'+s.n+'</b>　'+s.note;fBuild(fi);}
-$('fNext').onclick=function(){fi=(fi+1)%4;drawF();};$('fPrev').onclick=function(){fi=(fi+3)%4;drawF();};
-drawF();
-
-// ===== 面板3：relu/softmax =====
-function drawR(){
-  show('rStage',blk('Z1','rz',D.Z1,cv('--c2'))+ARR+blk('A1','ra',D.A1,cv('--c1')));
-  mat('rz',D.Z1,cv('--c2'));
-  mat('ra',D.A1,cv('--c1'),(i,j)=>det('rDetail','<b>max(0,'+D.Z1[i][j]+') = '+Math.max(0,D.Z1[i][j]).toFixed(2)+'</b>　'+(D.Z1[i][j]>0?'正值原样放行':'负值归零，这个特征被关掉')));
-}
-function drawS(){
-  show('sStage',blk('Z2','sz',D.Z2,cv('--c4'))+ARR+blk('A2','sa',D.A2,cv('--c3')));
-  mat('sz',D.Z2,cv('--c4'));
-  mat('sa',D.A2,cv('--c3'),(i,j)=>{let row=D.Z2[i],mx=Math.max.apply(null,row),e=row.map(v=>+Math.exp(v-mx).toFixed(2)),sum=e.reduce((a,b)=>a+b);det('sDetail','<b>第'+i+'行 softmax</b>　'+row.map(x=>x.toFixed(2)).join(',')+' → 减最大'+mx.toFixed(2)+' → '+e.join(',')+' → 和'+sum.toFixed(2)+' → 概率 '+D.A2[i].map(x=>x.toFixed(2)).join(',')+'<br>第'+j+'格='+D.A2[i][j]+'，整行和=1（互相竞争）');});
-}
-drawR();
-document.querySelectorAll('[data-a]').forEach(function(t){t.onclick=function(){
-  document.querySelectorAll('[data-a]').forEach(function(x){x.classList.remove('active');});t.classList.add('active');
-  const r=t.dataset.a==='r';$('reluCard').style.display=r?'block':'none';$('softmaxCard').style.display=r?'none':'block';
-};});
-
-// ===== 面板4：backward 7 步 =====
-const bSteps=[
- {code:'dZ2 = (A2 - Y_oh) / N',n:'① 输出层愿望 (2,3)',note:'A2 减真实标签。正确类那格变负（希望升）、错误类为正（希望降）。除 N 是因为 loss 按样本平均了——这是 softmax+交叉熵的简洁结论。'},
- {code:'dW2 = A1.T @ dZ2',n:'② W2 的梯度 (4,3)',note:'A1 转置(4,2) × dZ2(2,3) → (4,3)，与 W2 同形才能更新。某个隐藏元激活越强、它造成的错误越大，它的权重越该改。'},
- {code:'db2 = dZ2.sum(axis=0, keepdims=True)',n:'③ b2 的梯度 (1,3)',note:'偏置对每个样本是同一个值，把 batch 那维（2 行）求和压成一行。keepdims 保持 (1,3) 才能和 b2 同形。'},
- {code:'dA1 = dZ2 @ W2.T',n:'④ 责任送回隐藏层 (2,4)',note:'按 W2 的权重把输出层的愿望分配回隐藏层。W2.T 是 (3,4)，(2,3)@(3,4)=(2,4)。这一步是"哪条连接该为错误负责"。'},
- {code:'dZ1 = dA1 * (Z1 > 0)',n:'⑤ 过 ReLU 闸门 (2,4)',note:'Z1>0 处导数1（放行），Z1<=0 处导数0（截断）。看方块图：被 ReLU 关掉的那些格，dZ1 也变 0——被关掉的神经元不背锅。'},
- {code:'dW1 = X.T @ dZ1',n:'⑥ W1 的梯度 (3,4)',note:'和②同款：上游激活(X)转置 × 本层 dZ1 → (3,4)，与 W1 同形。注意乘的是 X 不是 A1——W1 的输入是原始像素。'},
- {code:'db1 = dZ1.sum(axis=0, keepdims=True)',n:'⑦ b1 的梯度 (1,4)',note:'同③：batch 维求和压成一行。至此四个梯度全算出，train() 里 W -= lr*dW 完成一次更新。'}
-];
-function bBuild(k){
-  const dt='bDetail';
-  if(k===0){
-    show('bStage',blk('A2','ba2',D.A2,cv('--c3'))+ARR+blk('Y_oh','by',D.Y,cv('--c4'))+ARR+blk('dZ2','bdz2',D.dZ2,cv('--c5')));
-    mat('ba2',D.A2,cv('--c3'));mat('by',D.Y,cv('--c4'));
-    mat('bdz2',D.dZ2,cv('--c5'),(i,j)=>{let d=(D.A2[i][j]-D.Y[i][j])/2;det(dt,'<b>dZ2['+i+','+j+'] ≈ '+d.toFixed(3)+'</b> = ('+D.A2[i][j]+'−'+D.Y[i][j]+')/2　'+(D.Y[i][j]?'正确类：p<1 为负 → 希望升高':'错误类：为正 → 希望压低'));});
-  }else if(k===1){
-    const xt=[[D.A1[0][0],D.A1[1][0]],[D.A1[0][1],D.A1[1][1]],[D.A1[0][2],D.A1[1][2]],[D.A1[0][3],D.A1[1][3]]];
-    show('bStage',blk('A1.T','bt',xt,cv('--c1'))+ATM+blk('dZ2','bz2',D.dZ2,cv('--c5'))+ARR+blk('dW2','bdw2',D.dW2,cv('--c2')));
-    mat('bt',xt,cv('--c1'));mat('bz2',D.dZ2,cv('--c5'));
-    mat('bdw2',D.dW2,cv('--c2'),(i,j)=>det(dt,'<b>dW2['+i+','+j+'] ≈ '+D.dW2[i][j]+'</b> = A1转置第'+i+'行 · dZ2第'+j+'列求和<br>更新：W2['+i+','+j+'] -= lr × 此值'));
-  }else if(k===2){
-    show('bStage',blk('dZ2','bz2',D.dZ2,cv('--c5'))+ARR+blk('db2','bdb2',D.db2,cv('--c4')));
-    mat('bz2',D.dZ2,cv('--c5'));
-    mat('bdb2',D.db2,cv('--c4'),(i,j)=>det(dt,'<b>db2[0,'+j+'] ≈ '+D.db2[0][j]+'</b> = dZ2 第'+j+'列两行相加 = '+D.dZ2[0][j]+' + '+D.dZ2[1][j]));
-  }else if(k===3){
-    show('bStage',blk('dZ2','bz2',D.dZ2,cv('--c5'))+ARR+blk('dA1','bda1',D.dA1,cv('--c2')));
-    mat('bz2',D.dZ2,cv('--c5'));
-    mat('bda1',D.dA1,cv('--c2'),(i,j)=>det(dt,'<b>dA1['+i+','+j+'] ≈ '+D.dA1[i][j]+'</b> = dZ2第'+i+'行 · W2第'+j+'列加权求和<br>这是"对激活 A1 的愿望"，还没过 ReLU 闸门。'));
-  }else if(k===4){
-    show('bStage',blk('dA1','bda1',D.dA1,cv('--c2'))+ARR+blk('dZ1','bdz1',D.dZ1,cv('--c5')));
-    mat('bda1',D.dA1,cv('--c2'));
-    mat('bdz1',D.dZ1,cv('--c5'),(i,j)=>det(dt,'<b>dZ1['+i+','+j+'] ≈ '+D.dZ1[i][j]+'</b> = dA1 × (Z1>0)　Z1='+D.Z1[i][j]+'，'+(D.Z1[i][j]>0?'正值放行':'负值闸门关→0')));
-  }else if(k===5){
-    const xt=[[1,0],[0,1],[1,1]];
-    show('bStage',blk('X.T','bxt',xt,cv('--c3'))+ATM+blk('dZ1','bdz1',D.dZ1,cv('--c5'))+ARR+blk('dW1','bdw1',D.dW1,cv('--c1')));
-    mat('bxt',xt,cv('--c3'));mat('bdz1',D.dZ1,cv('--c5'));
-    mat('bdw1',D.dW1,cv('--c1'),(i,j)=>det(dt,'<b>dW1['+i+','+j+'] ≈ '+D.dW1[i][j]+'</b> = Xᵀ第'+i+'行 · dZ1第'+j+'列求和<br>更新：W1['+i+','+j+'] -= lr × 此值'));
-  }else{
-    show('bStage',blk('dZ1','bdz1',D.dZ1,cv('--c5'))+ARR+blk('db1','bdb1',D.db1,cv('--c4')));
-    mat('bdz1',D.dZ1,cv('--c5'));
-    mat('bdb1',D.db1,cv('--c4'),(i,j)=>det(dt,'<b>db1[0,'+j+'] ≈ '+D.db1[0][j]+'</b> = dZ1第'+j+'列求和<br>四个梯度齐了 → W-=lr·dW，一次训练步完成。'));
-  }
-  det(dt,'点输出方块看每个格子的来源与更新含义。');
-}
-let bi=0;
-function drawB(){const s=bSteps[bi];$('bStep').textContent='第 '+(bi+1)+' / 7 步';$('bCode').textContent=s.code;$('bNote').innerHTML='<b>'+s.n+'</b>　'+s.note;bBuild(bi);}
-$('bNext').onclick=function(){bi=(bi+1)%7;drawB();};$('bPrev').onclick=function(){bi=(bi+6)%7;drawB();};
-drawB();
-
-// ===== 面板切换 =====
-document.querySelectorAll('.tab[data-p]').forEach(function(t){t.onclick=function(){
-  document.querySelectorAll('.tab[data-p]').forEach(function(x){x.classList.remove('active');});t.classList.add('active');
-  document.querySelectorAll('.panel').forEach(function(p){p.classList.remove('active');});$(t.dataset.p).classList.add('active');
-};});
+document.getElementById('tabs').innerHTML=GROUPS.map(function(g){return '<div class="tab'+(g[0]===group?' active':'')+'" data-g="'+g[0]+'">'+g[1]+'</div>';}).join('');
+document.querySelectorAll('#tabs .tab').forEach(function(t){t.onclick=function(){
+  group=t.dataset.g;document.querySelectorAll('#tabs .tab').forEach(function(x){x.classList.remove('active');});t.classList.add('active');
+  cur=ANN.findIndex(function(a){return a.g===group;});render();};});
+document.getElementById('prev').onclick=function(){var g=inGroup(),i=g.indexOf(cur);cur=g[(i-1+g.length)%g.length];render();};
+document.getElementById('next').onclick=function(){var g=inGroup(),i=g.indexOf(cur);cur=g[(i+1)%g.length];render();};
+render();
 </script>
 </body>
 </html>
