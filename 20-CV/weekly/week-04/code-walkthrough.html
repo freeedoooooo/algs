@@ -307,62 +307,87 @@ function blk(label,vals,color){return '<div><div class="mlabel">'+label+' ('+val
 function bind(detailId,fn){document.querySelectorAll('#bubble .cell').forEach(function(c){c.onclick=function(){var i=+c.dataset.i,j=+c.dataset.j,b=c.dataset.block;document.getElementById(detailId).innerHTML=fn(i,j,b);};});}
 const AR='<div class="arrow">→</div>',AT='<div class="arrow">@</div>',PL='<div class="arrow">+</div>',MI='<div class="arrowbig">−</div>';
 
+function nm(b){return String(b).replace(/\s*\(.*$/,'');}
+function MX(b){
+  var n=nm(b);
+  if(n==='W1')return D.W1;
+  if(n==='W2')return D.W2;
+  if(n==='X.T')return [[1,0],[0,1],[1,1]];
+  if(n==='A1.T')return [[D.A1[0][0],D.A1[1][0]],[D.A1[0][1],D.A1[1][1]],[D.A1[0][2],D.A1[1][2]],[D.A1[0][3],D.A1[1][3]]];
+  if(n==='X')return D.X;
+  if(n==='A1')return D.A1;
+  if(n==='Z1')return D.Z1;
+  if(n==='Z2')return D.Z2;
+  if(n==='A2')return D.A2;
+  if(n==='Y')return D.Y;
+  if(n==='b1')return [D.b1];
+  if(n==='b2')return [D.b2];
+  if(n==='dZ2')return D.dZ2;
+  if(n==='dZ1')return D.dZ1;
+  if(n==='dA1')return D.dA1;
+  if(n==='dW1')return D.dW1;
+  if(n==='dW2')return D.dW2;
+  if(n==='db1')return D.db1;
+  if(n==='db2')return D.db2;
+  return null;
+}
+function base(b,i,j){var m=MX(b),v=m&&m[i]?m[i][j]:0;return '<b>'+nm(b)+'['+i+','+j+'] = '+(typeof v==='number'?v.toFixed(2):v)+'</b>';}
 const ANN=[
  {g:'init',line:63,tag:'批注 · 初始化形状',loc:'第 63-66 行',
   desc:'四个参数矩阵：W1(784,128)、b1(1,128)、W2(128,10)、b2(1,10)。形状由矩阵乘法决定，初值由 He 初始化给出。',
   draw:function(){return '<div class="stage">'+blk('W1',D.W1,C.c1)+AR+blk('X',D.X,C.c3)+AR+blk('W2',D.W2,C.c2)+AR+blk('b1',[D.b1],C.c4)+'</div>';},
-  click:function(i,j,b){var m=b.indexOf('W1')===0?D.W1:(b.indexOf('W2')===0?D.W2:(b.indexOf('X')===0?D.X:[D.b1]));var v=m[i]&&m[i][j]!==undefined?m[i][j]:(m[0]&&m[0][j]);var fin=b.indexOf('W1')===0?'3':(b.indexOf('W2')===0?'4':'—');return '<b>'+b+' ['+i+','+j+'] = '+(v===undefined?'0':(+v).toFixed(2))+'</b>　'+(fin!=='—'?'从 N(0, sqrt(2/'+fin+')²) 抽；':'偏置初始为 0；')+(b.indexOf('W2')===0?'W2 用 fan_in=4（自己的输入数），不是 3。':(b.indexOf('X')===0?'这是输入像素，不是权重':'偏置初始为 0'));}},
+  click:function(i,j,b){var s=base(b,i,j);if(b.indexOf('W1')===0)return s+'　He 初始化标准差 sqrt(2/3)，这一列对应一个隐藏元。';if(b.indexOf('W2')===0)return s+'　He 初始化标准差 sqrt(2/4)，fan_in=4（自己的输入数）。';if(b.indexOf('X')===0)return s+'　这是输入像素（0 或 1），不是权重。';return s+'　偏置初始为 0，形状 (1,128) 便于广播。';}},
  {g:'init',line:65,tag:'批注 · W2 的 fan_in',loc:'第 65 行',
   desc:'W2 缩放用 sqrt(2/128) 而非 sqrt(2/784)——每个权重矩阵只看自己的输入维度。',
   draw:function(){return '<div class="stage">'+blk('W1 (fan_in=3)',D.W1,C.c1)+blk('W2 (fan_in=4)',D.W2,C.c2)+'</div>';},
-  click:function(i,j,b){var m=b.indexOf('W2')===0?D.W2:D.W1,v=m[i][j];return '<b>'+b+' ['+i+','+j+'] = '+(+v).toFixed(2)+'</b>　'+(b.indexOf('W2')===0?'缩放 sqrt(2/4)，fan_in=4':'缩放 sqrt(2/3)，fan_in=3');}},
+  click:function(i,j,b){var s=base(b,i,j);return s+(b.indexOf('W2')===0?'　缩放 sqrt(2/4)，fan_in=4。':'　缩放 sqrt(2/3)，fan_in=3。');}},
 
  {g:'fwd',line:93,tag:'批注 ① · Z1 = X@W1+b1',loc:'第 93 行',
   desc:'X(2,3) @ W1(3,4) + b1(1,4) → Z1(2,4)。内维 3 对齐，b1 广播到每行。',
   draw:function(){return '<div class="stage">'+blk('X',D.X,C.c3)+AT+blk('W1',D.W1,C.c1)+PL+blk('b1',[D.b1],C.c4)+AR+blk('Z1',D.Z1,C.c2)+'</div>';},
-  click:function(i,j,b){var s=D.b1[j],t=[];for(var q=0;q<3;q++){s+=D.X[i][q]*D.W1[q][j];t.push('X['+i+','+q+']('+D.X[i][q]+')×W['+q+','+j+']('+D.W1[q][j]+')');}return '<b>Z1['+i+','+j+'] ≈ '+s.toFixed(2)+'</b> = '+t.join(' + ')+' + b1['+j+']'+(b.indexOf('X')===0?'　（这是输入格 '+D.X[i][j]+'）':'');}},
+  click:function(i,j,b){var s=base(b,i,j);if(b.indexOf('X')===0)return s+'　输入样本 '+i+' 的第 '+j+' 个像素；它参与计算所有 Z1['+i+'][列]。';if(b.indexOf('W1')===0)return s+'　连接输入 '+i+' 到隐藏元 '+j+' 的权重；它乘上每个样本的第 '+i+' 个输入，累加进 Z1[:, '+j+']。';if(b.indexOf('b1')===0)return s+'　隐藏元 '+j+' 的偏置，广播加到每个样本的 Z1[:, '+j+']。';var t=[];for(var q=0;q<3;q++)t.push('X['+i+','+q+']('+D.X[i][q]+')×W['+q+','+j+']('+D.W1[q][j]+')');return s+' = '+t.join(' + ')+' + b1['+j+']';}},
  {g:'fwd',line:94,tag:'批注 ② · A1 = relu(Z1)',loc:'第 94 行',
   desc:'逐格 max(0,z)，形状不变。演示数据里 8 个格有 6 个被关成 0——ReLU 稀疏激活。',
   draw:function(){return '<div class="stage">'+blk('Z1',D.Z1,C.c2)+AR+blk('A1',D.A1,C.c1)+'</div>';},
-  click:function(i,j,b){var z=D.Z1[i][j];return '<b>'+(b.indexOf('Z1')===0?'Z1':'A1')+'['+i+','+j+'] = '+(b.indexOf('Z1')===0?z.toFixed(2):Math.max(0,z).toFixed(2))+'</b>　'+(b.indexOf('Z1')===0?(z>0?'正值 → 过 ReLU 放行':'负值 → ReLU 关成 0'):'max(0, '+z+') = '+Math.max(0,z).toFixed(2));}},
+  click:function(i,j,b){var s=base(b,i,j);if(b.indexOf('Z1')===0)return s+'　'+(D.Z1[i][j]>0?'正值 → 过 ReLU 放行':'负值 → ReLU 关成 0')+'。';return s+' = max(0, '+D.Z1[i][j]+')，逐格独立、互不相关。';}},
  {g:'fwd',line:95,tag:'批注 ③ · Z2 = A1@W2+b2',loc:'第 95 行',
   desc:'A1(2,4) @ W2(4,3) + b2(1,3) → Z2(2,3)。内维 4 对齐，输出 3 个类别分数。',
   draw:function(){return '<div class="stage">'+blk('A1',D.A1,C.c1)+AT+blk('W2',D.W2,C.c2)+AR+blk('Z2',D.Z2,C.c4)+'</div>';},
-  click:function(i,j,b){var s=D.b2[j];for(var q=0;q<4;q++)s+=D.A1[i][q]*D.W2[q][j];return '<b>Z2['+i+','+j+'] ≈ '+s.toFixed(2)+'</b> = A1第'+i+'行 · W2第'+j+'列求和 + b2'+(b.indexOf('W2')===0?'　（此权重 '+D.W2[i][j]+'）':'');}},
+  click:function(i,j,b){var s=base(b,i,j);if(b.indexOf('A1')===0)return s+'　隐藏元 '+i+' 在样本 '+j+' 的激活（relu 后）。它越大，对权重梯度的贡献越大。';if(b.indexOf('W2')===0)return s+'　连接隐藏元 '+i+' 到类别 '+j+' 的权重；它乘上 A1[:, '+i+'] 累加进 Z2[:, '+j+']。';var t=[];for(var q=0;q<4;q++)t.push('A1['+i+','+q+']('+D.A1[i][q]+')×W2['+q+','+j+']('+D.W2[q][j]+')');return s+' = '+t.join(' + ')+' + b2['+j+']';}},
  {g:'fwd',line:96,tag:'批注 ④ · A2 = softmax(Z2)',loc:'第 96 行',
   desc:'Z2(2,3) → A2(2,3)：每行 3 个分数变概率（和为 1）。argmax 只在预测时用。',
   draw:function(){return '<div class="stage">'+blk('Z2',D.Z2,C.c4)+AR+blk('A2',D.A2,C.c3)+'</div>';},
-  click:function(i,j,b){return '<b>'+(b.indexOf('A2')===0?'A2':'Z2')+'['+i+','+j+'] = '+(b.indexOf('A2')===0?D.A2[i][j]:D.Z2[i][j])+'</b>　该行概率和 = '+D.A2[i].reduce(function(a,b){return a+b;}).toFixed(2);}},
+  click:function(i,j,b){var s=base(b,i,j);var row=D.Z2[i];return s+'　第 '+i+' 行 '+row.map(function(x){return (+x).toFixed(2);}).join(',')+' → 概率 '+D.A2[i].map(function(x){return (+x).toFixed(2);}).join(',')+'，整行和=1。';}},
 
  {g:'act',line:70,tag:'批注 · relu 逐格',loc:'第 70-73 行',
   desc:'relu(z) = np.maximum(0,z)：逐元素、每格独立。负格归零、正格原样。',
   draw:function(){return '<div class="stage">'+blk('Z1',D.Z1,C.c2)+AR+blk('A1',D.A1,C.c1)+'</div>';},
-  click:function(i,j){return '<b>max(0,'+D.Z1[i][j]+') = '+Math.max(0,D.Z1[i][j]).toFixed(2)+'</b>';}},
+  click:function(i,j,b){var s=base(b,i,j);return s+'　'+(b.indexOf('Z1')===0?(D.Z1[i][j]>0?'正值 → ReLU 放行':'负值 → ReLU 关成 0'):'max(0, '+D.Z1[i][j]+') = '+Math.max(0,D.Z1[i][j]).toFixed(2));}},
  {g:'act',line:79,tag:'批注 · softmax 逐行',loc:'第 75-81 行',
   desc:'z.max(axis=1,keepdims=True) 减每行最大值防 exp 溢出；(N,1) 才能广播回 (N,3)。',
   draw:function(){return '<div class="stage">'+blk('Z2',D.Z2,C.c4)+AR+blk('A2',D.A2,C.c3)+'</div>';},
-  click:function(i,j,b){var row=D.Z2[i],mx=Math.max.apply(null,row),e=row.map(function(v){return +Math.exp(v-mx).toFixed(2);});return '<b>'+b+'['+i+','+j+']</b>　第'+i+'行 '+row.join(',')+' → 减最大'+mx.toFixed(2)+' → '+e.join(',')+' → 概率 '+D.A2[i].join(',')+'，该格='+D.A2[i][j];}},
+  click:function(i,j,b){var s=base(b,i,j);var row=D.Z2[i],mx=Math.max.apply(null,row),e=row.map(function(v){return +Math.exp(v-mx).toFixed(2);});return s+'　第 '+i+' 行 '+row.join(',')+' → 减最大 '+mx.toFixed(2)+' → '+e.join(',')+' → 概率 '+D.A2[i].join(',')+'。';}},
 
  {g:'bwd',line:119,tag:'批注 ① · dZ2=(A2−Y)/N',loc:'第 119 行',
   desc:'输出层愿望：正确类 p−1<0（希望升）、错误类 p>0（希望降）。softmax+交叉熵的简洁结论。',
   draw:function(){return '<div class="stage">'+blk('A2',D.A2,C.c3)+MI+blk('Y',D.Y,C.c4)+AR+blk('dZ2',D.dZ2,C.c5)+'</div>';},
-  click:function(i,j,b){var d=(D.A2[i][j]-D.Y[i][j])/2;return '<b>'+b+'['+i+','+j+']</b>　A2='+D.A2[i][j]+' Y='+D.Y[i][j]+' → dZ2≈'+d.toFixed(3)+'　'+(D.Y[i][j]?'正确类：想升':'错误类：想降');}},
+  click:function(i,j,b){var s=base(b,i,j);if(b.indexOf('A2')===0)return s+'　'+(D.Y[i][j]?'正确类概率，p−1<0 → 希望升高':'错误类概率，p>0 → 希望压低')+'。';if(b.indexOf('Y')===0)return s+'　'+(D.Y[i][j]?'1 = 这是正确类':'0 = 错误类')+'。';return s+' = ('+D.A2[i][j]+'−'+D.Y[i][j]+')/2，'+(D.Y[i][j]?'负 → 想升':'正 → 想降')+'。';}},
  {g:'bwd',line:122,tag:'批注 ② · dW2=A1.T@dZ2',loc:'第 122 行',
   desc:'A1 转置(4,2) @ dZ2(2,3) → (4,3)，与 W2 同形。激活强且错误大 → 权重更该改。',
   draw:function(){var xt=[[D.A1[0][0],D.A1[1][0]],[D.A1[0][1],D.A1[1][1]],[D.A1[0][2],D.A1[1][2]],[D.A1[0][3],D.A1[1][3]]];return '<div class="stage">'+blk('A1.T',xt,C.c1)+AT+blk('dZ2',D.dZ2,C.c5)+AR+blk('dW2',D.dW2,C.c2)+'</div>';},
-  click:function(i,j,b){return '<b>'+b+'['+i+','+j+'] ≈ '+D.dW2[i][j]+'</b> → W2['+i+','+j+'] -= lr × 此值';}},
+  click:function(i,j,b){var s=base(b,i,j);if(b.indexOf('A1.T')===0)return s+'　这是 A1['+j+']['+i+']（转置后）；隐藏元 '+i+' 在样本 '+j+' 的激活，激活越强贡献越大。';if(b.indexOf('dZ2')===0)return s+'　类别 '+j+' 在样本 '+i+' 的愿望，乘上 A1.T 累加成 dW2。';return s+' → W2['+i+','+j+'] -= lr × 此值';}},
  {g:'bwd',line:126,tag:'批注 ④ · dA1=dZ2@W2.T',loc:'第 126 行',
   desc:'按 W2 权重把愿望分配回隐藏层：(2,3)@(3,4)=(2,4)。哪条连接该为错误负责。',
   draw:function(){return '<div class="stage">'+blk('dZ2',D.dZ2,C.c5)+AR+blk('dA1',D.dA1,C.c2)+'</div>';},
-  click:function(i,j,b){return '<b>'+b+'['+i+','+j+'] ≈ '+D.dA1[i][j]+'</b>　对激活 A1 的愿望，还没过 ReLU 闸门。';}},
+  click:function(i,j,b){var s=base(b,i,j);if(b.indexOf('dZ2')===0)return s+'　类别 '+j+' 的愿望，按 W2.T 分配给各隐藏元。';return s+'　隐藏元 '+j+' 收到的愿望（还没过 ReLU 闸门）。';}},
  {g:'bwd',line:129,tag:'批注 ⑤ · dZ1=dA1*(Z1>0)',loc:'第 129 行',
   desc:'ReLU 导数闸门：Z1>0 放行、否则归零。被 ReLU 关掉的神经元不背锅。',
   draw:function(){return '<div class="stage">'+blk('dA1',D.dA1,C.c2)+AR+blk('dZ1',D.dZ1,C.c5)+'</div>';},
-  click:function(i,j,b){return '<b>'+b+'['+i+','+j+'] ≈ '+D.dZ1[i][j]+'</b>　Z1='+D.Z1[i][j]+'，'+(D.Z1[i][j]>0?'放行':'闸门关→0');}},
+  click:function(i,j,b){var s=base(b,i,j);if(b.indexOf('dA1')===0)return s+'　过闸门前的值；Z1='+D.Z1[i][j]+'，'+(D.Z1[i][j]>0?'正 → 放行':'负 → 归零')+'。';return s+'　Z1='+D.Z1[i][j]+'，'+(D.Z1[i][j]>0?'放行':'闸门关→0')+'。';}},
  {g:'bwd',line:131,tag:'批注 ⑥ · dW1=X.T@dZ1',loc:'第 131 行',
   desc:'X 转置(3,2) @ dZ1(2,4) → (3,4)，与 W1 同形。注意乘 X 不是 A1。',
   draw:function(){var xt=[[1,0],[0,1],[1,1]];return '<div class="stage">'+blk('X.T',xt,C.c3)+AT+blk('dZ1',D.dZ1,C.c5)+AR+blk('dW1',D.dW1,C.c1)+'</div>';},
-  click:function(i,j,b){return '<b>'+b+'['+i+','+j+'] ≈ '+D.dW1[i][j]+'</b> → W1['+i+','+j+'] -= lr × 此值';}}
+  click:function(i,j,b){var s=base(b,i,j);if(b.indexOf('X.T')===0)return s+'　这是输入样本 '+j+' 的第 '+i+' 个像素（转置后）。';if(b.indexOf('dZ1')===0)return s+'　隐藏元 '+j+' 在样本 '+i+' 的愿望。';return s+' → W1['+i+','+j+'] -= lr × 此值';}},
 ];
 const GROUPS=[['init','初始化'],['fwd','前向 forward'],['act','ReLU / softmax'],['bwd','反向 backward']];
 let cur=0,group='init';
