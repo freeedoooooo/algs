@@ -7,10 +7,10 @@
 <style>
 :root{--bg:#f7f8fa;--card:#fff;--ink:#1f2430;--ink2:#5b6474;--line:#e3e7ee;--accent:#2563eb;--accent-bg:#eaf1ff;--ok:#0f9d58;--ok-bg:#e6f6ed;--code:#f6f8fa;--border:#dde2ea;--mono:'SFMono-Regular',Consolas,Menlo,monospace;
 --kw:#0000ff;--st:#a31515;--cm:#008000;--nu:#098658;--fn:#795e26;
---c1:#3b82f6;--c2:#8b5cf6;--c3:#16a34a;--c4:#f59e0b;--c5:#ef4444;--c6:#64748b;}
+--c1:#3b82f6;--c2:#8b5cf6;--c3:#16a34a;--c4:#f59e0b;--c5:#ef4444;--c6:#64748b;--muted:#eef1f6;--muted-foreground:#6b7280;}
 @media(prefers-color-scheme:dark){:root{--bg:#0f1218;--card:#181d26;--ink:#e6eaf2;--ink2:#9aa6b8;--line:#2b3340;--accent:#6ea8fe;--accent-bg:#1b2b45;--ok:#5bd6a0;--ok-bg:#14362a;--code:#111620;--border:#2b3340;
 --kw:#c586c0;--st:#ce9178;--cm:#6a9955;--nu:#b5cea8;--fn:#dcdcaa;
---c1:#6ea8fe;--c2:#a78bfa;--c3:#5bd6a0;--c4:#fbbf24;--c5:#ff8a80;--c6:#94a3b8}}
+--c1:#6ea8fe;--c2:#a78bfa;--c3:#5bd6a0;--c4:#fbbf24;--c5:#ff8a80;--c6:#94a3b8;--muted:#202634;--muted-foreground:#9aa6b8}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.6 -apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif}
 .wrap{max-width:1500px;margin:0 auto;padding:0 24px 60px}
@@ -62,6 +62,16 @@ h1{font-size:23px;margin:6px 0 4px}
 .arrow{font-size:15px;color:var(--ink2);padding-top:30px}
 .arrowbig{font-size:18px;color:var(--ink2)}
 .back{display:inline-block;margin-top:26px;color:var(--accent);text-decoration:none;font-size:13px}
+.vbox{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--card);margin-bottom:8px}
+.vrow{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12px;color:var(--ink2);margin-bottom:9px}
+.vrow select{font:inherit;font-size:12px;padding:4px 6px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
+.vline{font-size:12.5px;line-height:1.9}
+.vbars{margin-top:6px}
+.vbar{display:flex;align-items:center;gap:8px;font-size:11px;margin:3px 0;font-family:var(--mono)}
+.vbl{width:22px;color:var(--ink2)}
+.vbtrack{flex:1;height:9px;background:var(--muted);border-radius:5px;overflow:hidden}
+.vbfill{height:100%;border-radius:5px}
+.vbn{width:58px;text-align:right;color:var(--ink2)}
 @media(max-width:960px){.review{grid-template-columns:1fr}.codepane{position:static}}
 </style>
 </head>
@@ -333,6 +343,46 @@ function MX(b){
 }
 function base(b,i,j){var m=MX(b),v=m&&m[i]?m[i][j]:0;return '<b>'+nm(b)+'['+i+','+j+'] = '+(typeof v==='number'?v.toFixed(2):v)+'</b>';}
 const ANN=[
+ {g:'init',line:59,tag:'批注 · 为什么 sqrt(2/fan_in)',loc:'第 59-62 行',
+  desc:'目标：信号逐层既不缩小也不爆炸。z=Σwᵢxᵢ 的方差 = fan_in × Var(w) × Var(x)；要让方差不变，Var(w)=1/fan_in。ReLU 又把约一半方差砍成 0，所以补成 2/fan_in。b=0 只是整体平移、不改变方差；对称性由随机的 W 打破。',
+  draw:function(){
+    return '<div class="vbox"><div class="vrow"><span>fan_in</span><select id="vfin">'
+      +'<option value="4">4（演示）</option><option value="16">16</option><option value="128" selected>128（W2 真实）</option><option value="784">784（W1 真实）</option>'
+      +'</select><span>激活</span><select id="vact"><option value="relu" selected>ReLU</option><option value="lin">线性 / tanh 近似</option></select>'
+      +'<span>权重</span><select id="vw"><option value="he" selected>He √(2/fan_in)</option><option value="xav">Xavier √(1/fan_in)</option><option value="one">手滑 1.0</option></select></div>'
+      +'<div id="vout"></div><div class="vbars" id="vbars"></div></div>';
+  },
+  setup:function(){
+    var bd=document.getElementById('bd');
+    if(bd)bd.textContent='切换上面三个下拉框：看权重标准差、单层增益和连过 5 层后的信号强度。';
+    var fmt=function(v){if(v>=1000||(v>0&&v<0.001))return v.toExponential(2);return v.toFixed(3);};
+    var upd=function(){
+      var n=+document.getElementById('vfin').value;
+      var act=document.getElementById('vact').value;
+      var mode=document.getElementById('vw').value;
+      var sw=mode==='he'?Math.sqrt(2/n):(mode==='xav'?Math.sqrt(1/n):1);
+      var f=act==='relu'?Math.SQRT1_2:1;
+      var gain=Math.sqrt(n)*sw*f;
+      var s=1,rows=[];
+      for(var L=0;L<=5;L++){rows.push({L:L,s:s});s*=gain;}
+      var s5=rows[5].s;
+      var verdict=s5<0.3?'⚠ 信号消失':(s5>1.7?'⚠ 信号爆炸':'✓ 基本守住 1');
+      document.getElementById('vout').innerHTML=
+        '<div class="vline">权重标准差 σw = <b>'+sw.toFixed(4)+'</b>　每层增益 = √fan_in × σw × '+(act==='relu'?'1/√2':'1')+' = <b>'+gain.toFixed(3)+'</b></div>'
+        +'<div class="vline">单层：输入标准差 1 → z 标准差 '+(gain/f).toFixed(3)+' → '+(act==='relu'?'ReLU':'线性')+' 后 '+gain.toFixed(3)+'</div>'
+        +'<div class="vline">连过 5 层：标准差 <b>'+fmt(s5)+'</b>　'+verdict+'</div>';
+      var max=Math.max(1.2,Math.min(10,rows[5].s));
+      document.getElementById('vbars').innerHTML=rows.map(function(r){
+        var w=Math.min(100,r.s/max*100);
+        var col=r.s<0.3?'var(--c5)':(r.s>1.7?'var(--c4)':'var(--c3)');
+        return '<div class="vbar"><span class="vbl">L'+r.L+'</span><div class="vbtrack"><div class="vbfill" style="width:'+w+'%;background:'+col+'"></div></div><span class="vbn">'+fmt(r.s)+'</span></div>';
+      }).join('');
+    };
+    ['vfin','vact','vw'].forEach(function(id){var el=document.getElementById(id);if(el)el.onchange=upd;});
+    upd();
+  },
+  click:function(){return '这里看的是方差推演：改变 fan_in / 激活 / 缩放，观察 5 层后信号是守住 1，还是消失或爆炸。';}
+ },
  {g:'init',line:63,tag:'批注 · 初始化形状',loc:'第 63-66 行',
   desc:'四个参数矩阵：W1(784,128)、b1(1,128)、W2(128,10)、b2(1,10)。形状由矩阵乘法决定，初值由 He 初始化给出。',
   draw:function(){return '<div class="stage">'+blk('W1',D.W1,C.c1)+AR+blk('X',D.X,C.c3)+AR+blk('W2',D.W2,C.c2)+AR+blk('b1',[D.b1],C.c4)+'</div>';},
@@ -452,6 +502,7 @@ function render(){
   document.getElementById('pos').textContent='本组第 '+(idx+1)+' / '+g.length+' 条 · 全部 '+ANN.length+' 条';
   document.getElementById('bubble').innerHTML='<div class="btag">'+a.tag+'</div><div class="bloc">'+a.loc+'　'+a.desc+'</div>'+a.draw()+'<div class="bdetail" id="bd">点方块格子看计算来源</div>';
   bind('bd',a.click);
+  if(a.setup)a.setup();
   drawConn();
 }
 
