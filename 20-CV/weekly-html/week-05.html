@@ -143,14 +143,16 @@ summary{cursor:pointer;font-weight:600;color:var(--accent)}
 <div class="card" id="cmpList"></div>
 
 <h2 id="tensor"><span class="num">04</span>Tensor 与图像思维</h2>
-<p class="lead">图像是 <code>H×W×C</code> 的张量，不是表格。别用 Pandas 一行一样本地思维处理它。</p>
+<p class="lead">图像是张量，不是表格。PyTorch 卷积系图像按 <code>NCHW</code> = <code>(B, C, H, W)</code> 组织，通道在第 2 维；NumPy / OpenCV 常用 <code>H×W×C</code>（通道在最后），两套顺序别混着写。</p>
 <table>
-<tr><th>数据</th><th>shape</th><th>说明</th></tr>
-<tr><td>一张灰度图</td><td>(28, 28)</td><td>高×宽</td></tr>
-<tr><td>一张彩色图</td><td>(28, 28, 3)</td><td>高×宽×通道</td></tr>
-<tr><td>一个 batch</td><td>(B, 1, 28, 28)</td><td>批×通道×高×宽</td></tr>
-<tr><td>全连接输入</td><td>(B, 784)</td><td>nn.Flatten() 展平</td></tr>
+<tr><th>数据（PyTorch NCHW）</th><th>shape</th><th>说明</th></tr>
+<tr><td>一张灰度图</td><td>(1, 28, 28)</td><td>1 个通道 × 高 28 × 宽 28</td></tr>
+<tr><td>一张彩色图</td><td>(3, 28, 28)</td><td>红 / 绿 / 蓝 3 个通道</td></tr>
+<tr><td>一个 batch（4 张灰度）</td><td>(4, 1, 28, 28)</td><td>B=4，C=1，H=28，W=28</td></tr>
+<tr><td>全连接输入</td><td>(B, 784)</td><td>nn.Flatten() 把后三维拍平</td></tr>
 </table>
+<div class="card"><b>(4, 1, 28, 28) 里的 1 是什么？</b>　是通道数 C：每个像素位置存几个数值。灰度图每格只有 1 个亮度值，所以 C=1；RGB 彩色图每格有 3 个值，写作 (4, 3, 28, 28)。保留这一维是为了统一接口（<code>nn.Conv2d(in_channels=1)</code>）、统一形状规律（总维数 = 空间维数 + 2），并与 <code>nn.Flatten()</code> 衔接：(4, 1, 28, 28) → (4, 784)。</div>
+<div class="card"><b>5 维及以上？</b>　维度随数据形态扩展：1D 信号 <code>(B, C, L)</code> 用 <code>Conv1d</code>；2D 图像 <code>(B, C, H, W)</code> 用 <code>Conv2d</code>；3D 体数据 / 视频 <code>(B, C, D, H, W)</code> 用 <code>Conv3d</code>。6 维及以上（如 <code>(B, T, C, H, W)</code>）通常把额外维折进批次 → <code>(B*T, C, H, W)</code> 再复用 <code>Conv2d</code>。<code>NCHW</code> 只是卷积系图像的约定，Transformer / NLP 常用 <code>(B, L, D)</code>；<code>nn.Flatten()</code> 默认 <code>start_dim=1</code>，保留 B 拍平后面所有维，所以 week-07 上卷积时不能提前 flatten。</div>
 <div class="note warn">FashionMNIST 像素 0-255，<code>ToTensor()</code> 缩放到 0-1；<code>CrossEntropyLoss</code> 要 <code>logits:(B,10)</code> + <code>label:(B,)</code> 整数类别，<b>不是 one-hot，别自己套 softmax</b>。</div>
 
 <h2 id="loop"><span class="num">05</span>训练循环五步（点步骤看代码）</h2>

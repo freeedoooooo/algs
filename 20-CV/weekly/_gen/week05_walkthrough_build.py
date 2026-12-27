@@ -307,13 +307,14 @@ const ANN=[
    +'<p><b>train()/eval()</b> 切换行为，<b>state_dict()</b> 负责保存与加载（week-06 会用）。</p>'
    +'<p>不继承就得自己维护 W 和 b 的列表。</p>'
    +'<p><b>Sequential</b> 相当于把 week-04 手写的 forward 四步按序排好：<code>Flatten → Linear(784,128) → ReLU → Linear(128,10)</code>。</p>'
-   +'<p>调用 <code>model(x)</code> 时触发 <code>forward</code>，依次执行这四层。</p>',
+   +'<p>调用 <code>model(x)</code> 时触发 <code>forward</code>，依次执行这四层。</p>'
+   +'<p>输入形状按 PyTorch 的 <code>NCHW</code> 约定，即 <code>(B, C, H, W)</code>：其中 <code>C=1</code> 是灰度图的单通道（RGB 为 3）。1D / 2D / 3D 数据分别扩展为 3 / 4 / 5 维，详见 notes.md「图像思维」。</p>',
   draw:function(){return '<div class="vbox"><div class="vline">点每层卡片，看形状变化与 week-04 对应代码：</div><div class="stage" style="margin-top:8px">'
    +'<div class="fcard" data-k="0"><b>输入</b><span>(B,1,28,28)</span></div><div class="arrow">→</div>'
    +'<div class="fcard" data-k="1"><b>Flatten</b><span>(B,784)</span></div><div class="arrow">→</div>'
    +'<div class="fcard" data-k="2"><b>Linear+ReLU</b><span>(B,128)</span></div><div class="arrow">→</div>'
    +'<div class="fcard" data-k="3"><b>Linear</b><span>(B,10) logits</span></div></div></div>';},
-  setup:function(){var notes=['输入：一张 28 × 28 灰度图，一个 batch 是 (B,1,28,28)；图像是 H × W × C 张量，别用表格思维。',
+  setup:function(){var notes=['输入：PyTorch 图像按 NCHW = (B, C, H, W) 组织；灰度图 C = 1，一个 batch 是 (B,1,28,28)，别用表格思维。',
    'nn.Flatten()：把 (B,1,28,28) 拉成 (B,784)，对应 week-04 里的 X.reshape(-1,784)。',
    'nn.Linear(784,128) + nn.ReLU()：对应 week-04 的 Z1 = X @ W1 + b1、A1 = relu(Z1)。',
    'nn.Linear(128,10)：对应 week-04 的 Z2 = A1 @ W2 + b2，输出未归一分数 logits (B,10)。'];
@@ -374,7 +375,7 @@ const ANN=[
    +'<p>回想 P0 跑 PaddleOCR：图片进模型前同样要 resize、归一化、转张量。</p>'
    +'<p>本周你自己写的这套预处理，正是「别人训好的模型」与「自己训模型」之间最重要的那座桥。</p>'
    +'<p>若 bad case 来自尺寸异常、未归一化或通道顺序错（BGR / RGB），根因往往在预处理，而非模型。</p>'
-   +'<p><b>flatten=True</b> 把 (N,28,28) 拉成 (N,784) 喂全连接层；记住 P0 护栏第 2 条：图像是 H × W × C 张量，别用表格思维。</p>',
+   +'<p><b>flatten=True</b> 把 (N,28,28) 拉成 (N,784) 喂全连接层；记住 P0 护栏第 2 条：PyTorch 图像按 NCHW = (B, C, H, W) 组织，别用表格思维。</p>',
   draw:function(){var px=[[0,128,255],[64,192,32],[255,16,240]],norm=px.map(function(r){return r.map(function(v){return v/255;});});
    return '<div class="stage">'+blk('原始像素 0–255',px,C.c4)+'<div class="arrow">÷255</div>'+blk('归一化 0–1',norm,C.c3)+'</div>'
     +'<div class="vline">形状：(60000,28,28) → flatten → (60000,784)。<br>标签 y_train 形状 (60000,)，整数 0–9。</div>';},
