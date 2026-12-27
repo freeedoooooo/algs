@@ -155,10 +155,10 @@ h1{font-size:23px;margin:6px 0 4px}
 <div class="cl" data-ln="56"><span class="ln">56</span><span class="ct"></span></div>
 <div class="cl" data-ln="57"><span class="ln">57</span><span class="ct"></span></div>
 <div class="cl" data-ln="58"><span class="ln">58</span><span class="ct"><span class="cm"># ---- TODO 1: 初始化参数（He 初始化，配 ReLU）----</span></span></div>
-<div class="cl" data-ln="59"><span class="ln">59</span><span class="ct"><span class="cm"># 为什么 He 初始化是 sqrt(2/fan_in)？</span></span></div>
-<div class="cl" data-ln="60"><span class="ln">60</span><span class="ct"><span class="cm">#   ReLU 会砍掉约一半神经元（负值归零），为让下一层的方差不逐层缩小，</span></span></div>
-<div class="cl" data-ln="61"><span class="ln">61</span><span class="ct"><span class="cm">#   权重方差要放大到 2/fan_in（普通 tanh/sigmoid 用 1/fan_in 的 Xavier）。</span></span></div>
-<div class="cl" data-ln="62"><span class="ln">62</span><span class="ct"><span class="cm">#   标准差就是 sqrt(2/fan_in)。b 初始化为 0 是常规做法（对称性由 W 打破）。</span></span></div>
+<div class="cl" data-ln="59"><span class="ln">59</span><span class="ct"><span class="cm"># He = 何恺明(Kaiming He, 2015《Delving Deep into Rectifiers》)，也叫 Kaiming/MSRA 初始化；</span></span></div>
+<div class="cl" data-ln="60"><span class="ln">60</span><span class="ct"><span class="cm">#   sqrt(2/fan_in) 是乘在 randn 上的标准差倍数：1/√fan_in 抵消 fan_in 项相加的 √fan_in 放大，</span></span></div>
+<div class="cl" data-ln="61"><span class="ln">61</span><span class="ct"><span class="cm">#   √2 补偿 ReLU 砍掉的一半方差（tanh/sigmoid 用 1/fan_in 的 Xavier）。b=0 只做平移，对称性由随机 W 打破；</span></span></div>
+<div class="cl" data-ln="62"><span class="ln">62</span><span class="ct"><span class="cm">#   本周记住结论即可：合理量级内换初始化也能收敛，但 W 全 0 学不动、不缩放 randn*1.0 会爆炸。</span></span></div>
 <div class="cl" data-ln="63"><span class="ln">63</span><span class="ct">W1 = np.random.randn(N_IN, N_HID) * np.sqrt(<span class="nu">2.0</span> / N_IN)    <span class="cm"># (784,128)</span></span></div>
 <div class="cl" data-ln="64"><span class="ln">64</span><span class="ct">b1 = np.zeros((<span class="nu">1</span>, N_HID))                                  <span class="cm"># (1,128)</span></span></div>
 <div class="cl" data-ln="65"><span class="ln">65</span><span class="ct">W2 = np.random.randn(N_HID, N_OUT) * np.sqrt(<span class="nu">2.0</span> / N_HID)  <span class="cm"># (128,10)</span></span></div>
@@ -376,7 +376,7 @@ function ceRow(){return ceLogMat().map(function(r){return r.reduce(function(a,b)
 function ceLoss(){var l=ceRow();return l.reduce(function(a,b){return a+b;},0)/l.length;}
 const ANN=[
  {g:'init',line:59,tag:'批注 · 为什么 sqrt(2/fan_in)',loc:'第 59-62 行',
-  desc:'目标：信号逐层既不缩小也不爆炸。z=Σwᵢxᵢ 的方差 = fan_in × Var(w) × Var(x)；要让方差不变，Var(w)=1/fan_in。ReLU 又把约一半方差砍成 0，所以补成 2/fan_in。b=0 只是整体平移、不改变方差；对称性由随机的 W 打破。',
+  desc:'He = 何恺明（Kaiming He, 2015《Delving Deep into Rectifiers》），配 ReLU 的标准初始化，也叫 Kaiming / MSRA（Xavier 配 tanh/sigmoid）。目标：信号逐层既不缩小也不爆炸。z=Σwᵢxᵢ 的方差 = fan_in × Var(w) × Var(x)；要让方差不变，Var(w)=1/fan_in。ReLU 又把约一半方差砍成 0，所以补成 2/fan_in。b=0 只是整体平移、不改变方差；对称性由随机的 W 打破。本周记住结论即可，不必深究推导。',
   draw:function(){
     return '<div class="vbox"><div class="vrow"><span>fan_in</span><select id="vfin">'
       +'<option value="4">4（演示）</option><option value="16">16</option><option value="128" selected>128（W2 真实）</option><option value="784">784（W1 真实）</option>'

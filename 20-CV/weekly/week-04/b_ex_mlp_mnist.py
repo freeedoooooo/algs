@@ -56,10 +56,10 @@ np.random.seed(0)
 
 
 # ---- TODO 1: 初始化参数（He 初始化，配 ReLU）----
-# 为什么 He 初始化是 sqrt(2/fan_in)？
-#   ReLU 会砍掉约一半神经元（负值归零），为让下一层的方差不逐层缩小，
-#   权重方差要放大到 2/fan_in（普通 tanh/sigmoid 用 1/fan_in 的 Xavier）。
-#   标准差就是 sqrt(2/fan_in)。b 初始化为 0 是常规做法（对称性由 W 打破）。
+# He = 何恺明(Kaiming He, 2015《Delving Deep into Rectifiers》)，也叫 Kaiming/MSRA 初始化；
+#   sqrt(2/fan_in) 是乘在 randn 上的标准差倍数：1/√fan_in 抵消 fan_in 项相加的 √fan_in 放大，
+#   √2 补偿 ReLU 砍掉的一半方差（tanh/sigmoid 用 1/fan_in 的 Xavier）。b=0 只做平移，对称性由随机 W 打破；
+#   本周记住结论即可：合理量级内换初始化也能收敛，但 W 全 0 学不动、不缩放 randn*1.0 会爆炸。
 W1 = np.random.randn(N_IN, N_HID) * np.sqrt(2.0 / N_IN)    # (784,128)
 b1 = np.zeros((1, N_HID))                                  # (1,128)
 W2 = np.random.randn(N_HID, N_OUT) * np.sqrt(2.0 / N_HID)  # (128,10)
