@@ -123,6 +123,9 @@ summary{cursor:pointer;font-weight:600;color:var(--accent)}
   </ol>
   <div style="margin-top:10px;color:var(--ink2);font-size:13px">今天看到第 5 步就停。<b>章节的物理顺序</b>是"知识逻辑顺序"（先给工具再给应用），供复习时按编号快速定位；<b>这条路线</b>是"第一次学习的认知顺序"，两者不冲突。</div>
 </div>
+<details class="note"><summary><b>He 初始化是什么、现在要不要深究</b>（真相源：<code>weekly/week-04/notes.md</code> TODO 1）</summary>
+<div style="margin-top:8px">He 是人名——何恺明（Kaiming He），2015 年论文《Delving Deep into Rectifiers》（arXiv:1502.01852）提出，也叫 Kaiming / MSRA 初始化，是配 ReLU 的标准起点（PyTorch <code>kaiming_normal_</code>、Keras <code>HeNormal</code>）。<code>sqrt(2/fan_in)</code> 是乘在 <code>randn</code> 上的标准差倍数：<code>1/√fan_in</code> 抵消"多个随机正负项相加按 √fan_in 放大"，<code>√2</code> 补偿 ReLU 砍掉的一半方差；分母永远取本层自己的输入维（W2 用 128，不是 10 或 784）。<code>b=0</code> 只做平移、不改方差，对称性由随机 W 打破。<br><b>本周掌握程度</b>：记住结论与分母取法即可，不必深究推导。2 层浅网络只要初始化量级合理，换 Xavier 或稍大稍小缩放通常都能收敛到接近准确率，差别主要在收敛快慢与稳定性；但 <code>W</code> 全 0 学不动、不缩放 <code>randn*1.0</code> 会爆炸。交互推演见 <a href="../weekly/week-04/code-walkthrough.html" style="color:var(--accent)">code-walkthrough.html「初始化」组</a>。</div>
+</details>
 <h2 id="map"><span class="num">01</span>全局地图：两层网络的前向与反向</h2>
 <p class="lead">前向（上半）把数据从 784 维算成 10 个概率；反向（下半）从 loss 出发把"责任"逐层往回传。反向每一层都重复同一个模式：<b>乘 Wᵀ 送回上层 + 乘激活导数过闸门</b>。</p>
 <div class="figure">
