@@ -52,7 +52,7 @@ h1{font-size:23px;margin:6px 0 4px}
 .btag{font-size:12px;color:var(--accent);font-weight:500;margin-bottom:4px}
 .bloc{font-family:var(--mono);font-size:11.5px;color:var(--muted-foreground);margin-bottom:10px}
 .bdesc{font-size:13px;margin-bottom:10px}
-.bdetail{background:var(--muted);border-radius:8px;padding:9px 11px;font-size:12px;min-height:52px;margin-top:8px}
+.bdetail{background:var(--muted);border-radius:8px;padding:9px 11px;font-size:12px;line-height:1.9;min-height:52px;margin-top:8px}
 .mgrid{display:grid;gap:3px;margin:8px 0}
 .cell{width:36px;height:36px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-family:var(--mono);font-size:11px;border:0.5px solid var(--border);color:var(--ink)}
 .cell.click{cursor:pointer}.cell.click:hover{outline:2px solid var(--accent);outline-offset:1px}
@@ -343,6 +343,19 @@ function MX(b){
   return null;
 }
 function base(b,i,j){var m=MX(b),v=m&&m[i]?m[i][j]:0;return '<b>'+nm(b)+'['+i+','+j+'] = '+(typeof v==='number'?v.toFixed(2):v)+'</b>';}
+function s2(x){return (+x).toFixed(2);}
+function a2(arr){return arr.map(s2).join(', ');}
+function softmaxExplain(i){
+  var row=D.Z2[i],mx=Math.max.apply(null,row);
+  var sub=row.map(function(v){return v-mx;});
+  var e=sub.map(Math.exp);
+  var sum=e.reduce(function(a,b){return a+b;},0);
+  var p=e.map(function(v){return v/sum;});
+  return '<b>Z2['+i+',0] = '+s2(row[0])+'</b>　第 '+i+' 行：'+a2(row)+'<br>'
+    +'① 减该行最大 '+s2(mx)+' → '+a2(sub)+'（最大值变 0，防 exp 溢出）<br>'
+    +'② 逐格 exp() → '+a2(e)+'<br>'
+    +'③ 除以三格之和 '+s2(sum)+' → 概率 '+a2(p)+'（和为 1）';
+}
 const ANN=[
  {g:'init',line:59,tag:'批注 · 为什么 sqrt(2/fan_in)',loc:'第 59-62 行',
   desc:'目标：信号逐层既不缩小也不爆炸。z=Σwᵢxᵢ 的方差 = fan_in × Var(w) × Var(x)；要让方差不变，Var(w)=1/fan_in。ReLU 又把约一半方差砍成 0，所以补成 2/fan_in。b=0 只是整体平移、不改变方差；对称性由随机的 W 打破。',
@@ -408,16 +421,16 @@ const ANN=[
  {g:'fwd',line:96,tag:'批注 ④ · A2 = softmax(Z2)',loc:'第 96 行',
   desc:'Z2(2,3) → A2(2,3)：每行 3 个分数变概率（和为 1）。argmax 只在预测时用。',
   draw:function(){return '<div class="stage">'+blk('Z2',D.Z2,C.c4)+AR+blk('A2',D.A2,C.c3)+'</div>';},
-  click:function(i,j,b){var s=base(b,i,j);var row=D.Z2[i];return s+'　第 '+i+' 行 '+row.map(function(x){return (+x).toFixed(2);}).join(',')+' → 概率 '+D.A2[i].map(function(x){return (+x).toFixed(2);}).join(',')+'，整行和=1。';}},
+  click:function(i,j,b){return softmaxExplain(i);}},
 
  {g:'act',line:70,tag:'批注 · relu 逐格',loc:'第 70-73 行',
   desc:'relu(z) = np.maximum(0,z)：逐元素、每格独立。负格归零、正格原样。',
   draw:function(){return '<div class="stage">'+blk('Z1',D.Z1,C.c2)+AR+blk('A1',D.A1,C.c1)+'</div>';},
   click:function(i,j,b){var s=base(b,i,j);return s+'　'+(b.indexOf('Z1')===0?(D.Z1[i][j]>0?'正值 → ReLU 放行':'负值 → ReLU 关成 0'):'max(0, '+D.Z1[i][j]+') = '+Math.max(0,D.Z1[i][j]).toFixed(2));}},
  {g:'act',line:79,tag:'批注 · softmax 逐行',loc:'第 75-81 行',
-  desc:'z.max(axis=1,keepdims=True) 减每行最大值防 exp 溢出；(N,1) 才能广播回 (N,3)。',
+  desc:'四步：减每行最大值 → 逐格 exp() → 除以行和 → 得概率。减最大值不改变结果（分子分母同除常数），只防 exp 溢出；(N,1) 才能广播回 (N,3)。',
   draw:function(){return '<div class="stage">'+blk('Z2',D.Z2,C.c4)+AR+blk('A2',D.A2,C.c3)+'</div>';},
-  click:function(i,j,b){var s=base(b,i,j);var row=D.Z2[i],mx=Math.max.apply(null,row),e=row.map(function(v){return +Math.exp(v-mx).toFixed(2);});return s+'　第 '+i+' 行 '+row.join(',')+' → 减最大 '+mx.toFixed(2)+' → '+e.join(',')+' → 概率 '+D.A2[i].join(',')+'。';}},
+  click:function(i,j,b){return softmaxExplain(i);}},
 
  {g:'bwd',line:119,tag:'批注 ① · dZ2=(A2−Y)/N',loc:'第 119 行',
   desc:'输出层愿望：正确类 p−1<0（希望升）、错误类 p>0（希望降）。softmax+交叉熵的简洁结论。',
