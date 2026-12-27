@@ -52,6 +52,9 @@ h1{font-size:23px;margin:6px 0 4px}
 .btag{font-size:12px;color:var(--accent);font-weight:500;margin-bottom:4px}
 .bloc{font-family:var(--mono);font-size:11.5px;color:var(--muted-foreground);margin-bottom:10px}
 .bdesc{font-size:13px;margin-bottom:10px}
+.teach{margin:10px 0 12px;padding:12px 14px;border:1px solid var(--accent);border-radius:10px;background:var(--accent-bg);font:13px/1.85 -apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif}
+.teach .tq{font-weight:600;color:var(--accent);margin-bottom:6px}
+.teach p{margin:6px 0}
 .bdetail{background:var(--muted);border-radius:8px;padding:9px 11px;font-size:12px;line-height:1.9;min-height:52px;margin-top:8px}
 .mgrid{display:grid;gap:3px;margin:8px 0}
 .cell{width:36px;height:36px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-family:var(--mono);font-size:11px;border:0.5px solid var(--border);color:var(--ink)}
@@ -461,31 +464,59 @@ const ANN=[
     return s+(lg[i][j]>0?'　该样本损失 = −log('+s2(m[i][j])+') ≈ '+s2(lg[i][j])+'。':'　掩码为 0，不贡献损失。');}},
 
  {g:'bwd',line:119,tag:'批注 ① · dZ2=(A2−Y)/N',loc:'第 119 行',
-  desc:'输出层愿望：正确类 p−1<0（希望升）、错误类 p>0（希望降）。softmax+交叉熵的简洁结论。',
+  desc:'输出层每一格分数对 loss 的敏感度：正确类为负、错误类为正；除以样本数取平均。',
+  teach:'<div class="tq">为什么输出层梯度是“预测概率 − 真值”？</div>'
+   +'<p>前向已经给出 10 个概率 A2，而 loss 只看“正确类概率够不够高”。但 softmax 的 10 个概率加起来等于 1，抬高一个类别的分数会挤低其他类别，所以<b>每个类别分数都对 loss 有影响</b>，不能只改正确类。</p>'
+   +'<p>把 loss 对每个 Z2 分数求导后，softmax 的指数与交叉熵的对数抵消，剩下的正好是“预测概率 − 真值”：正确类是 p−1&lt;0（离满分还差多少），错误类是 p−0=p&gt;0（多占了多少概率）。</p>'
+   +'<p>loss 是 N 个样本的平均，所以每个样本分到的责任再除以 N。更新式里的减号会把这个方向反过来：<b>负数往上加、正数往下压</b>，正好让正确类概率升、错误类概率降。</p>',
   draw:function(){return '<div class="stage">'+blk('A2',D.A2,C.c3)+MI+blk('Y',D.Y,C.c4)+AR+blk('dZ2',D.dZ2,C.c5)+'</div>';},
   click:function(i,j,b){var s=base(b,i,j);if(b.indexOf('A2')===0)return s+'　'+(D.Y[i][j]?'正确类概率，p−1<0 → 希望升高':'错误类概率，p>0 → 希望压低')+'。';if(b.indexOf('Y')===0)return s+'　'+(D.Y[i][j]?'1 = 这是正确类':'0 = 错误类')+'。';return s+' = ('+s2(D.A2[i][j])+'−'+s2(D.Y[i][j])+')/2 ≈ '+s2(D.dZ2[i][j])+'（N=2 个样本），'+(D.Y[i][j]?'负 → 想升':'正 → 想降')+'。';}},
  {g:'bwd',line:122,tag:'批注 ② · dW2=A1.T@dZ2',loc:'第 122 行',
-  desc:'A1 转置(4,2) @ dZ2(2,3) → (4,3)，与 W2 同形。激活强且错误大 → 权重更该改。',
+  desc:'把输出层每格分数的敏感度，沿原来的连接传回每个权重格，并按样本累加。',
+  teach:'<div class="tq">为什么必须用 A1.T @ dZ2？</div>'
+   +'<p>dZ2 只告诉每个“类别分数”该怎么调，但真正要训练的是连接权重 W2。看其中一根连接 W2[i,j]：它出现在<b>每个样本</b>的 Z2[样本,j] 里，所以改这一根连接，会影响所有样本。</p>'
+   +'<p>对某一个样本，先问“W2[i,j] 变一点，Z2[样本,j] 会变多少”：Z2[样本,j] 是 A1[样本,i] 乘 W2[i,j] 再加其他项，所以变化率就是 A1[样本,i]。再问“Z2[样本,j] 变一点，loss 会变多少”：这就是刚算出的 dZ2[样本,j]。</p>'
+   +'<p>链式法则要求把这两段变化率相乘：<b>这个样本分给 W2[i,j] 的责任 = A1[样本,i] × dZ2[样本,j]</b>。所有样本共用这根连接，所以还要把样本方向相加。</p>'
+   +'<p>写成矩阵时，A1.T 第 i 行把“隐藏元 i 在所有样本里的激活”按样本顺序排开，dZ2 第 j 列把“类别 j 在所有样本里的敏感度”排开；两串数对位乘加，正好得到 dW2[i,j]。<b>转置不是装饰</b>，而是让“同一个隐藏元跨样本”与“同一个类别跨样本”对齐。</p>',
   draw:function(){var xt=[[D.A1[0][0],D.A1[1][0]],[D.A1[0][1],D.A1[1][1]],[D.A1[0][2],D.A1[1][2]],[D.A1[0][3],D.A1[1][3]]];return '<div class="stage">'+blk('A1.T',xt,C.c1)+AT+blk('dZ2',D.dZ2,C.c5)+AR+blk('dW2',D.dW2,C.c2)+'</div>';},
   click:function(i,j,b){var s=base(b,i,j);if(b.indexOf('A1.T')===0)return s+'　这是 A1['+j+']['+i+']（转置后）；样本 '+j+' 的第 '+i+' 个隐藏元激活，激活越强贡献越大。';if(b.indexOf('dZ2')===0)return s+'　类别 '+j+' 在样本 '+i+' 的愿望，乘上 A1.T 累加成 dW2。';return s+calcDot(T(D.A1),D.dZ2,i,j,D.dW2)+' → W2['+i+','+j+'] -= lr × 此值';}},
  {g:'bwd',line:124,tag:'批注 ③ · db2=dZ2 逐列求和',loc:'第 124 行',
-  desc:'dZ2(2,3) 沿样本维求和 → db2(1,3)，与 b2 同形。偏置对每个样本共享，责任累加即可。',
+  desc:'偏置被所有样本共享，沿样本维求和，得到与 b2 同形的梯度。',
+  teach:'<div class="tq">为什么偏置的梯度是求和，而不是再平均一次？</div>'
+   +'<p>b2[j] 是一个数，被 batch 里所有样本共用。它变化时，N 个样本的 Z2[:,j] 都会跟着变，所以它的梯度就是这 N 个样本 dZ2[:,j] 的<b>叠加</b>。</p>'
+   +'<p>沿样本维求和后，形状从“每个样本一个数”变成“每个类别一个数”，正好和 b2 同形。dZ2 已经除过 N，这里直接 sum 就是平均，不能再除一次。</p>',
   draw:function(){return '<div class="stage">'+blk('dZ2',D.dZ2,C.c5)+AR+blk('db2',D.db2,C.c4)+'</div>';},
   click:function(i,j,b){var s=base(b,i,j);if(b.indexOf('dZ2')===0)return s+'　类别 '+j+' 在样本 '+i+' 的愿望，与另一样本的同列相加成 db2[0,'+j+']。';return s+' = dZ2[0,'+j+']('+s2(D.dZ2[0][j])+') + dZ2[1,'+j+']('+s2(D.dZ2[1][j])+') ≈ '+s2(D.db2[0][j])+'（显示取 2 位小数，故用 ≈）。';}},
  {g:'bwd',line:126,tag:'批注 ④ · dA1=dZ2@W2.T',loc:'第 126 行',
-  desc:'按 W2 权重把愿望分配回隐藏层：dZ2(2,3) @ W2.T(3,4) = dA1(2,4)。哪条连接该为错误负责。',
+  desc:'把输出层的敏感度沿 W2 的连接分回隐藏层，得到 dA1。',
+  teach:'<div class="tq">为什么算完 dW2 之后，还必须再算 dA1？</div>'
+   +'<p>dW2 只更新输出层的权重。继续往前算 W1 时，还需要知道<b>每个隐藏元 A1 对 loss 的敏感度</b>，也就是 dA1。没有它，第一层就不知道自己该改多少。</p>'
+   +'<p>隐藏元 A1[:,i] 是通过 W2[i,j] 影响类别 j 的分数 Z2[:,j] 的。因此输出层分给类别 j 的责任 dZ2[:,j]，要按原来的连接权重 W2[i,j] 分回隐藏元 i，再把所有类别 j 的贡献加起来。</p>'
+   +'<p>矩阵里写成 dZ2 @ W2.T：W2 的转置把“隐藏元 i → 类别 j”的方向翻成“类别 j → 隐藏元 i”，让责任沿原路回流。<b>少了这一步，隐藏层收不到输出层的梯度，W1 就无法更新。</b></p>'
+   +'<p>注意此时还没乘 ReLU 的局部导数，所以结果叫 dA1，而不是 dZ1；那是下一步的事。</p>',
   draw:function(){return '<div class="stage">'+blk('dZ2',D.dZ2,C.c5)+AT+blk('W2.T',MX('W2.T'),C.c2)+AR+blk('dA1',D.dA1,C.c2)+'</div>';},
   click:function(i,j,b){var s=base(b,i,j);if(b.indexOf('dZ2')===0)return s+'　类别 '+j+' 在样本 '+i+' 的愿望，乘 W2.T 按权重分摊给各隐藏元。';if(b.indexOf('W2.T')===0)return s+'　即 W2['+j+','+i+']：隐藏元 '+j+' 对类别 '+i+' 的影响权重。';return s+calcDot(D.dZ2,MX('W2.T'),i,j,D.dA1)+'（还没过 ReLU 闸门）。';}},
  {g:'bwd',line:129,tag:'批注 ⑤ · dZ1=dA1*(Z1>0)',loc:'第 129 行',
-  desc:'ReLU 导数闸门：Z1>0 放行、否则归零。被 ReLU 关掉的神经元不背锅。',
+  desc:'乘上 ReLU 的局部导数，把被关掉的神经元梯度归零。',
+  teach:'<div class="tq">为什么得到 dA1 后，还要乘 (Z1&gt;0)？</div>'
+   +'<p>dA1 是“激活值 A1 对 loss 的敏感度”，但第一层权重 W1 直接改变的是 ReLU <b>之前</b>的 Z1。A1 与 Z1 之间还隔着 ReLU，所以必须再走一次链式法则：乘上 ReLU 的局部导数。</p>'
+   +'<p>ReLU 在 Z1&gt;0 时导数为 1（原样放行），在 Z1≤0 时导数为 0（输出恒为 0、对输入变化不敏感）。因此 dZ1 = dA1 × (Z1&gt;0)。</p>'
+   +'<p>这一步的业务含义是：<b>当时被 ReLU 关掉的神经元没有参与前向计算，反向也不该为错误负责</b>，它对应的 W1 行梯度归零、不更新。</p>',
   draw:function(){return '<div class="stage">'+blk('dA1',D.dA1,C.c2)+'<div class="mlabel" style="align-self:center;margin:0">×(Z1&gt;0)</div>'+blk('dZ1',D.dZ1,C.c5)+'</div>';},
   click:function(i,j,b){var s=base(b,i,j);if(b.indexOf('dA1')===0)return s+'　过闸门前的值；Z1='+s2(D.Z1[i][j])+'，'+(D.Z1[i][j]>0?'正 → 放行':'负 → 归零')+'。';return s+' = dA1['+i+','+j+']('+s2(D.dA1[i][j])+') × '+(D.Z1[i][j]>0?'1':'0')+' ≈ '+s2(D.dZ1[i][j])+'；Z1='+s2(D.Z1[i][j])+'，'+(D.Z1[i][j]>0?'放行':'闸门关→0')+'。';}},
  {g:'bwd',line:131,tag:'批注 ⑥ · dW1=X.T@dZ1',loc:'第 131 行',
-  desc:'X 转置(3,2) @ dZ1(2,4) → (3,4)，与 W1 同形。注意乘 X 不是 A1。',
+  desc:'与 dW2 同一个因果链，只是上游值从隐藏层激活 A1 换成原始输入 X。',
+  teach:'<div class="tq">为什么 dW1 和 dW2 是同一个模式？</div>'
+   +'<p>回到 dW2 的因果链：一根权重被所有样本共用；每个样本的责任 = <b>上游值 × 本层 dZ</b>；最后按样本相加。</p>'
+   +'<p>第一层完全遵守同一规则，只是“上游值”从隐藏层激活 A1 换成原始输入 X，“本层 dZ”换成刚算出的 dZ1。所以 dW1[i,j] = 各样本 X[样本,i] × dZ1[样本,j] 之和，写成矩阵就是 X.T @ dZ1。</p>'
+   +'<p>用 X 而不是 A1，是因为 W1 直接连着输入像素；A1 是第二层 W2 的上游值。<b>层数再多，也只是重复这条“上游值 × 本层 dZ，再按样本累加”的规则。</b></p>',
   draw:function(){var xt=[[1,0],[0,1],[1,1]];return '<div class="stage">'+blk('X.T',xt,C.c3)+AT+blk('dZ1',D.dZ1,C.c5)+AR+blk('dW1',D.dW1,C.c1)+'</div>';},
   click:function(i,j,b){var s=base(b,i,j);if(b.indexOf('X.T')===0)return s+'　这是输入样本 '+j+' 的第 '+i+' 个像素（转置后）。';if(b.indexOf('dZ1')===0)return s+'　样本 '+i+' 的第 '+j+' 个隐藏元收到的愿望。';return s+calcDot(MX('X.T'),D.dZ1,i,j,D.dW1)+' → W1['+i+','+j+'] -= lr × 此值';}},
  {g:'bwd',line:132,tag:'批注 ⑦ · db1=dZ1 逐列求和',loc:'第 132 行',
-  desc:'dZ1(2,4) 沿样本维求和 → db1(1,4)，与 b1 同形。',
+  desc:'第一层偏置的梯度，同样沿样本维求和。',
+  teach:'<div class="tq">为什么 db1 也是求和？</div>'
+   +'<p>b1[j] 和 b2[j] 一样，被 batch 里所有样本共用，只是它加在 Z1 而不是 Z2。因此它的梯度 = 所有样本 dZ1[:,j] 的叠加，沿样本维求和即可。</p>'
+   +'<p>dZ1 已经包含 1/N，所以这里不再除 N；求和后形状 (1, 隐藏维) 与 b1 同形，可以直接 b1 -= lr*db1。</p>',
   draw:function(){return '<div class="stage">'+blk('dZ1',D.dZ1,C.c5)+AR+blk('db1',D.db1,C.c4)+'</div>';},
   click:function(i,j,b){var s=base(b,i,j);if(b.indexOf('dZ1')===0)return s+'　第 '+j+' 个隐藏元在样本 '+i+' 的愿望，与另一样本的同列相加成 db1[0,'+j+']。';return s+' = dZ1[0,'+j+']('+s2(D.dZ1[0][j])+') + dZ1[1,'+j+']('+s2(D.dZ1[1][j])+') ≈ '+s2(D.db1[0][j])+'（显示取 2 位小数，故用 ≈）。';}},
 ];
@@ -551,7 +582,7 @@ function render(){
   document.getElementById('curline').textContent=a.loc;
   const g=inGroup(),idx=g.indexOf(cur);
   document.getElementById('pos').textContent='本组第 '+(idx+1)+' / '+g.length+' 条 · 全部 '+ANN.length+' 条';
-  document.getElementById('bubble').innerHTML='<div class="btag">'+a.tag+'</div><div class="bloc">'+a.loc+'　'+a.desc+'</div>'+a.draw()+'<div class="bdetail" id="bd">点方块格子看计算来源</div>';
+  document.getElementById('bubble').innerHTML='<div class="btag">'+a.tag+'</div><div class="bloc">'+a.loc+'　'+a.desc+'</div>'+(a.teach?'<div class="teach">'+a.teach+'</div>':'')+a.draw()+'<div class="bdetail" id="bd">点方块格子看计算来源</div>';
   bind('bd',a.click);
   if(a.setup)a.setup();
   drawConn();
