@@ -331,6 +331,8 @@ function MX(b){
   if(n==='Z2')return D.Z2;
   if(n==='A2')return D.A2;
   if(n==='Y')return D.Y;
+  if(n==='A2×Y')return ceMask();
+  if(n==='−log')return ceLogMat();
   if(n==='b1')return [D.b1];
   if(n==='b2')return [D.b2];
   if(n==='dZ2')return D.dZ2;
@@ -368,6 +370,10 @@ function softmaxExplain(i){
     +'② 逐格 exp() → '+a2(e)+'<br>'
     +'③ 除以三格之和 '+s2(sum)+' → 概率 '+a2(p)+'（和为 1）';
 }
+function ceMask(){return D.A2.map(function(r,i){return r.map(function(v,j){return v*D.Y[i][j];});});}
+function ceLogMat(){return ceMask().map(function(r){return r.map(function(v){return v>0?-Math.log(v+1e-12):0;});});}
+function ceRow(){return ceLogMat().map(function(r){return r.reduce(function(a,b){return a+b;},0);});}
+function ceLoss(){var l=ceRow();return l.reduce(function(a,b){return a+b;},0)/l.length;}
 const ANN=[
  {g:'init',line:59,tag:'批注 · 为什么 sqrt(2/fan_in)',loc:'第 59-62 行',
   desc:'目标：信号逐层既不缩小也不爆炸。z=Σwᵢxᵢ 的方差 = fan_in × Var(w) × Var(x)；要让方差不变，Var(w)=1/fan_in。ReLU 又把约一半方差砍成 0，所以补成 2/fan_in。b=0 只是整体平移、不改变方差；对称性由随机的 W 打破。',
@@ -412,7 +418,7 @@ const ANN=[
  {g:'init',line:63,tag:'批注 · 初始化形状',loc:'第 63-66 行',
   desc:'四个参数按代码顺序定义：W1(784,128)、b1(1,128)、W2(128,10)、b2(1,10)。形状由矩阵乘法决定，权重由 He 初始化给出；X 是输入数据、不是初始化参数，它的流向见「前向 forward」组。',
   draw:function(){return '<div class="stage">'+blk('W1',D.W1,C.c1)+blk('b1',[D.b1],C.c4)+blk('W2',D.W2,C.c2)+blk('b2',[D.b2],C.c4)+'</div>';},
-  click:function(i,j,b){var s=base(b,i,j);if(b.indexOf('W1')===0)return s+'　He 初始化标准差 sqrt(2/3)，这一列对应一个隐藏元。';if(b.indexOf('W2')===0)return s+'　He 初始化标准差 sqrt(2/4)，fan_in=4（自己的输入数）。';if(b.indexOf('b1')===0)return s+'　第一层偏置，初始全 0，形状 (1,128) 便于广播到每行。';return s+'　第二层偏置，初始全 0，形状 (1,10) 便于广播到每行。';}},
+  click:function(i,j,b){var s=base(b,i,j);if(b.indexOf('W1')===0)return s+'　He 初始化标准差 sqrt(2/3)，这一列对应一个隐藏元。';if(b.indexOf('W2')===0)return s+'　He 初始化标准差 sqrt(2/4)，fan_in=4（自己的输入数）。';if(b.indexOf('b1')===0)return s+'　第一层偏置，初始全 0，形状 (1,128) 便于广播到每行；训练中由 db1 更新，之后不再全 0。';return s+'　第二层偏置，初始全 0，形状 (1,10) 便于广播到每行；训练中由 db2 更新，之后不再全 0。';}},
  {g:'init',line:65,tag:'批注 · W2 的 fan_in',loc:'第 65 行',
   desc:'W2 缩放用 sqrt(2/128) 而非 sqrt(2/784) 或 sqrt(2/10)——每个权重矩阵只看自己的输入维度。演示缩略维度下对应 sqrt(2/4) 与 sqrt(2/3)。',
   draw:function(){return '<div class="stage">'+blk('W1 (fan_in=3)',D.W1,C.c1)+blk('W2 (fan_in=4)',D.W2,C.c2)+'</div>';},
@@ -444,6 +450,16 @@ const ANN=[
   draw:function(){return '<div class="stage">'+blk('Z2',D.Z2,C.c4)+AR+blk('A2',D.A2,C.c3)+'</div>';},
   click:function(i,j,b){return softmaxExplain(i);}},
 
+ {g:'loss',line:105,tag:'批注 · 交叉熵 loss',loc:'第 101-105 行',
+  desc:'loss = −Σ(Y_oh × log(A2+1e-12)) / N。one-hot 相乘只挑出正确类的概率、其余归零，取 −log（概率越低罚得越重），再对 N 个样本取平均；1e-12 防 log(0)。loss 除以 N，所以 dZ2 也除以 N。',
+  draw:function(){var r=ceRow();return '<div class="stage">'+blk('A2',D.A2,C.c3)+'<div class="arrow">×</div>'+blk('Y',D.Y,C.c4)+AR+blk('A2×Y',ceMask(),C.c1)+AR+blk('−log',ceLogMat(),C.c5)+'</div>'
+    +'<div class="vline" style="margin-top:6px">每条样本损失：'+a2(r)+' → 平均 loss = ('+r.map(s2).join(' + ')+')/2 ≈ '+s2(ceLoss())+'</div>';},
+  click:function(i,j,b){var s=base(b,i,j),m=ceMask(),lg=ceLogMat();
+    if(b.indexOf('A2')===0)return s+(D.Y[i][j]?'　正确类概率 '+s2(D.A2[i][j])+'，−log 后成该样本损失 '+s2(lg[i][j])+'。':'　错误类（Y=0），被掩码乘 0，不进 loss。');
+    if(b.indexOf('Y')===0)return s+(D.Y[i][j]?'　1 = 正确类，保留该格 A2 概率':'　0 = 错误类，把该格 A2 概率掩码成 0');
+    if(b.indexOf('A2×Y')===0)return s+(m[i][j]>0?'　只留正确类概率 '+s2(m[i][j])+'，−log → '+s2(lg[i][j])+'。':'　错误类被掩码为 0，不贡献损失。');
+    return s+(lg[i][j]>0?'　该样本损失 = −log('+s2(m[i][j])+') ≈ '+s2(lg[i][j])+'。':'　掩码为 0，不贡献损失。');}},
+
  {g:'bwd',line:119,tag:'批注 ① · dZ2=(A2−Y)/N',loc:'第 119 行',
   desc:'输出层愿望：正确类 p−1<0（希望升）、错误类 p>0（希望降）。softmax+交叉熵的简洁结论。',
   draw:function(){return '<div class="stage">'+blk('A2',D.A2,C.c3)+MI+blk('Y',D.Y,C.c4)+AR+blk('dZ2',D.dZ2,C.c5)+'</div>';},
@@ -473,7 +489,7 @@ const ANN=[
   draw:function(){return '<div class="stage">'+blk('dZ1',D.dZ1,C.c5)+AR+blk('db1',D.db1,C.c4)+'</div>';},
   click:function(i,j,b){var s=base(b,i,j);if(b.indexOf('dZ1')===0)return s+'　第 '+j+' 个隐藏元在样本 '+i+' 的愿望，与另一样本的同列相加成 db1[0,'+j+']。';return s+' = dZ1[0,'+j+']('+s2(D.dZ1[0][j])+') + dZ1[1,'+j+']('+s2(D.dZ1[1][j])+') ≈ '+s2(D.db1[0][j])+'（显示取 2 位小数，故用 ≈）。';}},
 ];
-const GROUPS=[['init','初始化'],['fwd','前向 forward'],['act','ReLU / softmax'],['bwd','反向 backward']];
+const GROUPS=[['init','初始化'],['fwd','前向 forward'],['act','ReLU / softmax'],['loss','交叉熵 loss'],['bwd','反向 backward']];
 let cur=0,group='init';
 function inGroup(){return ANN.map(function(a,i){return a.g===group?i:-1;}).filter(function(i){return i>=0;});}
 
