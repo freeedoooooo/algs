@@ -204,6 +204,11 @@ def build():
   <div class="top"><h3>逐行读懂 week-04 代码 · 矩阵方块图</h3><span class="wk">W04 衍生</span></div>
   <p>专门帮助理解代码：把 b_ex_mlp_mnist.py 每一步画成矩阵方块——初始化形状、forward 四步、relu 逐格/softmax 逐行、backward 七行。点任意格子看计算来源。</p>
   <div class="tags"><span class="tag ok">代码理解专用</span><span class="tag">点格子看来源</span></div>
+</a>
+<a class="card" href="weekly/week-05/code-walkthrough.html">
+  <div class="top"><h3>逐行读懂 week-05 代码 · PyTorch 批注</h3><span class="wk">W05 衍生</span></div>
+  <p>覆盖 b_ex_pytorch_fundamentals.py 与 d_ex_train_loop.py 两个文件：左侧完整源码、右侧审阅式批注，含 autograd 计算图、nn.Module 形状流水线、参数量对照、CrossEntropyLoss 与 zero_grad 交互推演。</p>
+  <div class="tags"><span class="tag ok">代码理解专用</span><span class="tag">点格子看来源</span></div>
 </a>'''
 
     html=f'''<!DOCTYPE html>

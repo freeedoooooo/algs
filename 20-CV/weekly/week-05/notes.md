@@ -1,6 +1,7 @@
 # 第 5 周笔记（P1-B 上 · PyTorch 入门）
 
 > 📄 **派生练习视图**：[`weekly-html/week-05.html`](../../weekly-html/week-05.html) —— 由本 MD 派生的完整网页版，含 autograd 计算图交互、numpy↔PyTorch 组件对照、训练循环五步演示、Tensor shape 演示，离线可开。
+> 🎬 **矩阵方块图代码理解页**：[`./code-walkthrough.html`](./code-walkthrough.html) —— 与 week-04 同款，逐行读懂 `b_ex_pytorch_fundamentals.py` 与 `d_ex_train_loop.py`：左侧完整源码、右侧 Word 审阅式批注（含"为什么"教学区），方块数值由同款公式现算，点格子看计算来源。
 > **本 MD 是真相源**：所有知识点以这里为准；网页是派生视图，内容变更后按 `weekly-html/README.md` 规则重新生成，不手工双份维护。
 >
 > ⚠️ **数字口径**：本 MD 只写公式、规律与组件对应关系；会随演示变的梯度数字由派生视图 JS 实时算出，**不在这里固化**。个人实测数据留占位，学到时回填。
