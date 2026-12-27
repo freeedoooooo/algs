@@ -61,12 +61,15 @@
 1. 读 d2l 第 4 章（多层感知机）4.1-4.3：https://zh.d2l.ai/chapter_multilayer-perceptrons/index.html
 2. 下载 MNIST。最省事的方式（用 torchvision 只当"数据下载器"，模型仍手写）：
    ```python
-   from torchvision import datasets, transforms
+   import os
    import numpy as np
+   from torchvision import datasets, transforms
 
+   # 统一指向项目根 data/，避免在各周目录重复下载（与 b_ex_mlp_mnist.py 一致）
+   DATA_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', 'data'))
    tf = transforms.Compose([transforms.ToTensor()])
-   train = datasets.MNIST(root='./data', train=True, download=True, transform=tf)
-   test  = datasets.MNIST(root='./data', train=False, download=True, transform=tf)
+   train = datasets.MNIST(root=DATA_ROOT, train=True, download=True, transform=tf)
+   test  = datasets.MNIST(root=DATA_ROOT, train=False, download=True, transform=tf)
 
    # 转成 numpy，展平 28*28=784
    X_train = train.data.numpy().reshape(-1, 784).astype('float32') / 255.0
@@ -102,12 +105,12 @@ def one_hot(y, num_cls=10):
     oh[np.arange(N), y] = 1
     return oh
 
-# 初始化参数（He 初始化，配 ReLU）
+# 初始化参数（He 初始化，配 ReLU）：分母取各自的 fan_in，W2 用 n_hid 不是 n_out
 np.random.seed(0)
 n_in, n_hid, n_out = 784, 128, 10
 W1 = np.random.randn(n_in, n_hid) * np.sqrt(2.0 / n_in)
 b1 = np.zeros((1, n_hid))
-W2 = np.random.randn(n_hid, n_out) * np.sqrt(2.0 / n_out)
+W2 = np.random.randn(n_hid, n_out) * np.sqrt(2.0 / n_hid)
 b2 = np.zeros((1, n_out))
 
 def forward(X):
@@ -126,7 +129,7 @@ def forward(X):
 
 ### 模块 C · 反向传播（Day 3）⭐本周最难，重点投入
 
-**核心思想**：从损失出发，用**链式法则**逐层往回算每个参数的梯度。对"softmax + 交叉熵"这个组合，输出层梯度有一个**极其简洁的结论**：`dZ2 = A2 - Y_onehot`。
+**核心思想**：从损失出发，用**链式法则**逐层往回算每个参数的梯度。对"softmax + 交叉熵"这个组合，输出层梯度有一个**极其简洁的结论**：`dZ2 = (A2 - Y_onehot)/N`。
 
 ```python
 def cross_entropy(probs, Y_oh):
@@ -149,7 +152,7 @@ def backward(X, Y_oh, Z1, A1, Z2, A2):
 ```
 
 **逐行要能讲清**（这是验收核心）：
-- `dZ2 = A2 - Y_oh`：为什么 softmax+交叉熵求导后这么干净？（因为指数和对数抵消）
+- `dZ2 = (A2 - Y_oh)/N`：为什么 softmax+交叉熵求导后这么干净？（因为指数和对数抵消）
 - `dW2 = A1.T @ dZ2`：权重梯度 = 上一层激活的转置 @ 本层输入梯度
 - `dZ1 = dA1 * (Z1>0)`：ReLU 的导数——正区间导数为 1，负区间为 0
 - 每个梯度的 shape 是否和对应参数一致（`dW2` 必须是 `(128,10)`）
@@ -185,7 +188,7 @@ def train(X, y, epochs=5, batch_size=128, lr=0.1):
         loss = cross_entropy(A2, Y_oh_full)
         acc = (A2.argmax(axis=1) == y).mean()
         losses.append(loss); accs.append(acc)
-        print(f'epoch {ep}  loss={loss:.4f}  acc={acc:.3f}')
+        print(f'epoch {ep+1}  loss={loss:.4f}  acc={acc:.3f}')
     return losses, accs
 ```
 

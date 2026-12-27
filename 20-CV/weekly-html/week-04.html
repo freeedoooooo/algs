@@ -121,7 +121,7 @@ summary{cursor:pointer;font-weight:600;color:var(--accent)}
     <li><a href="#cmp" style="color:var(--accent);text-decoration:none">06 对照 week-03</a>　看清"单层到两层到底多了什么"</li>
     <li><a href="#bw" style="color:var(--accent);text-decoration:none">04 反向逐站</a>　明天再攻——本周验收核心，别今天塞</li>
   </ol>
-  <div style="margin-top:10px;color:var(--ink2);font-size:13px">今天看到第 5 步就停。<b>章节的物理顺序</b>是"知识逻辑顺序"（先给工具再给应用），供复习时按编号快速定位；<b>这条路线</b>是"第一次学习的认知顺序",两者不冲突。</div>
+  <div style="margin-top:10px;color:var(--ink2);font-size:13px">今天看到第 5 步就停。<b>章节的物理顺序</b>是"知识逻辑顺序"（先给工具再给应用），供复习时按编号快速定位；<b>这条路线</b>是"第一次学习的认知顺序"，两者不冲突。</div>
 </div>
 <h2 id="map"><span class="num">01</span>全局地图：两层网络的前向与反向</h2>
 <p class="lead">前向（上半）把数据从 784 维算成 10 个概率；反向（下半）从 loss 出发把"责任"逐层往回传。反向每一层都重复同一个模式：<b>乘 Wᵀ 送回上层 + 乘激活导数过闸门</b>。</p>
@@ -236,7 +236,7 @@ summary{cursor:pointer;font-weight:600;color:var(--accent)}
 
 <h2 id="quiz"><span class="num">07</span>自测题（先自己答，再展开对答案）</h2>
 <div class="card">
-<details><summary>1. 为什么 dZ2 = A2 − Y 这么简洁？</summary><div class="mdesc">softmax + 交叉熵求导时指数与对数约分，梯度 = 预测概率 − one-hot。week-03 已推过，这里原样复用。</div></details>
+<details><summary>1. 为什么 dZ2 = (A2 − Y)/N 这么简洁？</summary><div class="mdesc">softmax + 交叉熵求导时指数与对数约分，梯度 = 预测概率 − one-hot，再除以 N 取 batch 平均。week-03 已推过，这里原样复用。</div></details>
 <details><summary>2. dW2 = A1ᵀ@dZ2 为什么是 (128,10)？为何用 A1ᵀ 而非 Xᵀ？</summary><div class="mdesc">W2 连接隐藏层与输出层，它的上游是 A1（隐藏层激活）不是原始 X。(128,N)@(N,10)=(128,10)，与 W2 同形。</div></details>
 <details><summary>3. dZ1 = dA1·(Z1&gt;0) 里的闸门在干什么？去掉会怎样？</summary><div class="mdesc">ReLU 在负区间导数为 0，闸门把当时没出力的神经元的梯度抹成 0。去掉等于假设 ReLU 处处导数为 1，会错误更新那些被关掉的神经元。</div></details>
 <details><summary>4. dA1 = dZ2@W2ᵀ 这一步 week-03 有吗？为什么？</summary><div class="mdesc">没有。week-03 只有一层，梯度直接落到 W。week-04 多了隐藏层，必须先把输出层的责任按 W2 分摊回隐藏层，才轮到算 W1 的梯度。</div></details>
