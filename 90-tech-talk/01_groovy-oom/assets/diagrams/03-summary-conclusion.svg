@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 480" width="680" height="480" font-family="Microsoft YaHei, SimHei, sans-serif">
+  <rect x="0" y="0" width="680" height="480" fill="#FFFFFF"/>
+  <text x="24" y="30" font-size="17" font-weight="700" fill="#1A2733">总结结论：是什么导致的 · 为什么会产生 · 如何解决的</text>
+  <line x1="24" y1="42" x2="656" y2="42" stroke="#D8E1EA" stroke-width="1"/>
+
+  <!-- Column 1: cause -->
+  <rect x="24" y="58" width="204" height="330" rx="8" fill="#FFF6F6" stroke="#E8BDBD"/>
+  <rect x="24" y="58" width="204" height="32" rx="8" fill="#FBE3E3"/>
+  <text x="36" y="79" font-size="13" font-weight="700" fill="#A82828">① 最后是什么导致的</text>
+  <text x="36" y="114" font-size="11.5" font-weight="700" fill="#7E1E1E">最终根因（非堆泄漏）</text>
+  <text x="36" y="136" font-size="10.5" fill="#333333">全局静态 ClassLoader +</text>
+  <text x="36" y="153" font-size="10.5" fill="#333333">执行后未释放 GroovyShell</text>
+  <text x="36" y="170" font-size="10.5" fill="#333333">/ ClassLoader 引用</text>
+  <text x="36" y="194" font-size="10.5" fill="#333333">→ Script_* / index_* 动态类</text>
+  <text x="36" y="211" font-size="10.5" fill="#333333">及元数据无法卸载</text>
+  <rect x="36" y="228" width="180" height="146" rx="5" fill="#FFFFFF" stroke="#F0CFCF"/>
+  <text x="44" y="247" font-size="10.5" font-weight="700" fill="#A82828">关键证据</text>
+  <text x="44" y="267" font-size="10" fill="#404040">image35：人工 FGC 后</text>
+  <text x="44" y="283" font-size="10" fill="#404040">O 87.00%→3.47%（堆可清）</text>
+  <text x="44" y="299" font-size="10" fill="#404040">M 93.70%→93.37%（不清）</text>
+  <text x="44" y="321" font-size="10" fill="#404040">image10/15：已载入类爬升</text>
+  <text x="44" y="337" font-size="10" fill="#404040">42,849 / 19,449，已卸载</text>
+  <text x="44" y="353" font-size="10" fill="#404040">类仅 272 或 0</text>
+
+  <!-- Column 2: why -->
+  <rect x="238" y="58" width="204" height="330" rx="8" fill="#F3F8FD" stroke="#B8CFE9"/>
+  <rect x="238" y="58" width="204" height="32" rx="8" fill="#DCEAF9"/>
+  <text x="250" y="79" font-size="13" font-weight="700" fill="#14508C">② 为什么会产生</text>
+  <text x="250" y="114" font-size="11.5" font-weight="700" fill="#14508C">卸载条件不满足 + 双线加压</text>
+  <text x="250" y="136" font-size="10.5" fill="#333333">静态加载器永远可达，</text>
+  <text x="250" y="153" font-size="10.5" fill="#333333">类与元数据永久驻留，</text>
+  <text x="250" y="170" font-size="10.5" fill="#333333">Metaspace 逼近阈值</text>
+  <text x="250" y="194" font-size="10.5" fill="#333333">叠加指标计算高分配速率，</text>
+  <text x="250" y="211" font-size="10.5" fill="#333333">频繁 YGC + 持续晋升</text>
+  <rect x="250" y="228" width="180" height="146" rx="5" fill="#FFFFFF" stroke="#C9DDF0"/>
+  <text x="258" y="247" font-size="10.5" font-weight="700" fill="#14508C">关键证据</text>
+  <text x="258" y="267" font-size="10" fill="#404040">image25：M 93.81%→7.51%</text>
+  <text x="258" y="283" font-size="10" fill="#404040">触发 FGC 0→1（元数据线）</text>
+  <text x="258" y="305" font-size="10" fill="#404040">image7：39 次 YGC 内</text>
+  <text x="258" y="321" font-size="10" fill="#404040">OU +1223.8 MB、MC +209.7 MB</text>
+  <text x="258" y="343" font-size="10" fill="#404040">image1：OU/OC=99.27%，</text>
+  <text x="258" y="359" font-size="10" fill="#404040">FGCT 占 GCT 91.35%</text>
+
+  <!-- Column 3: solution -->
+  <rect x="452" y="58" width="204" height="330" rx="8" fill="#F3FAF4" stroke="#B9DCBF"/>
+  <rect x="452" y="58" width="204" height="32" rx="8" fill="#DCEFDF"/>
+  <text x="464" y="79" font-size="13" font-weight="700" fill="#1B6A32">③ 如何解决的</text>
+  <text x="464" y="114" font-size="11.5" font-weight="700" fill="#1B6A32">打破加载器生命周期绑定</text>
+  <text x="464" y="136" font-size="10.5" fill="#333333">取消全局静态加载器，</text>
+  <text x="464" y="153" font-size="10.5" fill="#333333">每次执行独立 ClassLoader，</text>
+  <text x="464" y="170" font-size="10.5" fill="#333333">用完主动释放引用</text>
+  <text x="464" y="194" font-size="10.5" fill="#333333">优先 parseClass 减少状态；</text>
+  <text x="464" y="211" font-size="10.5" fill="#333333">Metaspace 参数仅辅助缓解</text>
+  <rect x="464" y="228" width="180" height="146" rx="5" fill="#FFFFFF" stroke="#CBE5D0"/>
+  <text x="472" y="247" font-size="10.5" font-weight="700" fill="#1B6A32">闭环验证</text>
+  <text x="472" y="267" font-size="10" fill="#404040">image26：已卸载类 0→584</text>
+  <text x="472" y="283" font-size="10" fill="#404040">image28→24：元数据 -99.66%</text>
+  <text x="472" y="299" font-size="10" fill="#404040">10,753,647 → 36,215 实例</text>
+  <text x="472" y="321" font-size="10" fill="#404040">image34：FGC 后实例归零，</text>
+  <text x="472" y="337" font-size="10" fill="#404040">仅新执行指标保留 1 个</text>
+  <text x="472" y="359" font-size="10" fill="#6E6E6E">三项判据全部成立</text>
+
+  <!-- Bottom summary -->
+  <rect x="24" y="402" width="632" height="62" rx="8" fill="#123E6B"/>
+  <text x="40" y="425" font-size="12" font-weight="700" fill="#FFFFFF">一句话结论：不是普通堆泄漏，而是动态脚本类加载器生命周期与卸载链路失效</text>
+  <text x="40" y="448" font-size="10.5" fill="#D8E8F8">待闭环：Java 侧与脚本内 GroovyShell 加载器是否一致；静态变量是否保活 TB_* clazz；需用带原因 GC 日志定量区分两类 FGC。</text>
+</svg>

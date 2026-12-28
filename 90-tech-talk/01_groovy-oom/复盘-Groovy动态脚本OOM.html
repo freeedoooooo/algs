@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Groovy 动态脚本 OOM 定位复盘 · 从现象到根因的证据链</title>
+<style>
+:root{
+  --bg:#f5f7fa; --surface:#ffffff; --surface-alt:#f1f5fa;
+  --text:#1c2733; --muted:#5c6b7a; --line:#d8e2ec;
+  --blue:#14508c; --blue-bg:#e9f2fc; --blue-line:#c3daf3;
+  --red:#a82828; --red-bg:#fdf0f0; --red-line:#ecc4c4;
+  --green:#1b6a32; --green-bg:#edf7ef; --green-line:#bfe0c6;
+  --amber:#9a5b00; --amber-bg:#fff7e8; --amber-line:#f0d39b;
+  --radius:10px; --shadow:0 2px 12px rgba(20,40,70,.05);
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:"Microsoft YaHei","PingFang SC","SimSun",sans-serif;line-height:1.75;font-size:15px}
+.wrap{max-width:1180px;margin:0 auto;padding:26px 22px 80px}
+header{background:linear-gradient(135deg,#123e6b,#1d63a8);color:#fff;border-radius:var(--radius);padding:30px 36px;box-shadow:var(--shadow)}
+header h1{margin:0 0 8px;font-size:26px;letter-spacing:.3px}
+header p{margin:0;opacity:.92;font-size:14px}
+.flow{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+.flow span{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.28);border-radius:20px;padding:3px 12px;font-size:12.5px}
+nav{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:15px 22px;margin:18px 0;box-shadow:var(--shadow)}
+nav b{color:var(--blue);font-size:13px;margin-right:12px}
+nav a{color:var(--blue);text-decoration:none;margin-right:15px;font-size:13.5px;white-space:nowrap}
+nav a:hover{text-decoration:underline}
+section{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:26px 30px;margin:18px 0;box-shadow:var(--shadow)}
+.chapter-head{display:flex;align-items:baseline;gap:14px;border-bottom:2px solid var(--blue-line);padding-bottom:10px;margin-bottom:16px;flex-wrap:wrap}
+h2{margin:0;font-size:20px;color:var(--blue)}
+.lead{font-size:13px;color:var(--muted)}
+h3{margin:26px 0 10px;font-size:16.5px;color:var(--text);border-left:3px solid var(--blue-line);padding-left:10px}
+h4{margin:18px 0 8px;font-size:14.5px;color:var(--blue)}
+p{margin:8px 0}
+table{width:100%;border-collapse:collapse;margin:12px 0;font-size:13.5px}
+th{background:var(--blue-bg);color:var(--blue);text-align:left;padding:9px 10px;border:1px solid var(--line);font-weight:700}
+td{padding:9px 10px;border:1px solid var(--line);vertical-align:top}
+tr:nth-child(even) td{background:#fafcff}
+code{font-family:Consolas,Monaco,monospace;background:var(--surface-alt);padding:1px 5px;border-radius:4px;font-size:12.5px;color:#245179}
+.tag{display:inline-block;font-size:12px;padding:1px 8px;border-radius:4px;font-weight:700;white-space:nowrap}
+.tag-wrong{background:var(--red-bg);color:var(--red);border:1px solid var(--red-line)}
+.tag-warn{background:var(--amber-bg);color:var(--amber);border:1px solid var(--amber-line)}
+.tag-ok{background:var(--green-bg);color:var(--green);border:1px solid var(--green-line)}
+.callout{border-radius:8px;padding:14px 16px;margin:14px 0;font-size:14px}
+.callout.red{background:var(--red-bg);border-left:4px solid var(--red)}
+.callout.blue{background:var(--blue-bg);border-left:4px solid var(--blue)}
+.callout.green{background:var(--green-bg);border-left:4px solid var(--green)}
+.callout.amber{background:var(--amber-bg);border-left:4px solid var(--amber)}
+.fig-title{font-size:13px;font-weight:700;color:var(--blue);margin:18px 0 6px}
+.diagram{width:100%;max-width:760px;display:block;margin:10px auto;border:1px solid var(--line);border-radius:8px;background:#fff}
+.evidence{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:20px;align-items:start;border:1px solid var(--line);border-radius:10px;padding:16px;margin:14px 0;background:#fcfdff}
+.evidence .shot{margin:0;text-align:center}
+.evidence .shot img{width:100%;height:auto;border:1px solid var(--line);border-radius:6px;cursor:zoom-in;background:#fff;transition:box-shadow .15s}
+.evidence .shot img:hover{box-shadow:0 3px 14px rgba(20,40,70,.16)}
+.evidence .shot figcaption{font-size:12px;color:var(--muted);margin-top:6px}
+.evidence .note h4{margin:2px 0 8px;font-size:14px;color:var(--blue)}
+.evidence .note .block{margin:10px 0}
+.evidence .note .block b{display:block;font-size:12.5px;letter-spacing:.3px;margin-bottom:3px}
+.evidence .note .block.read b{color:var(--blue)}
+.evidence .note .block.prove b{color:var(--green)}
+.evidence .note .block.fix b{color:var(--red)}
+.evidence .note .block.fix.ok b{color:var(--green)}
+.evidence .note p{margin:0;font-size:13.5px}
+ul,ol{padding-left:22px;margin:8px 0}
+li{margin:5px 0}
+#lightbox{position:fixed;inset:0;background:rgba(10,20,35,.88);display:none;align-items:center;justify-content:center;z-index:99;cursor:zoom-out;padding:24px}
+#lightbox img{max-width:96vw;max-height:94vh;border-radius:6px;box-shadow:0 8px 30px rgba(0,0,0,.4)}
+#lightbox span{position:absolute;top:14px;right:20px;color:#fff;font-size:14px}
+footer{text-align:center;color:var(--muted);font-size:12.5px;margin-top:30px}
+@media(max-width:860px){.evidence{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+<h1>Groovy 动态脚本 OOM 定位复盘：从现象到根因的证据链</h1>
+<p>以原始 PDF / DOCX 截图为证据逐图分析，明确区分哪些判断成立、哪些需要修正；配套可维护 Markdown 版见 <code>复盘-Groovy动态脚本OOM.md</code></p>
+<div class="flow"><span>① 问题背景与现象</span><span>② 逐步定位分析</span><span>③ 机理深化</span><span>④ 判断复核</span><span>⑤ 总结结论</span><span>⑥ 待验证</span></div>
+</header>
+
+<nav>
+<b>快速导航</b>
+<a href="#background">一、背景与现象</a>
+<a href="#analysis">二、逐步定位分析</a>
+<a href="#mechanism">三、机理深化</a>
+<a href="#review">四、判断复核</a>
+<a href="#summary">五、总结结论</a>
+<a href="#todo">六、待验证</a>
+<a href="#appendix">附录 · 证据索引</a>
+</nav>
+
+<section id="background">
+<div class="chapter-head"><h2>一、问题背景与现象</h2><span class="lead">先明确：什么任务、出现了什么问题、严重到什么程度</span></div>
+
+<h3>1.1 任务背景</h3>
+<p>数据准备任务（c1-data 定时任务、指标计算）在执行指标计算时出现内存异常。任务通过动态执行 Groovy 脚本完成指标逻辑，因此涉及脚本编译、类加载与元类方法索引构建。</p>
+<p>原始排查记录最初使用<strong>全局静态类加载器</strong>，随后逐步调整为「每次计算新建类加载器并主动回收资源」，最终定位到「主动释放 <code>GroovyShell / ClassLoader</code>」这一关键动作。</p>
+
+<h3>1.2 是什么问题：现象定性</h3>
+<p class="fig-title">图 1｜image1：基线 <code>jstat -gc 1 2000 5</code>（pingjia-VMware-Virtual-web-2）</p>
+<div class="evidence">
+<figure class="shot"><img src="assets/evidence/01-baseline-jstat.png" alt="image1 基线 jstat"><figcaption>image1 · PDF p1–p2</figcaption></figure>
+<div class="note">
+<div class="block read"><b>图上读到什么</b><p><code>OC=2,796,544 KB</code>、<code>OU=2,776,146 KB</code> → 老年代占用 <b>99.27%</b>；<code>YGC=6339</code>、<code>FGC=765</code>、<code>YGCT=145.728s</code>、<code>FGCT=1539.571s</code>、<code>GCT=1685.299s</code> → <b>Full GC 占全部 GC 时间的 91.35%</b>；5 次采样数值完全不变。</p></div>
+<div class="block prove"><b>现象定性</b><p>不是偶发 GC 抖动，也不是单纯的「OOM 崩溃」，而是<strong>老年代与 Metaspace 双高、动态类加载/卸载异常、Full GC 高频且无法有效释放内存</strong>的复合型内存故障，已具备明确 OOM 风险。正文「FGC 从 710 到 765」正是向这一状态演进。</p></div>
+</div>
+</div>
+<table>
+<thead><tr><th style="width:18%">观测维度</th><th style="width:58%">现象</th><th>证据</th></tr></thead>
+<tbody>
+<tr><td>老年代</td><td>计算完成后仍无法被 FGC 回收，最高 99.27%</td><td>image1</td></tr>
+<tr><td>Full GC</td><td>高频，FGCT 占 GCT 91.35%</td><td>image1</td></tr>
+<tr><td>动态类</td><td>已载入类持续爬升，已卸载类长期为 0 或极低</td><td>image10、image15</td></tr>
+<tr><td>Metaspace</td><td>使用率逼近阈值，触发 FGC 并伴随类卸载</td><td>image25</td></tr>
+</tbody>
+</table>
+
+<h3>1.3 原始材料与证据口径</h3>
+<table>
+<thead><tr><th style="width:38%">材料</th><th style="width:36%">性质</th><th>用途</th></tr></thead>
+<tbody>
+<tr><td><code>groovy脚本导致的oom定位及解决.pdf</code></td><td>26 页图片型导出件，含 36 张截图</td><td>过程还原主要依据，逐页渲染核对</td></tr>
+<tr><td><code>groovy脚本导致的oom定位及解决.docx</code></td><td>同源 Word 版，250 个正文块 + 36 张内嵌图</td><td>正文转录与原始高清截图</td></tr>
+<tr><td><code>groovy脚本导致的oom定位及解决.md</code></td><td>后续整理版分析，15 节</td><td>结论对照与严谨性校验</td></tr>
+</tbody>
+</table>
+<p style="font-size:13px;color:var(--muted)">证据编号沿用原图序号 imageNN，便于回查 PDF 与附录索引。</p>
+</section>
+
+<section id="analysis">
+<div class="chapter-head"><h2>二、逐步定位分析（逐图取证）</h2><span class="lead">按排查时间线推进，每节固定「读图 → 证明 → 对原判断的影响」</span></div>
+
+<h3>2.1 第一轮对照：静态加载器 → 每次新建并回收</h3>
+<p class="fig-title">图 2｜image3：静态类加载器 <code>jmap -histo 1 | head -n 10</code></p>
+<div class="evidence">
+<figure class="shot"><img src="assets/evidence/02-histo-static.png" alt="image3 静态类加载器 jmap"><figcaption>image3 · pingjia 机器 · PDF p3</figcaption></figure>
+<div class="note">
+<div class="block read"><b>图上读到什么</b><p>TOP1 <code>MetaMethodIndex$Entry</code> <b>10,311,310 实例 / 577,433,360 B</b>；<code>LinkedHashMap$Entry</code> 7,438,022；<code>[Ljava.lang.Object;</code> 7,903,074；<code>FastArray</code> 6,909,731。</p></div>
+<div class="block prove"><b>能证明什么</b><p>Groovy 元数据类在静态加载器场景下占据绝对主导。</p></div>
+</div>
+</div>
+<p class="fig-title">图 3｜image4：每次新建并回收类加载器 <code>jmap -histo</code></p>
+<div class="evidence">
+<figure class="shot"><img src="assets/evidence/03-histo-perrun.png" alt="image4 每次新建并回收 jmap"><figcaption>image4 · Bank-AI-Credit-5142 · PDF p4</figcaption></figure>
+<div class="note">
+<div class="block read"><b>图上读到什么</b><p>TOP1 变为 <code>[C</code> <b>967,582 实例 / 70,062,368 B</b>；<code>Method</code> 226,344；<code>WeakReference</code> 349,299。</p></div>
+<div class="block prove"><b>能证明什么</b><p>Groovy 元数据类从 TOP10 退出，主要矛盾确与动态脚本的类/方法元数据相关。</p></div>
+<div class="block fix"><b>对原判断的影响（方法学纠正）</b><p>两张图来自<b>不同主机、不同 JVM 水位</b>（MC 约 619 MB vs 129 MB），「实例数下降 90.62%」只能作<strong>量级差异</strong>描述，不能当严格因果对照；严格对照见 2.7 节。</p></div>
+</div>
+</div>
+
+<h3>2.2 执行期压力：Eden 反复打满，OU 与 MC 同步上涨</h3>
+<p class="fig-title">图 4｜image7：<code>jstat -gc 1 2000 20</code>，红框高亮 EU 与 OU</p>
+<div class="evidence">
+<figure class="shot"><img src="assets/evidence/04-jstat-eu-ou-growth.png" alt="image7 jstat 红框"><figcaption>image7 · PDF p7</figcaption></figure>
+<div class="note">
+<div class="block read"><b>图上读到什么</b><p><code>EU</code> 在 167008.7 → 1048322.2 KB 间反复冲顶（Eden 1 GB）；<code>OU</code> 297152.0 → 1550336.0 KB（<b>+1223.8 MB</b>）；<code>MC</code> 137351.9 → 352076.0 KB（<b>+209.7 MB</b>）；<code>YGC</code> 291→330，<code>FGC</code> 保持 6；<code>S0U/S1U</code> 峰值仅约 100 MB。</p></div>
+<div class="block prove"><b>能证明什么</b><p>分配速率极高，每次 YGC 都有大量对象存活晋升；同时类元数据（MC）同步膨胀。</p></div>
+<div class="block fix"><b>对原判断的影响</b><p>推翻「Survivor 放不下直接晋升」：S0C/S1C 各 512 MB，实际占用不足 1/4。更合理的是<strong>任务周期内持续存活 → 年龄晋升</strong>叠加高分配速率。</p></div>
+</div>
+</div>
+
+<h3>2.3 关键反证：YGC 可以快速回收</h3>
+<p class="fig-title">图 5｜image9：增量快照标注「YGC 可以快速回收」（pid 8448）</p>
+<div class="evidence">
+<figure class="shot"><img src="assets/evidence/05-ygc-can-reclaim.png" alt="image9 YGC 可以快速回收"><figcaption>image9 · PDF p8</figcaption></figure>
+<div class="note">
+<div class="block read"><b>图上读到什么</b><p>红框标注「YGC 可以快速回收」，总量变化 <b>-6,885,638 实例 / -363,561,840 字节</b>；减少 TOP 项全为 Groovy 元数据类（<code>MetaMethodIndex$Entry</code> -987,224 实例、<code>FastArray</code> 等）。</p></div>
+<div class="block prove"><b>能证明什么</b><p>Young GC 机制正常，一次 YGC 即可回收数百万 Groovy 元数据对象。</p></div>
+<div class="block fix"><b>对原判断的影响（机制纠正）</b><p>「YGC 无法清理干净、E 区清不掉」与本图正面冲突。Eden 每次 YGC 后必然清空，跨代引用只影响<strong>哪些对象存活晋升</strong>；E 区飙升的真实含义是<strong>新对象创建太快</strong>。</p></div>
+</div>
+</div>
+
+<h3>2.4 类卸载证据：已载入类持续爬升，已卸载类长期为 0</h3>
+<p class="fig-title">图 6｜image10：pid 25440 监控曲线</p>
+<div class="evidence">
+<figure class="shot"><img src="assets/evidence/06-class-load-never-unload.png" alt="image10 pid 25440 监控"><figcaption>image10 · PDF p9</figcaption></figure>
+<div class="note">
+<div class="block read"><b>图上读到什么</b><p>已载入类从约 20,000 <b>线性增长至 42,849</b>，已卸载类仅 <b>272</b>；堆在 2 GB 上限内锯齿状反复触顶回落。</p></div>
+<div class="block prove"><b>能证明什么</b><p>动态类「只加载、不卸载」，是 Metaspace 持续抬高与元数据堆积的直接证据。</p></div>
+</div>
+</div>
+<p class="fig-title">图 7｜image15：pid 26612 监控曲线（已卸载类 0）</p>
+<div class="evidence">
+<figure class="shot"><img src="assets/evidence/07-metaspace-0-unloaded.png" alt="image15 pid 26612 监控"><figcaption>image15 · PDF p11</figcaption></figure>
+<div class="note">
+<div class="block read"><b>图上读到什么</b><p>已载入类 <b>19,449</b> 单调上升，<b>已卸载类总数 0</b>；右上角图例为「堆 大小 / 使用的 堆」（非 Metaspace）。</p></div>
+<div class="block fix"><b>对原判断的影响（纠正两轮改动混淆）</b><p>第一轮「每次新建类加载器」<strong>并未建立卸载闭环</strong>；只新建而不解除引用，GC 仍无法卸载类。</p></div>
+</div>
+</div>
+
+<h3>2.5 FGC 触发原因：Metaspace 阈值与人工 FGC 剖面</h3>
+<p class="fig-title">图 8｜image25：<code>jstat -gcutil 11628 3000 100</code>，FGC 0→1</p>
+<div class="evidence">
+<figure class="shot"><img src="assets/evidence/10-fgc-metaspace-trigger.png" alt="image25 FGC 0 到 1"><figcaption>image25 · PDF p19</figcaption></figure>
+<div class="note">
+<div class="block read"><b>图上读到什么</b><p>FGC=0 阶段 <code>M</code> 90.35% → <b>93.81%</b>、<code>O</code> 稳定 86.08%；下一采样 <code>FGC 0→1</code>、<b><code>M 93.81%→7.51%</code></b>、<code>O 86.08%→84.15%</code>。</p></div>
+<div class="block prove"><b>能证明什么</b><p>Metaspace 逼近阈值触发 FGC 并伴随类批量卸载（M 降 86 个百分点，O 仅降 1.93）——「Metaspace 阈值触发型 FGC」最干净的证据。</p></div>
+</div>
+</div>
+<p class="fig-title">图 9｜image35：<code>jstat -gcutil 1 1000 10</code> 与 <code>jcmd 1 GC.run</code></p>
+<div class="evidence">
+<figure class="shot"><img src="assets/evidence/11-jcmd-gc-run.png" alt="image35 jcmd GC.run"><figcaption>image35 · PDF p26</figcaption></figure>
+<div class="note">
+<div class="block read"><b>图上读到什么</b><p>上半段 <code>FGC=4, O=87.00%, M=93.70%</code>；中间执行 <code>jcmd 1 GC.run</code>；下半段 <code>FGC=5</code>，<b><code>O 87.00%→3.47%</code></b>，<b><code>M 93.70%→93.37%</code></b>（几乎不降）。</p></div>
+<div class="block prove"><b>能证明什么</b><p>人工 FGC 能清空老年代却清不动 Metaspace——全局静态加载器下，堆对象可回收，<strong>类元数据与类加载器无法卸载</strong>。</p></div>
+<div class="block fix"><b>对原判断的影响（两处修正）</b><p>① 「FGC 全部由 Metaspace 触发」<strong>证据不足</strong>：image1 老年代 99.27% 满，且无带原因的 GC 日志；② image35 是人工触发，<strong>不能</strong>当作老年代自动触顶证据（上一版曾误判），但它更直接锁定根因在类卸载链路。</p></div>
+</div>
+</div>
+
+<h3>2.6 API 选型辨析：AI 问答截图的适用边界</h3>
+<p class="fig-title">图 10｜image19 / image20：两种 Groovy 加载路径对比</p>
+<div class="evidence">
+<figure class="shot"><img src="assets/evidence/08-groovy-api-compare-1.png" alt="image19 Groovy API 对比上"><figcaption>image19 · PDF p13</figcaption></figure>
+<div class="note">
+<div class="block read"><b>图上读到什么</b><p>对比 <code>groovyShell.parse</code> 与 <code>groovyClassLoader.parseClass</code>：后者不额外创建 Script 实例、不绑定 Binding/ClassLoader 状态、编译更轻量。</p></div>
+<div class="block prove"><b>能证明什么</b><p>提示应减少 GroovyShell 长期持有上下文状态，与「主动释放」方向一致。</p></div>
+<div class="block fix"><b>适用边界</b><p>两者最终都创建 Script 实例并注入 Binding，<code>parse</code> 底层同样经 <code>parseClass</code> 编译；「parseClass 线程安全适合缓存」不严谨——并发编译需外部同步，缓存的 Class 若被静态变量持有同样阻止卸载。因此仅作<strong>辅助参考</strong>，根因证据是 image25/26/24。</p></div>
+</div>
+</div>
+<div class="evidence">
+<figure class="shot"><img src="assets/evidence/09-groovy-api-compare-2.png" alt="image20 Groovy API 对比下"><figcaption>image20 · PDF p13</figcaption></figure>
+<div class="note">
+<div class="block read"><b>图上读到什么</b><p>列出「共享 GroovyShell 时易内存泄漏」「不推荐缓存 Script 类」等判断。</p></div>
+<div class="block prove"><b>可采纳部分</b><p>避免共享带状态的 GroovyShell；但决定性因素仍是 ClassLoader 引用释放，与原材料「静态变量保活 clazz」待验证项呼应。</p></div>
+</div>
+</div>
+
+<h3>2.7 修复与闭环验证：同进程 heapdump + 已卸载类 + 实例归零</h3>
+<p class="fig-title">图 11｜image28：优化前 heapdump（pid 11628，<code>c1-data.250606.hprof</code>）</p>
+<div class="evidence">
+<figure class="shot"><img src="assets/evidence/12-heapdump-before.png" alt="image28 优化前 heapdump"><figcaption>image28 · PDF p21</figcaption></figure>
+<div class="note">
+<div class="block read"><b>图上读到什么</b><p><code>MetaMethodIndex$Entry</code> <b>10,753,647 实例 / 1,075,364,700 B（24.8%）</b>；<code>Object[]</code> 7,999,272 / 400,866,216；<code>FastArray</code> 7,206,374 / 420,172,722。</p></div>
+</div>
+</div>
+<p class="fig-title">图 12｜image24：优化后 heapdump（同一 pid 11628）</p>
+<div class="evidence">
+<figure class="shot"><img src="assets/evidence/13-heapdump-after.png" alt="image24 优化后 heapdump"><figcaption>image24 · PDF p18</figcaption></figure>
+<div class="note">
+<div class="block read"><b>图上读到什么</b><p>TOP1 变为普通 <code>char[]</code> 158,014 / 17,078,670；<code>MetaMethodIndex$Entry</code> 降至 <b>36,215 实例 / 3,821,500 B（2.4%）</b>。</p></div>
+<div class="block prove"><b>能证明什么</b><p>同进程、同文件的严格对照：<b>实例数 -99.66%（296.94 倍），字节数 -99.64%（281.40 倍）</b>，直接量化治理效果。</p></div>
+</div>
+</div>
+<p class="fig-title">图 13｜image26：优化后监控（已卸载类 584）</p>
+<div class="evidence">
+<figure class="shot"><img src="assets/evidence/14-unloaded-584.png" alt="image26 已卸载类 584"><figcaption>image26 · PDF p20</figcaption></figure>
+<div class="note">
+<div class="block read"><b>图上读到什么</b><p>已载入类 <b>18,329</b> 并回落，<b>已卸载类总数 584</b>；右上角为<strong>堆使用量</strong>（上限 2,147,483,648 B，已使用 273,182,720 B）——不是 Metaspace 曲线（更正上一版误读）。</p></div>
+</div>
+</div>
+<p class="fig-title">图 14｜image34：<code>INDEX_*</code> 实例视图</p>
+<div class="evidence">
+<figure class="shot"><img src="assets/evidence/15-index-instances.png" alt="image34 INDEX 实例"><figcaption>image34 · PDF p25</figcaption></figure>
+<div class="note">
+<div class="block read"><b>图上读到什么</b><p><code>INDEX_022626565</code> 实例数 <b>1</b>，其余 <code>INDEX_*</code> 全部 <b>0</b>；结合 image23 / image30–33，<code>Script_*</code> 动态类在 FGC 后也基本归零。</p></div>
+<div class="block prove"><b>闭环判据</b><p>动态类完成「创建 → 使用 → 回收 → 卸载」；应同时看<strong>已卸载类总数增长 + 动态类实例归零 + 再次执行可重新创建并回收</strong>，而非只看 FGC 次数。</p></div>
+</div>
+</div>
+</section>
+
+<section id="mechanism">
+<div class="chapter-head"><h2>三、机理深化：为什么会这样</h2><span class="lead">把零散截图收敛为可解释的机制模型</span></div>
+
+<h3>3.1 故障机理对照：原假设 vs 证据支持的机制</h3>
+<p class="fig-title">图 15｜故障机理对照图</p>
+<img class="diagram" src="assets/diagrams/01-failure-mechanism.svg" alt="故障机理对照图">
+<div class="callout blue"><b>读图要点：</b>A 堆对象压力线（高分配速率 → 频繁 YGC 与晋升 → 老年代高位）与 B 类元数据压力线（全局静态加载器 → 类无法卸载 → Metaspace 逼近阈值）并行。根因在 B 线，A 线是放大因素；原假设把 A 线表现误归因为「YGC 清理不干净」，与 image9 冲突。</div>
+
+<h3>3.2 类加载器生命周期对比</h3>
+<p class="fig-title">图 16｜类加载器生命周期对比图</p>
+<img class="diagram" src="assets/diagrams/02-classloader-lifecycle.svg" alt="类加载器生命周期对比">
+<div class="callout green"><b>读图要点：</b>左侧「堆能清、类不清」，image35 的 <code>jcmd 1 GC.run</code> 是最直接剖面证据；右侧短生命周期 + 主动释放后闭环建立，image26「已卸载类 584」与 image24「元数据 -99.66%」相互印证。</div>
+
+<h3>3.3 专题：类卸载失败为何同时锁死 Metaspace 与老年代</h3>
+<div class="callout red"><b>直接回答：是的。</b>类加载器生命周期与卸载链路失效，不仅使 Metaspace 降不下来，也会使<strong>老年代中由类及其关联对象占据的那部分内存降不下来</strong>。但需区分老年代两类成分：「被类引用链钉死的部分」与「业务对象高分配速率晋升的部分」，本问题直接锁死前者并放大后者。</div>
+<p class="fig-title">图 17｜类卸载失败同时锁死 Metaspace 与老年代的引用链</p>
+<img class="diagram" src="assets/diagrams/04-heap-metaspace-coupling.svg" alt="堆与 Metaspace 耦合引用链">
+
+<h4>3.3.1 对象布局：元数据在 Metaspace，但「类对象与元数据索引对象」都在堆里</h4>
+<table>
+<thead><tr><th style="width:46%">内容</th><th style="width:28%">所在区域</th><th>是否随类卸载释放</th></tr></thead>
+<tbody>
+<tr><td><code>ClassLoader</code> 实例</td><td><b>Java 堆（老年代）</b></td><td>仅当自身不可达时回收</td></tr>
+<tr><td><code>java.lang.Class&lt;?&gt;</code> 实例</td><td><b>Java 堆（老年代）</b></td><td>仅当 ClassLoader 可卸载时回收</td></tr>
+<tr><td><code>Method</code> / <code>Field</code>、Groovy <code>MetaMethodIndex$Entry</code>、<code>FastArray</code>、<code>LinkedHashMap$Entry</code>、脚本静态字段引用对象、<code>Binding</code>、Script 实例</td><td><b>Java 堆（老年代）</b></td><td>由 Class / ClassLoader 引用链保活，链断才回收</td></tr>
+<tr><td>Klass 结构、方法字节码与元数据、常量池、符号表</td><td><b>Metaspace（本地内存，非堆）</b></td><td>仅在 ClassLoader 卸载时整体释放</td></tr>
+</tbody>
+</table>
+<p><b>一个不可卸载的 ClassLoader，同时锚定「堆内 Class 与元数据索引对象」和「Metaspace 类元数据」两条链</b>——不是两个独立故障，而是同一条 GC Root 引用链的两个投影。</p>
+
+<h4>3.3.2 引用链如何形成</h4>
+<div class="callout blue">
+<code>GC Root（全局静态字段 / 单例）</code><br>
+&nbsp;&nbsp;└→ <code>ClassLoader</code> 实例（堆·老年代，永远可达）<br>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;├→ <code>ClassLoader.classCache / classes</code> → <code>Class&lt;?&gt;</code>（堆·老年代）<br>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;├→ <code>MetaMethodIndex$Entry</code> / <code>FastArray</code> / <code>Method</code>（堆）<br>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;├→ 脚本静态字段（static clazz、缓存 Map）→ 业务对象（堆）<br>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;└→ Klass / 方法元数据 / 常量池 / 字节码（Metaspace）<br>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;└→ <code>GroovyShell</code> / <code>Binding</code> / Script 实例（堆·老年代）
+</div>
+<p>JVM 卸载类需同时满足：① 实例已回收；② ClassLoader 不可达；③ 类未被强引用。全局静态加载器使 ② 永久不满足，classCache、方法索引缓存与脚本静态变量又使 ③ 难以满足，于是<b>堆内与 Metaspace 两侧同时无法释放</b>。</p>
+
+<h4>3.3.3 Groovy 为何放大堆内占用</h4>
+<p>每个脚本类运行时都构建元类与方法索引，全部是<b>堆对象</b>：<code>MetaMethodIndex$Entry</code>、<code>FastArray</code> / <code>LinkedHashMap$Entry</code> / <code>Object[]</code>、<code>char[]</code> / <code>String</code>（源码与类名）、<code>Method</code> / <code>BoundMethodHandle$Species_L4IL4</code>、脚本静态变量与 <code>Binding</code>。image3 中仅 TOP5 约 <b>1.46 GB</b>；image28 中 <code>MetaMethodIndex$Entry</code> 1.075 GB + <code>FastArray</code> 420 MB + <code>Object[]</code> 400 MB ≈ <b>占堆 43.7%</b>——这些都不是 Metaspace。</p>
+
+<h4>3.3.4 证据对照与实践含义</h4>
+<table>
+<thead><tr><th style="width:22%">证据</th><th style="width:36%">堆（老年代）表现</th><th>Metaspace 表现与说明</th></tr></thead>
+<tbody>
+<tr><td>image1（基线）</td><td><code>OU/OC=99.27%</code>，FGCT 占 GCT 91.35%，5 次采样不变</td><td><code>MC=619432 KB</code>、<code>MU=377417.8 KB</code>；双线锁死，连续 FGC</td></tr>
+<tr><td>image35（人工 FGC）</td><td><code>jcmd 1 GC.run</code> 后 <code>O 87.00%→3.47%</code></td><td><code>M 93.70%→93.37%</code>；<b>分离两类内存</b>：业务堆对象可回收，类元数据钉死</td></tr>
+<tr><td>image28→image24</td><td><code>MetaMethodIndex$Entry</code> 10,753,647 / 1.075 GB → 36,215 / 3.82 MB（-99.66%）</td><td>类卸载后元数据释放，堆内元数据对象随之消失，证明同源</td></tr>
+<tr><td>image26（优化后）</td><td>堆使用量约 850 MB → 约 100 MB</td><td>已卸载类 0 → 584，已载入类回落；两条链同时断裂</td></tr>
+</tbody>
+</table>
+<div class="callout amber"><b>精确边界：</b>① <b>类引用链钉死的部分</b>（<code>Class</code>、<code>MetaMethodIndex$Entry</code>、静态缓存）由 ClassLoader 失效直接造成，FGC 清不掉，必须释放 ClassLoader；② <b>业务对象晋升的部分</b>（image7：39 次 YGC 内 <code>OU +1223.8 MB</code>）并非永久泄漏，image35 中 O 清到 3.47% 即证明可回收，但推高水位并放大 FGC。<br><b>实践含义：</b>只调 Metaspace 参数无效；判断修复生效须同时看已卸载类总数、Metaspace 回落、堆内 Groovy 元数据对象数、动态类实例归零四项。</div>
+</section>
+
+<section id="review">
+<div class="chapter-head"><h2>四、原材料判断复核与修正清单</h2><span class="lead">基于上述证据集中核对原始结论，含对上一版的自我更正</span></div>
+<h3>4.1 原材料中 5 处需要修正的判断</h3>
+<table>
+<thead><tr><th style="width:34px">#</th><th style="width:24%">原材料中的判断</th><th style="width:110px">判定</th><th style="width:15%">证据截图</th><th>修正后表述</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>「full gc 全部都是由 metaspace 到达阈值触发的」</td><td><span class="tag tag-warn">证据不足</span></td><td>image1 / 25 / 35</td><td>可确认<strong>至少存在</strong> Metaspace 阈值触发型 FGC（image25）；image1 老年代 99.27% 满、FGCT 占 GCT 91.4%，且无带原因 GC 日志，不能断言「全部」</td></tr>
+<tr><td>2</td><td>「老年代用到了新生代对象，导致 YGC 无法清理干净、E 区飙升」</td><td><span class="tag tag-wrong">机制错误</span></td><td>image9 / 7</td><td>YGC 后 Eden 必然清空，跨代引用只影响存活晋升；image9 标注「YGC 可以快速回收」；E 区飙升实为<strong>分配速率极高</strong></td></tr>
+<tr><td>3</td><td>「初期新生代放不下的对象直接晋升到老年代」</td><td><span class="tag tag-wrong">与数据不符</span></td><td>image7 / 正文 jstat</td><td>S0C/S1C 各 512 MB，S0U/S1U 峰值仅 100~134 MB，无溢出证据；应为持续存活后的年龄晋升</td></tr>
+<tr><td>4</td><td>「每次新建类加载器并主动回收」与「主动释放 GroovyShell ClassLoader」混作一次改动</td><td><span class="tag tag-warn">混淆两轮动作</span></td><td>image10 / 15 / 26</td><td>第一轮期间已卸载类仍为 0（最多 272/42,849）；已卸载类 584 出现在后续主动释放之后，这才是闭环关键</td></tr>
+<tr><td>5</td><td>直接采用 AI 问答截图作为 API 选型依据</td><td><span class="tag tag-warn">有适用边界</span></td><td>image19 / 20</td><td><code>groovyShell.parse</code> 底层同样经 <code>parseClass</code> 编译；「parseClass 线程安全」不严谨；<strong>泄漏由 ClassLoader 生命周期与引用释放决定</strong></td></tr>
+</tbody>
+</table>
+<h3>4.2 对上一版复盘（Word）的两处自我修正</h3>
+<ul>
+<li><b>误读 A</b>：将 image26 右上角曲线写成「Metaspace 从 850 MB 降至 250 MB」。原图图例实为「堆 大小 / 使用的 堆」（2 GB 上限），展示的是<strong>堆使用量</strong>骤降，未给出 Metaspace 数值。</li>
+<li><b>误读 B</b>：将 image35 的 FGC 4→5 判为「老年代容量触顶自动触发」。截图明确由 <code>jcmd 1 GC.run</code> <strong>人工触发</strong>，不能作自动触发原因证据，但它是「堆可回收、类不可卸载」的极佳反证。</li>
+</ul>
+</section>
+
+<section id="summary">
+<div class="chapter-head"><h2>五、总结结论</h2><span class="lead">回答三个最终问题：是什么导致的 · 为什么会产生 · 如何解决的</span></div>
+<p class="fig-title">图 18｜总结结论三问三答图</p>
+<img class="diagram" src="assets/diagrams/03-summary-conclusion.svg" alt="总结结论三问三答图">
+
+<h3>5.1 最后问题是什么导致的（最终根因）</h3>
+<div class="callout red"><b>最终根因是动态 Groovy 脚本的类加载器生命周期与卸载链路失效</b>：使用全局静态 <code>ClassLoader</code>（并复用 <code>GroovyShell</code>），执行后未主动解除对 <code>GroovyShell / ClassLoader</code> 的引用，导致每次指标计算生成的 <code>Script_*</code>、<code>index_*</code> 动态类及其方法元数据（<code>MetaMethodIndex$Entry</code>、<code>FastArray</code>、<code>LinkedHashMap$Entry</code> 等）无法卸载，持续堆积在 Metaspace 与堆内。<br>它不是普通业务对象堆泄漏，也不是 GC 参数配置错误；<b>高频 Full GC 与 OOM 风险只是症状</b>。直接证据：image35 人工 FGC 后 <code>O 87.00%→3.47%</code> 而 <code>M 93.70%→93.37%</code>；image10/15 已载入类爬升至 42,849 / 19,449，已卸载类仅 272 或 0。</div>
+
+<h3>5.2 为什么会产生（三层机制）</h3>
+<ol>
+<li><b>类卸载条件从设计上被切断</b>：JVM 卸载类要求「实例已回收 + ClassLoader 不可达 + 类无强引用（静态字段、缓存、ThreadLocal、Binding 等）」。全局静态 ClassLoader 永远可达，每执行一次指标就多一批类（image28：<code>MetaMethodIndex$Entry</code> 10,753,647 实例 / 1.075 GB）。</li>
+<li><b>两条压力线叠加放大为高频 FGC</b>：元数据线——Metaspace 爬至 93.81% 触阈值，触发 FGC 并伴随类卸载（image25：<code>M 93.81%→7.51%</code>，<code>FGC 0→1</code>）；堆对象线——分配速率高，Eden 1 GB 反复打满，频繁 YGC 下持续晋升（image7：39 次 YGC 内 <code>OU +1223.8 MB</code>、<code>MC +209.7 MB</code>），老年代达 99.27%，FGCT 占 GCT 91.35%（image1）。</li>
+<li><b>工程成因（解释性推断，待结合代码确认）</b>：为复用编译结果常把 <code>GroovyShell / GroovyClassLoader</code> 做成全局静态单例，从而把加载器生命周期绑定到应用进程；若脚本内再用静态变量缓存 <code>TB_*</code> 的 <code>clazz</code> 或上下文，会形成额外强引用保活链。需以第 6 节引用链检查验证。</li>
+</ol>
+
+<h3>5.3 如何解决的（方案与验证）</h3>
+<ol>
+<li><b>核心修复（治本）</b>：取消全局静态类加载器，改为每次执行创建短生命周期 <code>ClassLoader</code>；执行完成后<b>主动释放 <code>GroovyShell / ClassLoader</code> 引用</b>并清理 Binding、静态缓存，使 <code>Script.class</code> 及 <code>script_*</code>、<code>index_*</code> 可卸载。API 层面优先 <code>GroovyClassLoader.parseClass</code>——但<b>决定成败的是引用释放，不是 API 名称</b>。</li>
+<li><b>辅助缓解（治标）</b>：调整 Metaspace 相关 JVM 参数延缓阈值触顶，不能替代加载器治理。</li>
+<li><b>闭环验证（三项判据全部成立）</b>：已卸载类总数 <b>0 → 584</b>（image26）；同进程 heapdump <code>MetaMethodIndex$Entry</code> <b>10,753,647 / 1.075 GB → 36,215 / 3.82 MB</b>（-99.66%，image28→image24）；FGC 后 <code>Script_*</code> / <code>INDEX_*</code> 实例基本归零，仅新指标保留 1 个实例（image34、image23）。</li>
+</ol>
+<div class="callout green"><b>一句话结论：</b>本次问题不是普通堆泄漏，而是<b>动态脚本类加载器生命周期与卸载链路失效</b>，导致 Metaspace 与老年代中类相关堆对象同时锁死；叠加执行期高分配速率与晋升，表现为高频 Full GC 与 OOM 风险。治理关键是<b>短生命周期 ClassLoader + 主动释放 GroovyShell/ClassLoader</b>，Metaspace 参数仅作辅助缓解。</div>
+</section>
+
+<section id="todo">
+<div class="chapter-head"><h2>六、仍待验证与后续动作</h2><span class="lead">收敛未闭环项，给出可执行判据</span></div>
+<table>
+<thead><tr><th style="width:28%">待验证项</th><th style="width:36%">建议方法</th><th>判定标准</th></tr></thead>
+<tbody>
+<tr><td>Java 侧 <code>GroovyShell</code> 与脚本内 <code>new GroovyShell</code> 的 ClassLoader 是否一致</td><td>debug 具体脚本，查看对象内存地址与 <code>getClassLoader()</code> 引用</td><td>若不一致，需对两条链路分别释放</td></tr>
+<tr><td>脚本静态变量是否保活 <code>TB_*</code> 相关 <code>clazz</code>，导致 <code>Script_*</code> 残留</td><td><code>jcmd 1 GC.class_histogram</code>、<code>jmap -histo:live 1</code>；关键执行点断点观察静态字段引用链</td><td>若 FGC 后实例仍 &gt;0 且引用链指向静态字段，需清理静态缓存</td></tr>
+<tr><td>是否存在非 Metaspace 原因的自动 FGC</td><td>开启带原因 GC 日志（如 <code>-Xlog:gc*=info</code>），记录 <code>[Metadata GC Threshold]</code> 与 <code>[Allocation Failure]</code></td><td>以日志原因字段定量区分两类 FGC，替代「全部由 Metaspace 触发」的推断</td></tr>
+<tr><td>指标报错重试是否放大类加载</td><td>结合 image36「未定位到表格」等报错，统计报错次数与已载入类增长曲线相关性</td><td>若强相关，需在失败路径同样执行 ClassLoader 释放</td></tr>
+</tbody>
+</table>
+</section>
+
+<section id="appendix">
+<div class="chapter-head"><h2>附录：证据索引</h2><span class="lead">imageNN ↔ 原图文件 ↔ PDF 页码 ↔ 核心用途</span></div>
+<table>
+<thead><tr><th style="width:16%">imageNN</th><th style="width:36%">资源文件</th><th style="width:12%">PDF 页</th><th>核心用途</th></tr></thead>
+<tbody>
+<tr><td>image1</td><td><code>01-baseline-jstat.png</code></td><td>p1–p2</td><td>基线：老年代 99.27%、FGCT 占 GCT 91.35%</td></tr>
+<tr><td>image3 / image4</td><td><code>02-histo-static.png</code> / <code>03-histo-perrun.png</code></td><td>p3–p4</td><td>两种策略 jmap 量级对照（非严格对照）</td></tr>
+<tr><td>image7</td><td><code>04-jstat-eu-ou-growth.png</code></td><td>p7</td><td>EU 打满、OU +1223.8 MB、MC +209.7 MB、Survivor 未溢出</td></tr>
+<tr><td>image9</td><td><code>05-ygc-can-reclaim.png</code></td><td>p8</td><td>反证「YGC 清理不干净」</td></tr>
+<tr><td>image10 / image15</td><td><code>06-class-load-never-unload.png</code> / <code>07-metaspace-0-unloaded.png</code></td><td>p9 / p11</td><td>已载入类爬升、已卸载类 0</td></tr>
+<tr><td>image19 / image20</td><td><code>08-groovy-api-compare-1.png</code> / <code>09-groovy-api-compare-2.png</code></td><td>p13</td><td>API 对比（辅助参考，有适用边界）</td></tr>
+<tr><td>image25</td><td><code>10-fgc-metaspace-trigger.png</code></td><td>p19</td><td>M 93.81%→7.51%，Metaspace 阈值触发型 FGC</td></tr>
+<tr><td>image35</td><td><code>11-jcmd-gc-run.png</code></td><td>p26</td><td><code>jcmd 1 GC.run</code> 人工 FGC：O 清、M 不清</td></tr>
+<tr><td>image28 / image24</td><td><code>12-heapdump-before.png</code> / <code>13-heapdump-after.png</code></td><td>p21 / p18</td><td>同进程严格对照：元数据 -99.66%</td></tr>
+<tr><td>image26</td><td><code>14-unloaded-584.png</code></td><td>p20</td><td>已卸载类 584，堆使用量骤降</td></tr>
+<tr><td>image34</td><td><code>15-index-instances.png</code></td><td>p25</td><td>仅刚执行指标保留 1 个实例</td></tr>
+</tbody>
+</table>
+</section>
+
+<footer>证据截图取自 groovy脚本导致的oom定位及解决.docx 内嵌图片；资源均相对本文件（assets/），可直接移动目录与维护编辑。</footer>
+</div>
+<div id="lightbox"><span>点击任意处关闭</span><img src="" alt="放大预览"></div>
+<script>
+var lb=document.getElementById('lightbox'),lbImg=lb.querySelector('img');
+document.querySelectorAll('.shot img').forEach(function(img){
+  img.addEventListener('click',function(){lbImg.src=img.src;lb.style.display='flex';});
+});
+lb.addEventListener('click',function(){lb.style.display='none';lbImg.src='';});
+document.addEventListener('keydown',function(e){if(e.key==='Escape'){lb.style.display='none';lbImg.src='';}});
+</script>
+</body>
+</html>

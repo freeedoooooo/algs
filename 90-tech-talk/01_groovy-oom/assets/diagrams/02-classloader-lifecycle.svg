@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 460" width="680" height="460" font-family="Microsoft YaHei, SimHei, sans-serif">
+  <rect x="0" y="0" width="680" height="460" fill="#FFFFFF"/>
+
+  <text x="24" y="30" font-size="17" font-weight="700" fill="#1A2733">类加载器生命周期对比：为什么「卸载」才是闭环指标</text>
+  <line x1="24" y1="42" x2="656" y2="42" stroke="#D8E1EA" stroke-width="1"/>
+
+  <!-- Left panel: before -->
+  <rect x="24" y="56" width="296" height="382" rx="8" fill="#FFF7F7" stroke="#E8BDBD"/>
+  <rect x="24" y="56" width="296" height="30" rx="8" fill="#FBE3E3"/>
+  <text x="38" y="76" font-size="13" font-weight="700" fill="#A82828">优化前：全局静态 ClassLoader</text>
+
+  <text x="38" y="108" font-size="11" fill="#3A3A3A">每次指标计算都向同一个加载器写入动态类</text>
+
+  <rect x="104" y="122" width="136" height="38" rx="5" fill="#F6DADA" stroke="#D99494" stroke-width="1.5"/>
+  <text x="172" y="146" font-size="11" text-anchor="middle" font-weight="700" fill="#7E1E1E">全局静态 ClassLoader</text>
+
+  <g stroke="#C98A8A" stroke-width="1.2">
+    <line x1="140" y1="160" x2="70" y2="192"/>
+    <line x1="164" y1="160" x2="150" y2="192"/>
+    <line x1="188" y1="160" x2="230" y2="192"/>
+    <line x1="212" y1="160" x2="300" y2="192"/>
+  </g>
+  <g fill="#FFFFFF" stroke="#D9A0A0">
+    <rect x="38" y="192" width="64" height="26" rx="4"/>
+    <rect x="118" y="192" width="64" height="26" rx="4"/>
+    <rect x="198" y="192" width="64" height="26" rx="4"/>
+    <rect x="278" y="192" width="28" height="26" rx="4"/>
+  </g>
+  <g font-size="10" text-anchor="middle" fill="#3A3A3A">
+    <text x="70" y="209">script_1</text>
+    <text x="150" y="209">index_1</text>
+    <text x="230" y="209">script_2</text>
+    <text x="292" y="209">…</text>
+  </g>
+
+  <rect x="38" y="232" width="268" height="94" rx="5" fill="#FFFFFF" stroke="#F0CFCF"/>
+  <text x="48" y="251" font-size="11" font-weight="700" fill="#A82828">截图证据</text>
+  <text x="48" y="270" font-size="10.5" fill="#404040">· 已载入类 42,849 线性增长，已卸载类仅 272（image10）</text>
+  <text x="48" y="288" font-size="10.5" fill="#404040">· 多轮监控已卸载类 = 0（image11 / 13 / 15 / 21）</text>
+  <text x="48" y="306" font-size="10.5" fill="#404040">· MetaMethodIndex$Entry 10,753,647 实例 / 1.075 GB（image28）</text>
+  <text x="48" y="321" font-size="10" fill="#6E6E6E">GC 后堆可回收，但类元数据滞留 → Metaspace 持续抬高</text>
+
+  <rect x="38" y="340" width="268" height="80" rx="5" fill="#FBE9E9" stroke="#E6B3B3"/>
+  <text x="48" y="359" font-size="11" font-weight="700" fill="#A82828">关键反证：image35（jcmd 1 GC.run）</text>
+  <text x="48" y="378" font-size="10.5" fill="#404040">手工 FGC 后 O：87.00% → 3.47%（堆清空）</text>
+  <text x="48" y="396" font-size="10.5" fill="#404040">M：93.70% → 93.37%（几乎不降）</text>
+  <text x="48" y="413" font-size="10" fill="#6E6E6E">说明释放不足不在堆对象，而在类加载器/元数据</text>
+
+  <!-- Middle arrow -->
+  <line x1="326" y1="240" x2="354" y2="240" stroke="#14508C" stroke-width="2"/>
+  <polygon points="354,235 364,240 354,245" fill="#14508C"/>
+  <text x="345" y="222" font-size="10" text-anchor="middle" font-weight="700" fill="#14508C">主动释放</text>
+  <text x="345" y="262" font-size="10" text-anchor="middle" fill="#14508C">ClassLoader</text>
+
+  <!-- Right panel: after -->
+  <rect x="360" y="56" width="296" height="382" rx="8" fill="#F3F9F4" stroke="#B9DCBF"/>
+  <rect x="360" y="56" width="296" height="30" rx="8" fill="#DCEFDF"/>
+  <text x="374" y="76" font-size="13" font-weight="700" fill="#1B6A32">优化后：短生命周期 + 主动释放</text>
+
+  <text x="374" y="108" font-size="11" fill="#3A3A3A">每次执行独立 ClassLoader，用完解除引用</text>
+
+  <g fill="#FFFFFF" stroke="#8FC49A" stroke-width="1.3">
+    <rect x="374" y="122" width="132" height="34" rx="5"/>
+    <text x="440" y="143" font-size="10.5" text-anchor="middle" fill="#1B6A32">Loader A → 释放 ✓</text>
+    <rect x="518" y="122" width="122" height="34" rx="5"/>
+    <text x="579" y="143" font-size="10.5" text-anchor="middle" fill="#1B6A32">Loader B → 释放 ✓</text>
+  </g>
+  <line x1="440" y1="156" x2="440" y2="176" stroke="#5EA56D" stroke-width="1.3"/>
+  <line x1="579" y1="156" x2="579" y2="176" stroke="#5EA56D" stroke-width="1.3"/>
+  <rect x="374" y="176" width="266" height="38" rx="5" fill="#E3F3E6" stroke="#8FC49A" stroke-width="1.5"/>
+  <text x="507" y="200" font-size="11" text-anchor="middle" font-weight="700" fill="#1B6A32">FGC 时动态类可被卸载（script_* / index_*）</text>
+
+  <rect x="374" y="232" width="268" height="94" rx="5" fill="#FFFFFF" stroke="#CBE5D0"/>
+  <text x="384" y="251" font-size="11" font-weight="700" fill="#1B6A32">截图证据</text>
+  <text x="384" y="270" font-size="10.5" fill="#404040">· 已卸载类总数 584，载入类 18,329 并回落（image26）</text>
+  <text x="384" y="288" font-size="10.5" fill="#404040">· MetaMethodIndex$Entry 36,215 实例 / 3.82 MB（image24）</text>
+  <text x="384" y="306" font-size="10.5" fill="#404040">· 同进程 heapdump 实例 -99.66%、字节 -99.64%</text>
+  <text x="384" y="321" font-size="10" fill="#6E6E6E">image28 → image24 为同一 pid 11628，属严格对照</text>
+
+  <rect x="374" y="340" width="268" height="80" rx="5" fill="#E7F5EA" stroke="#B5DABB"/>
+  <text x="384" y="359" font-size="11" font-weight="700" fill="#1B6A32">闭环验证：image34 / image23</text>
+  <text x="384" y="378" font-size="10.5" fill="#404040">· dump 触发 FGC 后 Script_* / INDEX_* 实例归零</text>
+  <text x="384" y="396" font-size="10.5" fill="#404040">· 再次执行指标仅新指标保留 1 个实例（INDEX_02262565）</text>
+  <text x="384" y="413" font-size="10" fill="#6E6E6E">残留项：静态变量是否保活 TB_* clazz 仍待验证</text>
+</svg>

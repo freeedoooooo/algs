@@ -1,0 +1,100 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 500" width="680" height="500" font-family="Microsoft YaHei, SimHei, sans-serif">
+  <rect x="0" y="0" width="680" height="500" fill="#FFFFFF"/>
+
+  <!-- Title -->
+  <text x="24" y="30" font-size="17" font-weight="700" fill="#1A2733">故障机理对照：原判断 vs 截图证据支持的机制</text>
+  <line x1="24" y1="42" x2="656" y2="42" stroke="#D8E1EA" stroke-width="1"/>
+
+  <!-- Upper block: original hypothesis -->
+  <rect x="24" y="56" width="632" height="150" rx="8" fill="#FFF5F5" stroke="#E9B8B8" stroke-width="1"/>
+  <rect x="24" y="56" width="632" height="28" rx="8" fill="#FBE3E3"/>
+  <text x="38" y="75" font-size="13" font-weight="700" fill="#A82828">原材料中的因果假设（需要修正）</text>
+
+  <g>
+    <rect x="38" y="98" width="132" height="46" rx="5" fill="#FFFFFF" stroke="#D9A0A0"/>
+    <text x="104" y="117" font-size="11" text-anchor="middle" fill="#3A3A3A">老年代引用</text>
+    <text x="104" y="133" font-size="11" text-anchor="middle" fill="#3A3A3A">新生代对象</text>
+
+    <line x1="170" y1="121" x2="194" y2="121" stroke="#C07878" stroke-width="1.5"/>
+    <polygon points="194,117 202,121 194,125" fill="#C07878"/>
+
+    <rect x="202" y="98" width="132" height="46" rx="5" fill="#FFFFFF" stroke="#E06B6B" stroke-width="1.5"/>
+    <text x="268" y="117" font-size="11" text-anchor="middle" fill="#A82828" font-weight="700">YGC 清理不干净</text>
+    <text x="268" y="133" font-size="11" text-anchor="middle" fill="#A82828">✕ 机制错误</text>
+
+    <line x1="334" y1="121" x2="358" y2="121" stroke="#C07878" stroke-width="1.5"/>
+    <polygon points="358,117 366,121 358,125" fill="#C07878"/>
+
+    <rect x="366" y="98" width="132" height="46" rx="5" fill="#FFFFFF" stroke="#D9A0A0"/>
+    <text x="432" y="117" font-size="11" text-anchor="middle" fill="#3A3A3A">E 区占用飙升</text>
+    <text x="432" y="133" font-size="11" text-anchor="middle" fill="#3A3A3A">（实为分配速率高）</text>
+
+    <line x1="498" y1="121" x2="522" y2="121" stroke="#C07878" stroke-width="1.5"/>
+    <polygon points="522,117 530,121 522,125" fill="#C07878"/>
+
+    <rect x="530" y="98" width="112" height="46" rx="5" fill="#FFFFFF" stroke="#D9A0A0"/>
+    <text x="586" y="117" font-size="11" text-anchor="middle" fill="#3A3A3A">新对象直接</text>
+    <text x="586" y="133" font-size="11" text-anchor="middle" fill="#3A3A3A">晋升老年代</text>
+  </g>
+
+  <rect x="38" y="156" width="604" height="40" rx="4" fill="#FFFFFF" stroke="#F0C8C8"/>
+  <text x="48" y="172" font-size="11" fill="#A82828" font-weight="700">反证：</text>
+  <text x="94" y="172" font-size="11" fill="#404040">image9 明确标注「YGC 可以快速回收」（-6,885,638 实例 / -363 MB）；Eden 每次 YGC 后清空，不会「清不干净」。</text>
+  <text x="48" y="189" font-size="11" fill="#404040">image7 显示 S0U/S1U 峰值约 100~134 MB，远低于 512 MB Survivor 容量，无 Survivor 溢出直接晋升的证据。</text>
+
+  <!-- Lower block: evidence-supported mechanism -->
+  <rect x="24" y="222" width="632" height="260" rx="8" fill="#F2F7FD" stroke="#B8CFE9" stroke-width="1"/>
+  <rect x="24" y="222" width="632" height="28" rx="8" fill="#DCEAF9"/>
+  <text x="38" y="241" font-size="13" font-weight="700" fill="#14508C">截图证据支持的机制（两条并行压力线）</text>
+
+  <!-- Line A: heap object flow -->
+  <text x="38" y="272" font-size="11" font-weight="700" fill="#14508C">A · 堆对象压力线</text>
+  <rect x="38" y="282" width="140" height="48" rx="5" fill="#FFFFFF" stroke="#8DB6E0"/>
+  <text x="108" y="301" font-size="11" text-anchor="middle" font-weight="700" fill="#1A2733">脚本高分配速率</text>
+  <text x="108" y="318" font-size="10" text-anchor="middle" fill="#55677A">EU 反复打满 1GB · image7</text>
+
+  <line x1="178" y1="306" x2="202" y2="306" stroke="#4A86C4" stroke-width="1.5"/>
+  <polygon points="202,302 210,306 202,310" fill="#4A86C4"/>
+
+  <rect x="210" y="282" width="140" height="48" rx="5" fill="#FFFFFF" stroke="#8DB6E0"/>
+  <text x="280" y="301" font-size="11" text-anchor="middle" font-weight="700" fill="#1A2733">频繁 YGC + 晋升</text>
+  <text x="280" y="318" font-size="10" text-anchor="middle" fill="#55677A">OU +1224 MB/39次 · image7</text>
+
+  <line x1="350" y1="306" x2="374" y2="306" stroke="#4A86C4" stroke-width="1.5"/>
+  <polygon points="374,302 382,306 374,310" fill="#4A86C4"/>
+
+  <rect x="382" y="282" width="272" height="48" rx="5" fill="#FFFFFF" stroke="#E0A96D" stroke-width="1.5"/>
+  <text x="518" y="301" font-size="11" text-anchor="middle" font-weight="700" fill="#9A5B00">老年代高位且难以释放</text>
+  <text x="518" y="318" font-size="10" text-anchor="middle" fill="#55677A">OU/OC = 99.27%，FGC=765、FGCT 占 GCT 91.4% · image1</text>
+
+  <!-- Line B: metadata flow -->
+  <text x="38" y="358" font-size="11" font-weight="700" fill="#14508C">B · 类元数据压力线（根因线）</text>
+  <rect x="38" y="368" width="140" height="48" rx="5" fill="#FFFFFF" stroke="#8DB6E0"/>
+  <text x="108" y="387" font-size="11" text-anchor="middle" font-weight="700" fill="#1A2733">全局静态加载器</text>
+  <text x="108" y="404" font-size="10" text-anchor="middle" fill="#55677A">动态类持续创建</text>
+
+  <line x1="178" y1="392" x2="202" y2="392" stroke="#4A86C4" stroke-width="1.5"/>
+  <polygon points="202,388 210,392 202,396" fill="#4A86C4"/>
+
+  <rect x="210" y="368" width="140" height="48" rx="5" fill="#FFFFFF" stroke="#E0A96D" stroke-width="1.5"/>
+  <text x="280" y="387" font-size="11" text-anchor="middle" font-weight="700" fill="#9A5B00">类无法卸载</text>
+  <text x="280" y="404" font-size="10" text-anchor="middle" fill="#55677A">已卸载类=0，载入 42,849 · image10/15</text>
+
+  <line x1="350" y1="392" x2="374" y2="392" stroke="#4A86C4" stroke-width="1.5"/>
+  <polygon points="374,388 382,392 374,396" fill="#4A86C4"/>
+
+  <rect x="382" y="368" width="272" height="48" rx="5" fill="#FFFFFF" stroke="#E0A96D" stroke-width="1.5"/>
+  <text x="518" y="387" font-size="11" text-anchor="middle" font-weight="700" fill="#9A5B00">Metaspace 逼近阈值</text>
+  <text x="518" y="404" font-size="10" text-anchor="middle" fill="#55677A">M 93.81% → 7.51% 伴随 FGC 0→1 · image25</text>
+
+  <!-- Convergence -->
+  <text x="230" y="435" font-size="10" font-weight="700" fill="#14508C">A + B 两条压力线叠加</text>
+  <line x1="518" y1="416" x2="518" y2="434" stroke="#4A86C4" stroke-width="1.5"/>
+  <polygon points="514,434 518,442 522,434" fill="#4A86C4"/>
+
+  <rect x="230" y="442" width="420" height="30" rx="5" fill="#14508C"/>
+  <text x="440" y="461" font-size="12" text-anchor="middle" font-weight="700" fill="#FFFFFF">频繁 Full GC 与 OOM 风险</text>
+
+  <text x="38" y="462" font-size="10" fill="#55677A">注：原材料未附含触发原因的 GC 日志，</text>
+  <text x="38" y="477" font-size="10" fill="#55677A">故不能断言 FGC「全部」由 Metaspace 触发。</text>
+</svg>

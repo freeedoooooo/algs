@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 560" width="680" height="560" font-family="Microsoft YaHei, SimHei, sans-serif">
+  <rect x="0" y="0" width="680" height="560" fill="#FFFFFF"/>
+  <text x="24" y="30" font-size="17" font-weight="700" fill="#1A2733">为什么类卸载失败会同时锁死 Metaspace 与老年代</text>
+  <line x1="24" y1="42" x2="656" y2="42" stroke="#D8E1EA" stroke-width="1"/>
+
+  <!-- Root -->
+  <rect x="206" y="56" width="268" height="38" rx="6" fill="#A82828"/>
+  <text x="340" y="80" font-size="12.5" text-anchor="middle" font-weight="700" fill="#FFFFFF">GC Root：全局静态字段 / 单例引用</text>
+
+  <line x1="340" y1="94" x2="340" y2="114" stroke="#A82828" stroke-width="2"/>
+  <polygon points="335,114 340,122 345,114" fill="#A82828"/>
+
+  <!-- ClassLoader object -->
+  <rect x="186" y="122" width="308" height="48" rx="6" fill="#FBE3E3" stroke="#D99494" stroke-width="1.5"/>
+  <text x="340" y="143" font-size="12" text-anchor="middle" font-weight="700" fill="#7E1E1E">ClassLoader 实例（它本身是堆对象，常驻老年代）</text>
+  <text x="340" y="160" font-size="10.5" text-anchor="middle" fill="#A82828">强引用不解除 → 永远可达 → 无法卸载</text>
+
+  <!-- Branch lines -->
+  <path d="M 340 170 L 340 184 L 178 184 L 178 200" fill="none" stroke="#C07878" stroke-width="1.8"/>
+  <polygon points="173,200 178,207 183,200" fill="#C07878"/>
+  <path d="M 340 170 L 340 184 L 502 184 L 502 200" fill="none" stroke="#4A86C4" stroke-width="1.8"/>
+  <polygon points="497,200 502,207 507,200" fill="#4A86C4"/>
+
+  <!-- Left: heap chain -->
+  <rect x="24" y="207" width="308" height="250" rx="8" fill="#FFF6F6" stroke="#E8BDBD"/>
+  <rect x="24" y="207" width="308" height="28" rx="8" fill="#FBE3E3"/>
+  <text x="36" y="226" font-size="12.5" font-weight="700" fill="#A82828">链 ① 堆内对象链（老年代）</text>
+
+  <rect x="40" y="246" width="276" height="34" rx="5" fill="#FFFFFF" stroke="#D9A0A0"/>
+  <text x="178" y="267" font-size="11" text-anchor="middle" font-weight="700" fill="#333333">Class&lt;?&gt; 实例（也在堆里，非 Metaspace）</text>
+
+  <line x1="178" y1="280" x2="178" y2="296" stroke="#C07878" stroke-width="1.5"/>
+  <polygon points="173,296 178,302 183,296" fill="#C07878"/>
+
+  <rect x="40" y="302" width="276" height="86" rx="5" fill="#FFFFFF" stroke="#E6B3B3"/>
+  <text x="50" y="321" font-size="10.5" font-weight="700" fill="#A82828">被强引用钉死在老年代的堆对象</text>
+  <text x="50" y="340" font-size="10" fill="#404040">· MetaMethodIndex$Entry（方法索引缓存）</text>
+  <text x="50" y="356" font-size="10" fill="#404040">· FastArray / LinkedHashMap$Entry / Method</text>
+  <text x="50" y="372" font-size="10" fill="#404040">· 脚本静态字段缓存、Binding、Script 实例</text>
+  <text x="50" y="384" font-size="9.5" fill="#6E6E6E">ClassLoader.classCache 与 char[]/String 源码亦在内</text>
+
+  <line x1="178" y1="388" x2="178" y2="404" stroke="#C07878" stroke-width="1.5"/>
+  <polygon points="173,404 178,410 183,404" fill="#C07878"/>
+
+  <rect x="40" y="410" width="276" height="36" rx="5" fill="#A82828"/>
+  <text x="178" y="433" font-size="11.5" text-anchor="middle" font-weight="700" fill="#FFFFFF">结果：老年代降不下来（image1 OU/OC=99.27%）</text>
+
+  <!-- Right: metaspace chain -->
+  <rect x="348" y="207" width="308" height="250" rx="8" fill="#F3F8FD" stroke="#B8CFE9"/>
+  <rect x="348" y="207" width="308" height="28" rx="8" fill="#DCEAF9"/>
+  <text x="360" y="226" font-size="12.5" font-weight="700" fill="#14508C">链 ② Metaspace 元数据链（非堆）</text>
+
+  <rect x="364" y="246" width="276" height="34" rx="5" fill="#FFFFFF" stroke="#8DB6E0"/>
+  <text x="502" y="267" font-size="11" text-anchor="middle" font-weight="700" fill="#333333">Klass / 方法元数据 / 常量池 / 字节码</text>
+
+  <line x1="502" y1="280" x2="502" y2="296" stroke="#4A86C4" stroke-width="1.5"/>
+  <polygon points="497,296 502,302 507,296" fill="#4A86C4"/>
+
+  <rect x="364" y="302" width="276" height="86" rx="5" fill="#FFFFFF" stroke="#B8CFE9"/>
+  <text x="374" y="321" font-size="10.5" font-weight="700" fill="#14508C">只有类卸载才能释放的本地内存</text>
+  <text x="374" y="340" font-size="10" fill="#404040">· 每个动态类 = 一份 Metaspace 元数据</text>
+  <text x="374" y="356" font-size="10" fill="#404040">· FGC 可回收堆，但卸载不了可达的类</text>
+  <text x="374" y="372" font-size="10" fill="#404040">· 使用率逼近阈值 → 反复触发 FGC</text>
+  <text x="374" y="384" font-size="9.5" fill="#6E6E6E">image25：M 93.81%→7.51% 伴随 FGC 0→1</text>
+
+  <line x1="502" y1="388" x2="502" y2="404" stroke="#4A86C4" stroke-width="1.5"/>
+  <polygon points="497,404 502,410 507,404" fill="#4A86C4"/>
+
+  <rect x="364" y="410" width="276" height="36" rx="5" fill="#14508C"/>
+  <text x="502" y="433" font-size="11.5" text-anchor="middle" font-weight="700" fill="#FFFFFF">结果：Metaspace 降不下来（image35 M 93.70→93.37）</text>
+
+  <!-- Bottom conclusion -->
+  <rect x="24" y="470" width="632" height="76" rx="8" fill="#F1F7F2" stroke="#B9DCBF"/>
+  <text x="38" y="492" font-size="11.5" font-weight="700" fill="#1B6A32">两条链共享同一个根因：GC Root → ClassLoader 引用未释放</text>
+  <text x="38" y="512" font-size="10.5" fill="#333333">释放 ClassLoader 后，两条链同时断裂：已卸载类 0→584（image26）；MetaMethodIndex$Entry 10,753,647→36,215（image28→24，-99.66%）；堆使用量骤降。</text>
+  <text x="38" y="532" font-size="10" fill="#6E6E6E">边界：老年代中纯业务对象那部分仍可回收（image35 人工 FGC 后 O 87.00%→3.47%），降不下来的是被类引用链钉死的部分。</text>
+</svg>
